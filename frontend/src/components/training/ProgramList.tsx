@@ -5,6 +5,7 @@ import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import { useAuthStore } from "@/store/auth-store";
 import { TrainingShell, useTrainingUnauthorized } from "@/components/training/TrainingShell";
+import { GuidedRoutines } from "@/components/training/GuidedRoutines";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/Badge";
 import {
@@ -195,6 +196,8 @@ export function ProgramList() {
           })}
         </ul>
       )}
+      {/* Bài thở và giãn cơ có hướng dẫn: đặt dưới danh sách chương trình, không gọi API */}
+      <GuidedRoutines />
     </TrainingShell>
   );
 }
