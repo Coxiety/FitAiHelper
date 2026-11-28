@@ -30,6 +30,7 @@ import { ProfileInvite, TodayStats } from "@/components/dashboard/TodayCard";
 import { WeeklyReportCard } from "@/components/dashboard/WeeklyReportCard";
 import { TrainingWeekCard } from "@/components/dashboard/TrainingWeekCard";
 import { WeightChart } from "@/components/dashboard/WeightChart";
+import { MetricsCard } from "@/components/dashboard/MetricsCard";
 import { HealthNotice } from "@/components/health/HealthNotice";
 import { NUTRITION_DOMAINS } from "@/lib/medical";
 
@@ -246,6 +247,8 @@ export function DashboardView() {
         ) : (
           today && progress && <TodayStats summary={today} />
         )}
+
+        <MetricsCard onUnauthorized={handleUnauthorized} />
 
         <div className="grid items-stretch gap-6 lg:grid-cols-2">
           {progress && stats && (

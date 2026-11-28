@@ -1,6 +1,7 @@
 /**
  * Đồng bộ tay từ frontend/src/lib/progress.ts — Progress, WeeklyReport và các kiểu con, BodyMetric và giới hạn
- * số đo, PROGRESS_DAYS, shortDate, formatNumber. fullDate nằm ở src/lib/dates.ts; hàm gọi API ở src/api/progress.ts.
+ * số đo, PROGRESS_DAYS, shortDate, formatNumber, ProfileMetrics và HealthMetricReference (GET /profile/metrics).
+ * fullDate nằm ở src/lib/dates.ts; hàm gọi API ở src/api/progress.ts (chỉ số cơ thể: src/api/overview.ts).
  */
 import type { MacroValues } from "./meals";
 import type { HealthWarning } from "./medical";
@@ -127,4 +128,36 @@ export interface WeeklyReport {
   /** Nhận xét trung tính do server tạo */
   notes: string[];
   health_warnings: HealthWarning[];
+}
+
+/** Căn cứ tài liệu của một chỉ số (GET /profile/metrics → references). Chép từ Coxiety/FitAiHelper@f097112. */
+export interface HealthMetricReference {
+  key: string;
+  metric: string;
+  formula: string;
+  source_title: string;
+  authors_org: string;
+  year: number;
+  identifier: string;
+  url: string;
+  notes: string;
+}
+
+/** GET /profile/metrics. Hồ sơ chưa đủ → is_complete=false, các chỉ số null; references luôn có. */
+export interface ProfileMetrics {
+  is_complete: boolean;
+  missing_fields: string[];
+  bmi: number | null;
+  bmi_category: string | null;
+  /** Nhãn tham khảo châu Á – Thái Bình Dương (23–24,9 = "Có nguy cơ"), không phải chẩn đoán */
+  bmi_asia_category: string | null;
+  bmr: number | null;
+  tdee: number | null;
+  target_calories: number | null;
+  calorie_floor_applied: boolean | null;
+  protein_g: number | null;
+  fat_g: number | null;
+  carb_g: number | null;
+  health_warnings: HealthWarning[];
+  references: HealthMetricReference[];
 }

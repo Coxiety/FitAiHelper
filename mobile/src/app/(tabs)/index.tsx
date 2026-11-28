@@ -1,9 +1,10 @@
 /**
  * Tổng quan (bản native của frontend/src/components/dashboard/DashboardView.tsx): thẻ chào, cảnh báo sức khỏe
- * (dinh dưỡng + chung), hôm nay, calo theo ngày và cân nặng (7/30/90 ngày), báo cáo tuần (mặc định tuần trước,
- * đổi tuần bằng ‹ ›), tập luyện tuần này, tài khoản.
- * Mỗi khối tải độc lập: /meals/summary · /progress?days= (calo + cân nặng; đổi 7/30/90 chỉ tải lại khối này) ·
- * /progress/weekly-report?week_start= · /training/summary. Kéo để làm mới cả màn; quay lại tab thì tải lại ngầm.
+ * (dinh dưỡng + chung), hôm nay, chỉ số cơ thể (kèm căn cứ), calo theo ngày và cân nặng (7/30/90 ngày), báo cáo
+ * tuần (mặc định tuần trước, đổi tuần bằng ‹ ›), tập luyện tuần này, tài khoản.
+ * Mỗi khối tải độc lập: /meals/summary · /profile/metrics · /progress?days= (calo + cân nặng; đổi 7/30/90 chỉ tải
+ * lại khối này) · /progress/weekly-report?week_start= · /training/summary. Kéo để làm mới cả màn; quay lại tab thì
+ * tải lại ngầm.
  * Cuối màn có thẻ "Hỏi AI về tiến độ" mở tab Chat.
  */
 import { router } from "expo-router";
@@ -28,6 +29,7 @@ import {
   WeeklyReportBody,
   WeightBody,
 } from "@/components/overview/cards";
+import { MetricsBody } from "@/components/overview/MetricsCard";
 import { Button, colors, ErrorRetry, SmallButton, styles } from "@/components/ui";
 import { addDays, fullDate, mondayOf } from "@/lib/dates";
 import { useLoader } from "@/lib/useLoader";
@@ -61,10 +63,11 @@ export default function OverviewScreen() {
   const canGoNext = weekStart < currentMonday;
 
   const training = useLoader(overviewApi.trainingSummary, "Không tải được số liệu tập luyện.");
+  const metrics = useLoader(overviewApi.metrics, "Không tải được chỉ số cơ thể.");
 
   const reloadAll = useCallback(
-    () => Promise.all([today.reload(), progress.reload(), weekly.reload(), training.reload()]),
-    [today.reload, progress.reload, weekly.reload, training.reload],
+    () => Promise.all([today.reload(), progress.reload(), weekly.reload(), training.reload(), metrics.reload()]),
+    [today.reload, progress.reload, weekly.reload, training.reload, metrics.reload],
   );
   const { refreshing, onRefresh } = useScreenReload(reloadAll);
 
@@ -99,6 +102,10 @@ export default function OverviewScreen() {
           {() => null}
         </LoaderCard>
       )}
+
+      <LoaderCard title="Chỉ số cơ thể" loader={metrics}>
+        {(m) => <MetricsBody metrics={m} />}
+      </LoaderCard>
 
       <LoaderCard
         title="Calo theo ngày"
