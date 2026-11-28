@@ -1,6 +1,6 @@
 # Trạng thái dự án FitAI (ghi chú bàn giao giữa các phiên)
 
-Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần cuối: 2026-11-27.
+Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần cuối: 2026-11-29.
 
 ## 1. Các lát đã xong (git log)
 | Lát | Commit | Nội dung chính |
@@ -28,11 +28,13 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Bệnh lý tự khai báo trong hồ sơ | db852fa, df5807e | migration b7d4e2a9c615 (medical_conditions, medical_notes, medical_consent_at), schema + đồng ý, health_warnings, gợi ý tập chỉ mức người mới + needs_medical_clearance, quy tắc 20 của prompt, bước "Sức khỏe" ở onboarding, banner HealthNotice |
 | Đổi sang 7 nhóm bệnh + cảnh báo theo bệnh | 644d0ea (backend); nhánh nang-cap-ai, đã merge vào main: commit 644d0ea (backend) và 6b56527 (frontend, tài liệu) | 7 mã (musculoskeletal, cardiovascular, hypertension, metabolic, respiratory, stroke, other), bỏ quy tắc thận/mang thai và mục tiêu null theo từng chất, services/health_rules.py (10 cảnh báo, chỉ ý muối có nguồn WHO), migration e4c1a8f2d905 đưa khai báo cũ về rỗng, scripts/export_health_rules.py, HealthNotice lọc theo lĩnh vực kèm dòng nguồn, docker-compose mount ./docs chỉ đọc vào backend |
 | App di động (mobile/, lát 0–7g + chat) | lát 0–6b đã có trên main (0–5: 24f4b38, 2e56992, 70add46, b1ac396, 6614022, a7c4f2e; 6a: 49478cf; 6b: e5b1d3e); lát 7a–chat: nhánh app-dong-bo-web, commit 03a967f (onboarding), 608ea2c (số đo), 60c1066 (tiến độ, báo cáo tuần, lịch, icon), 46a8e29 (chat) | Expo SDK 58 + TypeScript + expo-router; ĐỦ chức năng người dùng của web: đăng nhập/đăng ký, thiết lập hồ sơ, Tổng quan (biểu đồ calo/cân nặng, báo cáo tuần), số đo cơ thể, Ăn uống, Tập luyện, Chat; trừ trang quản trị (chủ ý không làm). Chỉ gọi API backend hiện có, không sửa backend/frontend |
+| Căn cứ chỉ số + BMI châu Á (lấy từ bạn, hạng mục A) | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | bmi_asia_category (23–24,9 "Có nguy cơ", không phải chẩn đoán) trong API và calc_body_metrics, prompt quy tắc 3 nêu cả hai nhãn; HEALTH_METRICS_REFERENCES 7 nguồn qua GET /profile/metrics (references); thẻ "Chỉ số cơ thể" trên Tổng quan web và app. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 1074 passed, 0 failed, 0 skipped (sau sửa nhận xét tuần không chèn cảnh báo: +1 test
+- pytest hiện tại: 1091 passed, 0 failed, 0 skipped (sau lát A1 căn cứ chỉ số + BMI châu Á, 2026-11-29: +17 test ở
+  tests/test_metrics_service.py, tests/test_profile_metrics_api.py, tests/test_fitness_agent.py; trước đó 1074 sau sửa nhận xét tuần không chèn cảnh báo: +1 test
   tests/test_progress_service.py giữ nguyên toàn bộ nhận xét của người không bệnh, sửa 2 test ở
   tests/test_medical_profile.py; trước đó 1073 sau đổi 7 nhóm bệnh: +42 test — tests/test_medical_profile.py
   59 → 90 test (hồi quy đúng 2104 kcal / protein 156 / chất béo 58 / carb 240 cho người không bệnh và từng mã),
@@ -76,7 +78,8 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 ## 2. Kiến trúc đang chạy
 Công cụ của agent (fitness_advisor.py, tối đa 3 vòng, 3 lệnh gọi/vòng, timeout 30 s):
 - `search_knowledge(query)`: RAG trên Chroma, ngưỡng cosine 0,65, top-k 5.
-- `calc_body_metrics()`: không nhận tham số; đọc hồ sơ của user lấy từ JWT.
+- `calc_body_metrics()`: không nhận tham số; đọc hồ sơ của user lấy từ JWT. Trả cả `bmi_category` (WHO) và
+  `bmi_asia_category` (châu Á – Thái Bình Dương, tham khảo); không kèm danh sách căn cứ (chỉ API trả `references`).
 - `lookup_food(query, grams?)`: tra bảng foods; code tính theo grams; mỗi dòng trích nguồn riêng.
 - `get_daily_summary(date?)`: chỉ đọc nhật ký ngày của user hiện tại (giờ VN = UTC+7).
 - `get_progress_summary(days=7)` (công cụ thứ 5): chỉ đọc, không nhận user_id; days ∈ {7, 30, 90}, sai thì
@@ -331,7 +334,8 @@ Tiến độ (lát 7, services/progress.py):
   incomplete_totals; mục tiêu từ metrics_service, hồ sơ chưa đủ thì null + is_complete=false);
   GET /progress/weekly-report?week_start= (thứ Hai, mặc định tuần trước; tuần chưa hết dùng days_elapsed
   làm mẫu số; nhận xét do code tạo, trung tính, kèm ghi chú calo).
-- Dashboard (frontend/src/components/dashboard/): thẻ hôm nay, biểu đồ calo và cân nặng tự vẽ bằng SVG
+- Dashboard (frontend/src/components/dashboard/): thẻ hôm nay, thẻ Chỉ số cơ thể (MetricsCard: BMI kèm nhãn WHO và
+  châu Á, BMR, TDEE, calo mục tiêu, macro, "Xem căn cứ" 7 nguồn), biểu đồ calo và cân nặng tự vẽ bằng SVG
   (không thêm thư viện, có aria-label và dòng chữ giá trị gần nhất), form ghi/sửa/xoá số đo, thẻ báo cáo tuần,
   nút Đăng xuất.
 
@@ -455,7 +459,8 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
   GET /health nằm ở gốc backend (app suy ra từ EXPO_PUBLIC_API_URL; màn "Kiểm tra kết nối" mở từ màn đăng nhập).
 - Token lưu bằng expo-secure-store (Keychain/Keystore), không AsyncStorage; 401 khi đã gửi token → tự đăng xuất
   ("Phiên đăng nhập đã hết hạn"); 401 của form đăng nhập không bị coi là hết phiên. Không có console.* trong src/.
-- Màn hình: Tổng quan (HealthNotice dinh dưỡng + chung từ GET /meals/summary, thẻ hôm nay, tập luyện tuần này,
+- Màn hình: Tổng quan (HealthNotice dinh dưỡng + chung từ GET /meals/summary, thẻ hôm nay, chỉ số cơ thể kèm căn cứ
+  từ GET /profile/metrics, tập luyện tuần này,
   nhận xét tuần hiện tại — ẩn khi tuần không có nhật ký và không có lần đo cân), Ăn uống (chọn ngày lùi/tiến,
   không đi quá hôm nay; sửa số gam; xoá có xác nhận; màn thêm món với đủ trạng thái tìm kiếm ok/ambiguous/raw_only/
   gợi ý/rỗng), Tập luyện (HealthNotice tập + chung từ GET /profile, câu cần gặp bác sĩ khi needs_medical_clearance,
@@ -728,3 +733,22 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
 Đã bỏ có chủ đích: gợi ý thực đơn / thay món (FR10–11 ngoài phạm vi) và bộ lọc câu hỏi y khoa riêng bằng code
 (FR7 đáp ứng bằng quy tắc prompt, dòng cảnh báo dưới ô nhập và nhóm câu hỏi E).
 Thứ tự trên là dự kiến của người dùng; chi tiết từng lát chưa chốt (chưa chắc).
+
+## 8. Ghi nhận đóng góp
+
+Một số phần được chép tay (đọc bằng `git show friend/main:<đường dẫn>`, không merge, không cherry-pick) từ nhánh
+của bạn cùng nhóm: repo **Coxiety/FitAiHelper** (remote `friend`, nhánh `friend/main`). Mỗi commit trên main ghi
+nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong báo cáo đồ án.
+
+| Commit nguồn | Tác giả, ngày | Nội dung ở nhánh bạn | Đã đưa vào main | Khác so với bản gốc |
+|---|---|---|---|---|
+| `f097112` | Hai Dong Nguyen, 2026-11-21 | `HEALTH_METRICS_REFERENCES`, `calculate_bmi_asia_category`, `HealthMetricsCard`, `data/knowledge/health_metrics_references.md` | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | Giữ `health_warnings` của main (bản bạn đã bỏ); nhãn 23–24,9 là "Có nguy cơ" thay cho "Thừa cân" (cả trong công thức của nguồn `bmi_asia`); nhãn châu Á có trong calc_body_metrics; thẻ dựng lại theo kiểu thẻ hiện có, có cả bản app; không thêm endpoint `/profile/metrics/references`; không chép file .md, căn cứ ghi ở docs/CHI_SO_CAN_CU.md mục b2 |
+| `f097112` | Hai Dong Nguyen, 2026-11-21 | Bài thở và giãn cơ có hướng dẫn (`GuidedRoutinesSection`, `PoseIllustration`, `guidedRoutines.ts`) | Chưa (hạng mục D, lát D1–D2) | Dự kiến: bỏ nút "Lưu buổi tập", câu khẳng định sức khỏe viết lại trung tính, nhãn "nội dung do nhóm soạn, chưa có nguồn", không cảnh báo theo bệnh |
+| `d28bcc7` | Coxiety, 2026-11-14 | Agent ghi dữ liệu (`services/agent_actions.py`: log_meal, log_body_metric, log_workout) | Chưa (hạng mục E, lát E1–E4) | Dự kiến: chỉ log_meal và log_body_metric (log_workout để lại vì chưa có bảng nhật ký tập); không dùng `resolve_best_food`, hỏi lại khi mơ hồ |
+
+- **Căn cứ chỉ số (hạng mục A):** phần nguồn trong `HEALTH_METRICS_REFERENCES` lấy từ Coxiety/FitAiHelper và
+  **chưa được nhóm kiểm lại**; theo quyết định của người dùng (2026-11-29) giữ nguyên tên, mã, năm, liên kết, không
+  gắn nhãn "chưa kiểm được nguồn" trên giao diện. Kết quả mở thử từng liên kết (WHO TRS 894 lỗi 404, IRIS lỗi 403,
+  ISBN của FAO khác cách viết, trang Harvard không nhắc NIDDK) ghi ở docs/CHI_SO_CAN_CU.md mục b2.
+- Các phần khác ở nhánh bạn (USDA đầy đủ, dịch máy, nhật ký tập tự do, Telegram, phân loại ý định, giao diện mới)
+  chưa đưa vào main.

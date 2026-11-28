@@ -156,7 +156,7 @@ flowchart LR
 
 | Công cụ | Đầu vào | Đầu ra | Mục đích |
 | --- | --- | --- | --- |
-| `calc_body_metrics` | tuổi, giới, chiều cao, cân nặng, mức vận động, mục tiêu | BMI, BMR, TDEE, macro | Tính toán chính xác bằng công thức, không để LLM tự tính |
+| `calc_body_metrics` | tuổi, giới, chiều cao, cân nặng, mức vận động, mục tiêu | BMI (nhãn WHO và nhãn tham khảo châu Á – Thái Bình Dương), BMR, TDEE, macro | Tính toán chính xác bằng công thức, không để LLM tự tính |
 | `search_knowledge` | câu hỏi, bộ lọc chủ đề | các đoạn tài liệu + nguồn | RAG từ vector DB |
 | `lookup_food` | tên món, khối lượng | calo, protein, carb, fat | Tra cứu bảng thành phần thực phẩm |
 | `plan_meals` | hồ sơ, mục tiêu calo, hạn chế | thực đơn ngày/tuần | Gợi ý bữa ăn |
@@ -281,7 +281,7 @@ tài liệu chưa ghi rõ có phải đơn giản hóa có chủ đích hay khô
 | --- | --- | --- | --- |
 | FR1 | Đã làm | Đăng ký, đăng nhập (JWT), nút Đăng xuất trên dashboard. | Lát FR1–2; `frontend/src/store/auth-store.ts` |
 | FR2 | Cần xác nhận | Hồ sơ có tuổi, giới tính, chiều cao, cân nặng, mức vận động, mục tiêu, dị ứng/kiêng cữ (`dietary_restrictions`); KHÔNG có trường thiết bị tập có sẵn. | Lát FR1–2; `backend/models/profile.py`, onboarding |
-| FR3 | Đã làm | BMI, BMR, TDEE, calo mục tiêu, macro theo mục tiêu; công cụ `calc_body_metrics`. | Lát FR3; `backend/services/metrics_service.py` |
+| FR3 | Đã làm | BMI, BMR, TDEE, calo mục tiêu, macro theo mục tiêu; công cụ `calc_body_metrics`. Thêm nhãn BMI châu Á – Thái Bình Dương (tham khảo, không phải chẩn đoán) và thẻ "Chỉ số cơ thể" kèm 7 căn cứ tài liệu trên Tổng quan web và app (căn cứ lấy từ Coxiety/FitAiHelper, chưa được nhóm kiểm lại). | Lát FR3, 46b3c3b, efedb44; `backend/services/metrics_service.py`, `docs/CHI_SO_CAN_CU.md` |
 | FR4 | Đã làm | Chatbot tiếng Việt (Gemini) có lịch sử phiên. | Lát FR4, FR6; `backend/services/chat_service.py` |
 | FR5 | Đã làm | RAG trên ChromaDB, công cụ `search_knowledge`, trích dẫn nguồn trong câu trả lời. | Lát FR5 (RAG); `backend/services/ai_agents/fitness_advisor.py` |
 | FR6 | Đã làm | Ghi nhớ lịch sử hội thoại trong phiên và cá nhân hóa theo hồ sơ. | Lát FR4, FR6 |
