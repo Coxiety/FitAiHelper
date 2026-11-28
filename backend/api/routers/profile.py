@@ -9,7 +9,7 @@ from models.user import User
 from models.profile import UserProfile
 from api.dependencies.auth import get_current_user
 from api.schemas.profile import ProfileOut, ProfileUpdate, ProfileMetricsOut
-from services.metrics_service import profile_metrics_summary
+from services.metrics_service import get_health_metrics_references, profile_metrics_summary
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
@@ -62,7 +62,8 @@ async def get_profile_metrics(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Tính các chỉ số thể chất (BMI, BMR, TDEE, Calo mục tiêu, Macro) cho user, kèm health_warnings.
+    """Tính các chỉ số thể chất (BMI, BMR, TDEE, Calo mục tiêu, Macro) cho user, kèm health_warnings
+    và references (căn cứ tài liệu của từng chỉ số, trả cả khi hồ sơ chưa đủ).
 
     Yêu cầu xác thực JWT.
     Nếu hồ sơ chưa đủ các trường bắt buộc, trả về HTTP 200 kèm is_complete=False
@@ -71,4 +72,7 @@ async def get_profile_metrics(
     result = await db.execute(
         select(UserProfile).where(UserProfile.user_id == current_user.id)
     )
-    return ProfileMetricsOut(**profile_metrics_summary(result.scalar_one_or_none()))
+    return ProfileMetricsOut(
+        **profile_metrics_summary(result.scalar_one_or_none()),
+        references=get_health_metrics_references(),
+    )

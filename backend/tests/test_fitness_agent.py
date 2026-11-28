@@ -93,6 +93,10 @@ async def test_calc_body_metrics_returns_2104_for_sample_profile_and_takes_no_ar
     result = json.loads(await calc.ainvoke({}))
     assert result["is_complete"] is True
     assert result["target_calories"] == 2104
+    # Nhãn WHO và nhãn châu Á cùng có trong đầu ra công cụ; căn cứ tài liệu chỉ trả qua API
+    assert result["bmi_category"] == "Bình thường"
+    assert result["bmi_asia_category"] == "Có nguy cơ"
+    assert "references" not in result
 
 
 async def test_calc_body_metrics_incomplete_profile_reports_missing_fields():
@@ -232,6 +236,8 @@ def test_system_prompt_rules():
         "người tập luyện/vận động viên",
         "thấp hơn calo mục tiêu",
         "KHÔNG PHẢI là bác sĩ y khoa",
+        "bmi_asia_category",
+        "KHÔNG phải chẩn đoán",
     ]:
         assert rule in prompt, rule
 

@@ -156,3 +156,65 @@ def test_invalid_inputs_raise_errors():
 
     with pytest.raises(ValueError, match="Mục tiêu không hợp lệ"):
         calculate_target_calories(tdee=2000, fitness_goal="invalid_goal", gender="male")
+
+
+# ── BMI châu Á – Thái Bình Dương và căn cứ tài liệu (chép tay và chỉnh từ Coxiety/FitAiHelper@f097112) ──
+@pytest.mark.parametrize("bmi, label", [
+    (14.0, "Thiếu cân"), (18.4, "Thiếu cân"), (18.5, "Bình thường"), (22.9, "Bình thường"),
+    (23.0, "Có nguy cơ"), (24.1, "Có nguy cơ"), (24.9, "Có nguy cơ"), (25.0, "Béo phì"), (31.0, "Béo phì"),
+])
+def test_bmi_asia_category_thresholds(bmi, label):
+    from services.metrics_service import calculate_bmi_asia_category
+    assert calculate_bmi_asia_category(bmi) == label
+
+
+def test_bmi_asia_category_never_says_thua_can():
+    from services.metrics_service import calculate_bmi_asia_category
+    labels = {calculate_bmi_asia_category(x / 10) for x in range(100, 400)}
+    assert "Thừa cân" not in labels and labels == {"Thiếu cân", "Bình thường", "Có nguy cơ", "Béo phì"}
+
+
+def test_sample_profile_numbers_unchanged_and_has_asia_label():
+    """Thêm nhãn châu Á không đổi con số nào của hồ sơ mẫu (2104 / 156 / 58 / 240)."""
+    res = calculate_user_metrics(age=22, gender="male", height_cm=180.0, weight_kg=78.0,
+                                 activity_level="light", fitness_goal="weight_loss")
+    assert (res.target_calories, res.protein_g, res.fat_g, res.carb_g) == (2104, 156, 58, 240)
+    assert res.bmi == 24.1 and res.bmi_category == "Bình thường" and res.bmi_asia_category == "Có nguy cơ"
+
+
+def test_bmi_asia_uses_rounded_bmi_like_who_label():
+    # 22,96 làm tròn 23,0 → cùng quy ước với nhãn WHO (xét trên số đã làm tròn)
+    h = 180.0
+    w = 22.96 * (h / 100) ** 2
+    res = calculate_user_metrics(age=30, gender="male", height_cm=h, weight_kg=w,
+                                 activity_level="light", fitness_goal="maintenance")
+    assert res.bmi == 23.0 and res.bmi_asia_category == "Có nguy cơ"
+
+
+def test_health_metrics_references_complete():
+    from services.metrics_service import HEALTH_METRICS_REFERENCES, get_health_metrics_references
+    refs = get_health_metrics_references()
+    assert [r["key"] for r in refs] == ["bmi_global", "bmi_asia", "bmr", "tdee", "target_calories", "macros",
+                                        "physical_activity"]
+    fields = {"key", "metric", "formula", "source_title", "authors_org", "year", "identifier", "url", "notes"}
+    for r in refs:
+        assert set(r) == fields
+        assert isinstance(r["year"], int) and 1900 < r["year"] < 2100
+        assert r["url"].startswith("https://")
+        assert all(isinstance(r[k], str) and r[k].strip() for k in fields - {"year"})
+    # Nhãn châu Á trong căn cứ khớp nhãn tính toán
+    assert "23.0–24.9 Có nguy cơ" in refs[1]["formula"] and "Thừa cân" not in refs[1]["formula"]
+    # Trả bản sao: sửa kết quả không đổi hằng số
+    refs[0]["url"] = "x"
+    assert HEALTH_METRICS_REFERENCES[0]["url"].startswith("https://")
+
+
+def test_profile_summary_has_asia_label_but_no_references():
+    """Đầu ra calc_body_metrics có nhãn châu Á; căn cứ chỉ trả qua API (không làm dài đầu ra công cụ)."""
+    from types import SimpleNamespace
+    from services.metrics_service import profile_metrics_summary
+    s = profile_metrics_summary(SimpleNamespace(age=22, gender="male", height_cm=180.0, weight_kg=78.0,
+                                                activity_level="light", fitness_goal="weight_loss",
+                                                medical_conditions=[]))
+    assert s["bmi_asia_category"] == "Có nguy cơ" and s["bmi_category"] == "Bình thường"
+    assert "references" not in s and s["health_warnings"] == []

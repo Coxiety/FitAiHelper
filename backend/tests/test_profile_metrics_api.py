@@ -154,3 +154,45 @@ async def test_get_metrics_other_and_endurance(async_client: AsyncClient):
     assert data["calorie_floor_applied"] is False
     # Protein: 65 * 1.6 = 104g
     assert data["protein_g"] == 104
+
+
+# ── Nhãn BMI châu Á và căn cứ tài liệu (lát A1) ───────────────────────────────
+SAMPLE = {"age": 22, "gender": "male", "height_cm": 180.0, "weight_kg": 78.0,
+          "activity_level": "light", "fitness_goal": "weight_loss"}
+REF_KEYS = ["bmi_global", "bmi_asia", "bmr", "tdee", "target_calories", "macros", "physical_activity"]
+
+
+@pytest.mark.asyncio
+async def test_metrics_include_asia_label_and_references(async_client: AsyncClient):
+    token = await register_and_login(async_client, "_refs")
+    await async_client.put(PROFILE_URL, json=SAMPLE, headers=auth_headers(token))
+    data = (await async_client.get(METRICS_URL, headers=auth_headers(token))).json()
+    assert data["bmi"] == 24.1 and data["bmi_category"] == "Bình thường"
+    assert data["bmi_asia_category"] == "Có nguy cơ"
+    assert (data["target_calories"], data["protein_g"], data["fat_g"], data["carb_g"]) == (2104, 156, 58, 240)
+    assert [r["key"] for r in data["references"]] == REF_KEYS
+    assert all(r["url"].startswith("https://") for r in data["references"])
+
+
+@pytest.mark.asyncio
+async def test_incomplete_profile_still_returns_references(async_client: AsyncClient):
+    token = await register_and_login(async_client, "_refs_empty")
+    data = (await async_client.get(METRICS_URL, headers=auth_headers(token))).json()
+    assert data["is_complete"] is False
+    assert data["bmi_asia_category"] is None
+    assert [r["key"] for r in data["references"]] == REF_KEYS
+
+
+@pytest.mark.asyncio
+async def test_references_do_not_replace_health_warnings(async_client: AsyncClient):
+    token = await register_and_login(async_client, "_refs_med")
+    await async_client.put(
+        PROFILE_URL,
+        json={**SAMPLE, "medical_conditions": ["hypertension"], "medical_consent": True},
+        headers=auth_headers(token),
+    )
+    data = (await async_client.get(METRICS_URL, headers=auth_headers(token))).json()
+    assert data["health_warnings"], "cảnh báo theo bệnh vẫn phải có"
+    assert len(data["references"]) == 7
+    # Bệnh lý không đổi con số nào
+    assert (data["target_calories"], data["protein_g"], data["fat_g"], data["carb_g"]) == (2104, 156, 58, 240)

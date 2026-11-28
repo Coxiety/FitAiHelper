@@ -142,6 +142,19 @@ class ProfileOut(BaseModel):
 
 
 
+class HealthMetricReferenceOut(BaseModel):
+    """Căn cứ tài liệu của một chỉ số (services/metrics_service.HEALTH_METRICS_REFERENCES)."""
+    key: str
+    metric: str
+    formula: str
+    source_title: str
+    authors_org: str
+    year: int
+    identifier: str
+    url: str
+    notes: str
+
+
 class ProfileMetricsOut(BaseModel):
     """Schema trả về cho endpoint GET /profile/metrics.
     
@@ -152,6 +165,8 @@ class ProfileMetricsOut(BaseModel):
     missing_fields: list[str] = []
     bmi: Optional[float] = None
     bmi_category: Optional[str] = None
+    # Nhãn tham khảo châu Á – Thái Bình Dương (23–24,9 = "Có nguy cơ"), không phải chẩn đoán
+    bmi_asia_category: Optional[str] = None
     bmr: Optional[float] = None
     tdee: Optional[float] = None
     target_calories: Optional[int] = None
@@ -160,3 +175,5 @@ class ProfileMetricsOut(BaseModel):
     fat_g: Optional[int] = None
     carb_g: Optional[int] = None
     health_warnings: list[HealthWarningOut] = []
+    # Luôn trả (kể cả hồ sơ chưa đủ); không có trong đầu ra công cụ calc_body_metrics của agent
+    references: list[HealthMetricReferenceOut] = []
