@@ -6,6 +6,9 @@ import type {
   ProgramDetail,
   ProgramSummary,
   Recommendation,
+  WorkoutLogCreateInput,
+  WorkoutLogItem,
+  WorkoutLogsResponse,
 } from "./types/training";
 
 /** Tương đương trainingApi/recommendationApi (frontend/src/lib/training.ts), trừ summary (ở api/overview.ts). */
@@ -26,4 +29,13 @@ export const trainingApi = {
     apiClient.delete<Enrollment>(`/training/enrollments/${encodeURIComponent(enrollmentId)}/days/${n}`),
   recommendation: (experience: Experience | null) =>
     apiClient.get<Recommendation>(`/training/recommendation${experience ? `?experience=${experience}` : ""}`),
+  listWorkouts: (params?: { date?: string; week_start?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.date) qs.set("date", params.date);
+    if (params?.week_start) qs.set("week_start", params.week_start);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiClient.get<WorkoutLogsResponse>(`/training/logs${suffix}`);
+  },
+  createWorkout: (data: WorkoutLogCreateInput) => apiClient.post<WorkoutLogItem>("/training/logs", data),
+  deleteWorkout: (id: string) => apiClient.delete<void>(`/training/logs/${id}`),
 };

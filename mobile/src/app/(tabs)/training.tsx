@@ -14,6 +14,8 @@ import { trainingApi } from "@/api/training";
 import type { Experience } from "@/api/types/training";
 import { LoaderCard } from "@/components/overview/cards";
 import { ProgramCard, RecommendationBody, TrainingNotices } from "@/components/training/blocks";
+import { GuidedRoutinesSection } from "@/components/training/GuidedRoutinesSection";
+import { WorkoutLogsSection } from "@/components/training/WorkoutLogsSection";
 import { colors, ErrorRetry, styles } from "@/components/ui";
 import { fetchProfileFacts, PROFILE_FACTS_ERROR } from "@/lib/trainingHealth";
 import { useLoader } from "@/lib/useLoader";
@@ -34,8 +36,12 @@ export default function TrainingScreen() {
   const programs = useLoader(trainingApi.list, "Không tải được danh sách chương trình. Vui lòng thử lại sau.");
 
   const [refreshing, setRefreshing] = useState(false);
+  const [workoutRefreshKey, setWorkoutRefreshKey] = useState(0);
   const reloadAll = useCallback(
-    () => Promise.all([profile.reload(), rec.reload(), current.reload(), programs.reload()]),
+    () => {
+      setWorkoutRefreshKey((k) => k + 1);
+      return Promise.all([profile.reload(), rec.reload(), current.reload(), programs.reload()]);
+    },
     [profile.reload, rec.reload, current.reload, programs.reload],
   );
   const onRefresh = async () => {
@@ -67,7 +73,23 @@ export default function TrainingScreen() {
       {/* Cảnh báo bệnh lý: chỉ lĩnh vực tập và chung (dinh dưỡng ở Tổng quan) */}
       <TrainingNotices profile={profile} />
 
-      <LoaderCard title={rec.data?.primary ? "Gợi ý cho bạn" : "Gợi ý chương trình"} loader={rec}>
+      <GuidedRoutinesSection
+        onSaved={() => setWorkoutRefreshKey((k) => k + 1)}
+        onUnauthorized={() => router.replace("/login")}
+      />
+
+      <WorkoutLogsSection
+        refreshKey={workoutRefreshKey}
+        onUnauthorized={() => router.replace("/login")}
+      />
+
+      <LoaderCard
+        title={rec.data?.primary ? "Gợi ý cho bạn" : "Gợi ý chương trình"}
+        icon="sparkles-outline"
+        iconColor={colors.calo}
+        iconBg="#f2eeff"
+        loader={rec}
+      >
         {(r) => (
           <RecommendationBody rec={r} experience={experience} onExperience={setExperience} busy={rec.loading} />
         )}

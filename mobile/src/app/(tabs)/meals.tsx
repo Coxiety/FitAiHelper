@@ -112,7 +112,7 @@ export default function MealsScreen() {
           paddingVertical: 8,
           backgroundColor: colors.white,
           borderBottomWidth: 1,
-          borderBottomColor: "#e5e7eb",
+          borderBottomColor: colors.line,
         }}
       >
         <SmallButton title="‹ Trước" accessibilityLabel="Ngày trước" onPress={() => setDate(addDays(date, -1))} />
@@ -189,7 +189,7 @@ export default function MealsScreen() {
                       entries.map((entry, i) => (
                         <View
                           key={entry.id}
-                          style={i > 0 ? { borderTopWidth: 1, borderTopColor: "#f3f4f6" } : undefined}
+                          style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.line } : undefined}
                         >
                           <MealRow entry={entry} onChanged={() => void load(date, "silent")} />
                         </View>

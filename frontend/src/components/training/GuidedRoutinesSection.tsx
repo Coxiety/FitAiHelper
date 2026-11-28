@@ -417,7 +417,7 @@ function StepMobilityPlayer({
           </div>
 
           <div className="my-3">
-            <PoseIllustration pose={step.pose} accent={routine.accentColor} />
+            <PoseIllustration pose={step.pose} accent={routine.accentColor} active={running} />
           </div>
 
           {/* Đồng hồ đếm ngược + thanh tiến độ */}

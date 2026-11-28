@@ -7,16 +7,28 @@ import uuid
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies.auth import get_current_user
-from api.schemas.meals import DailySummaryOut, DayMealsOut, MealCreate, MealOut, MealUpdate
+from api.schemas.meals import (
+    AnalyzeMealPhotoOut,
+    DailySummaryOut,
+    DayMealsOut,
+    DetectedFoodItemOut,
+    MealCreate,
+    MealOut,
+    MealUpdate,
+)
 from core.database import get_db
 from models.food import Food
 from models.meal_log import MealLog, MealType
 from models.user import User
 from services import meals as meal_service
+from services.meal_vision import analyze_meal_photo
+
+MAX_PHOTO_BYTES = 10 * 1024 * 1024
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif"}
 
 router = APIRouter(prefix="/meals", tags=["Meals"])
 
@@ -76,6 +88,76 @@ async def get_daily_summary(
     db: AsyncSession = Depends(get_db),
 ):
     return await meal_service.daily_summary(db, current_user.id, _day(day))
+
+
+@router.post("/analyze-photo", response_model=AnalyzeMealPhotoOut)
+async def analyze_meal_photo_endpoint(
+    file: UploadFile = File(...),
+    caption: Optional[str] = Form(None),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Nhận diện món ăn từ ảnh chụp/tải lên rồi đối chiếu dinh dưỡng từ bảng foods."""
+    content_type = (file.content_type or "image/jpeg").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_IMAGE_TYPES and not content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Vui lòng chọn tệp ảnh hợp lệ (JPG, PNG, WEBP hoặc HEIC).",
+        )
+
+    raw_bytes = await file.read(MAX_PHOTO_BYTES + 1)
+    if not raw_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Tệp ảnh rỗng, vui lòng chụp hoặc chọn ảnh khác.",
+        )
+    if len(raw_bytes) > MAX_PHOTO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Ảnh quá lớn (tối đa 10 MB). Vui lòng chọn ảnh nhẹ hơn.",
+        )
+
+    mime_type = "image/jpeg" if content_type == "image/jpg" else content_type
+    try:
+        result = await analyze_meal_photo(
+            db=db,
+            image_bytes=raw_bytes,
+            mime_type=mime_type,
+            caption=caption,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Không thể phân tích ảnh lúc này. Vui lòng thử lại sau.",
+        )
+
+    return AnalyzeMealPhotoOut(
+        meal_type=result.meal_type,
+        items=[
+            DetectedFoodItemOut(
+                display_name=i.display_name,
+                query_vi=i.query_vi,
+                grams=i.grams,
+                matched=i.matched,
+                food_id=i.food_id,
+                food_name_vi=i.food_name_vi,
+                energy_kcal=i.energy_kcal,
+                protein_g=i.protein_g,
+                fat_g=i.fat_g,
+                carb_g=i.carb_g,
+                note=i.note,
+            )
+            for i in result.items
+        ],
+        notes=result.notes,
+        disclaimer=result.disclaimer,
+        total_kcal=result.total_kcal,
+        total_protein_g=result.total_protein_g,
+        total_fat_g=result.total_fat_g,
+        total_carb_g=result.total_carb_g,
+    )
 
 
 @router.patch("/{meal_id}", response_model=MealOut)

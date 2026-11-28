@@ -54,9 +54,10 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
 
   const { method = "GET", body, signal, timeoutMs = REQUEST_TIMEOUT_MS } = options;
   const isForm = body instanceof URLSearchParams;
+  const isMultipart = typeof FormData !== "undefined" && body instanceof FormData;
   const sentToken = accessToken;
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) {
+  if (body !== undefined && !isMultipart) {
     headers["Content-Type"] = isForm ? "application/x-www-form-urlencoded" : "application/json";
   }
   if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
@@ -75,7 +76,14 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
     response = await fetch(`${apiConfig.apiUrl}${endpoint}`, {
       method,
       headers,
-      body: body === undefined ? undefined : isForm ? body.toString() : JSON.stringify(body),
+      body:
+        body === undefined
+          ? undefined
+          : isMultipart
+            ? (body as FormData)
+            : isForm
+              ? body.toString()
+              : JSON.stringify(body),
       signal: controller.signal,
     });
   } catch (err) {
@@ -100,6 +108,8 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
 export const apiClient = {
   get: <T>(endpoint: string, signal?: AbortSignal) => request<T>(endpoint, { signal }),
   post: <T>(endpoint: string, body: unknown) => request<T>(endpoint, { method: "POST", body }),
+  postForm: <T>(endpoint: string, formData: FormData, timeoutMs = 60_000) =>
+    request<T>(endpoint, { method: "POST", body: formData, timeoutMs }),
   put: <T>(endpoint: string, body: unknown) => request<T>(endpoint, { method: "PUT", body }),
   patch: <T>(endpoint: string, body: unknown) => request<T>(endpoint, { method: "PATCH", body }),
   delete: <T>(endpoint: string) => request<T>(endpoint, { method: "DELETE" }),

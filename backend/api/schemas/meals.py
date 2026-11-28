@@ -153,3 +153,28 @@ class DailySummaryOut(BaseModel):
     remaining: Optional[MacroValues] = Field(None, description="Mục tiêu − đã ăn (có thể âm)")
     carb_note: str = Field(description="Carb đã ăn lấy từ cột glucid của nguồn, không gồm xơ")
     health_warnings: list[HealthWarningOut] = []
+
+
+class DetectedFoodItemOut(BaseModel):
+    display_name: str
+    query_vi: str
+    grams: float
+    matched: bool
+    food_id: Optional[int] = None
+    food_name_vi: Optional[str] = None
+    energy_kcal: Optional[float] = None
+    protein_g: Optional[float] = None
+    fat_g: Optional[float] = None
+    carb_g: Optional[float] = None
+    note: Optional[str] = None
+
+
+class AnalyzeMealPhotoOut(BaseModel):
+    meal_type: MealType
+    items: list[DetectedFoodItemOut]
+    notes: str = ""
+    disclaimer: str
+    total_kcal: float
+    total_protein_g: float
+    total_fat_g: float
+    total_carb_g: float
