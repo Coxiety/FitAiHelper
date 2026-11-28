@@ -1,0 +1,175 @@
+/**
+ * Đồng bộ tay từ frontend/src/lib/training.ts — kiểu dữ liệu, hằng số và hàm thuần
+ * (bỏ trainingApi/recommendationApi; hàm gọi API của mobile ở src/api/training.ts).
+ */
+import type { HealthWarning } from "./medical";
+
+export type GoalTag = "weight_loss" | "general" | "muscle_gain" | "endurance";
+export type Level = "beginner" | "intermediate";
+export type Category = "warmup" | "cardio" | "strength" | "core" | "cooldown";
+
+export const GOAL_LABELS: Record<GoalTag, string> = {
+  weight_loss: "Giảm cân",
+  general: "Sức khoẻ chung",
+  muscle_gain: "Tăng cơ",
+  endurance: "Sức bền",
+};
+export const LEVEL_LABELS: Record<Level, string> = { beginner: "Người mới", intermediate: "Trung bình" };
+export const CATEGORY_LABELS: Record<Category, string> = {
+  warmup: "Khởi động",
+  cardio: "Cardio",
+  strength: "Sức mạnh",
+  core: "Cơ trung tâm",
+  cooldown: "Giãn cơ",
+};
+
+export interface ProgramSummary {
+  slug: string;
+  title: string;
+  description: string;
+  goal_tag: GoalTag;
+  level: Level;
+  intensity_label: string;
+  duration_days: number;
+  training_days: number;
+  /** null khi không mục nào có thời lượng (không phải 0) */
+  total_minutes: number | null;
+  required_minutes: number | null;
+  items_without_duration: number;
+}
+
+export interface ProgramDaySummary {
+  day_number: number;
+  is_rest: boolean;
+  note: string | null;
+  items_count: number;
+  total_minutes: number | null;
+  required_minutes: number | null;
+  items_without_duration: number;
+}
+
+export interface CompletedDay {
+  day_number: number;
+  completed_on: string;
+  /** null khi có mục bắt buộc thiếu thời lượng */
+  minutes_done: number | null;
+}
+
+export interface Enrollment {
+  id: string;
+  program_slug: string;
+  program_title: string;
+  status: "active" | "completed" | "abandoned";
+  started_on: string;
+  ended_on: string | null;
+  /** false khi chương trình tạm thời không khả dụng (đã về draft) */
+  available: boolean;
+  schedule_changed: boolean;
+  message: string | null;
+  training_days_total: number;
+  training_days_done: number;
+  completed_days: CompletedDay[];
+  next_day: number | null;
+}
+
+export interface ProgramDetail extends ProgramSummary {
+  days: ProgramDaySummary[];
+  /** enrollment gần nhất của bạn với chương trình này */
+  my_enrollment: Enrollment | null;
+}
+
+/** null (không phải 0) khi không có dữ liệu. */
+export interface TrainingWeekSummary {
+  week_start: string;
+  week_end: string;
+  completed_days: number | null;
+  active_dates: number | null;
+  total_minutes: number | null;
+  days_without_minutes: number | null;
+  series: { date: string; completed_days: number | null; minutes: number | null; days_without_minutes: number | null }[];
+}
+
+export interface DayItem {
+  position: number;
+  label: string;
+  video_title: string;
+  channel: string | null;
+  category: Category | null;
+  duration_min: number | null;
+  required: boolean;
+  url: string;
+  youtube_id: string;
+}
+
+export interface ProgramDay {
+  program_slug: string;
+  program_title: string;
+  goal_tag: GoalTag;
+  duration_days: number;
+  day_number: number;
+  is_rest: boolean;
+  note: string | null;
+  total_minutes: number | null;
+  required_minutes: number | null;
+  items_without_duration: number;
+  items: DayItem[];
+}
+
+/** Server đã chuẩn hoá url; client chỉ mở link đúng dạng này (phòng thủ thêm một lớp). */
+const SAFE_YOUTUBE = /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/;
+export const isSafeYoutubeUrl = (url: string) => SAFE_YOUTUBE.test(url);
+
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+/** Ảnh xem trước của video; null khi youtube_id không hợp lệ (khi đó không hiện ảnh). */
+export const youtubeThumbUrl = (id: string | null | undefined): string | null =>
+  id && YOUTUBE_ID_RE.test(id) ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+
+export const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Chuỗi thời lượng; "" khi không mục nào có thời lượng (khi đó chỉ hiện số bài). */
+export function minutesText(total: number | null, required: number | null, withoutDuration: number): string {
+  if (total === null) return "";
+  let text = `${total} phút`;
+  if (required === null) text += " (bài bắt buộc chưa có thời lượng)";
+  else if (required !== total) text += ` (bắt buộc ${required} phút)`;
+  if (withoutDuration > 0) text += `, chưa tính ${withoutDuration} bài chưa có thời lượng`;
+  return text;
+}
+
+/** "3 bài · 32 phút ..." hoặc chỉ "3 bài" khi không có thời lượng. */
+export function itemsText(count: number, total: number | null, required: number | null, withoutDuration: number) {
+  const minutes = minutesText(total, required, withoutDuration);
+  return minutes ? `${count} bài · ${minutes}` : `${count} bài`;
+}
+
+export type Experience = "regular" | "new";
+
+export interface RecommendedProgram {
+  slug: string;
+  title: string;
+  duration_days: number;
+  level: Level;
+  goal_tag: GoalTag;
+}
+
+/** Gợi ý do luật phía server tính từ hồ sơ; primary null thì chỉ hiện câu lý do. */
+export interface Recommendation {
+  primary: RecommendedProgram | null;
+  alternative: RecommendedProgram | null;
+  reason_code: string;
+  reason: string;
+  notes: string[];
+  experience: Experience | null;
+  /** Hồ sơ có bệnh lý: chỉ gợi ý mức người mới, cần gặp bác sĩ trước khi tập */
+  needs_medical_clearance: boolean;
+  /** Cảnh báo tập luyện và chung theo bệnh (chữ, không lọc bài); banner ở TrainingShell đã hiện từ GET /profile */
+  health_warnings: HealthWarning[];
+}
+
+export function friendlyTrainingError(err: any, fallback: string): string {
+  if ((err?.status === 409 || err?.status === 422 || err?.status === 404) && typeof err?.message === "string") {
+    return err.message;
+  }
+  return fallback;
+}

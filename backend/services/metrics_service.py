@@ -6,6 +6,8 @@ không gọi mô hình AI/LLM. Nhận số liệu vào và tính toán trả v�
 from dataclasses import dataclass
 from typing import Optional
 
+from services.health_rules import health_warnings
+
 
 # ── 1. Hệ số mức độ vận động (Activity Multipliers) ───────────────────────────
 # Dựa trên công thức chuẩn tính TDEE từ BMR
@@ -60,6 +62,9 @@ FAT_CALORIE_PERCENT = 0.25      # 25% tổng calo mục tiêu đến từ chất
 CALORIES_PER_GRAM_PROTEIN = 4  # 1g Protein = 4 kcal
 CALORIES_PER_GRAM_FAT = 9      # 1g Fat = 9 kcal
 CALORIES_PER_GRAM_CARB = 4     # 1g Carb = 4 kcal
+
+# ── 7. Bệnh lý tự khai báo ─────────────────────────────────────────────────────
+# Bệnh KHÔNG đổi bất kỳ con số nào ở trên: chỉ thêm cảnh báo (services/health_rules.py).
 
 
 @dataclass
@@ -346,13 +351,15 @@ REQUIRED_METRICS_FIELDS = [
 def profile_metrics_summary(profile) -> dict:
     """Tính chỉ số từ một đối tượng hồ sơ (có các thuộc tính như UserProfile) hoặc None.
 
-    Hồ sơ chưa đủ trường bắt buộc → {"is_complete": False, "missing_fields": [...]}.
+    Hồ sơ chưa đủ trường bắt buộc → {"is_complete": False, "missing_fields": [...], "health_warnings": [...]}.
+    Bệnh lý chỉ thêm health_warnings (mọi lĩnh vực), không đổi con số nào.
     """
     if profile is None:
-        return {"is_complete": False, "missing_fields": list(REQUIRED_METRICS_FIELDS)}
+        return {"is_complete": False, "missing_fields": list(REQUIRED_METRICS_FIELDS), "health_warnings": []}
+    warnings = health_warnings(getattr(profile, "medical_conditions", None))
     missing = [f for f in REQUIRED_METRICS_FIELDS if getattr(profile, f, None) is None]
     if missing:
-        return {"is_complete": False, "missing_fields": missing}
+        return {"is_complete": False, "missing_fields": missing, "health_warnings": warnings}
     m = calculate_user_metrics(
         age=profile.age,
         gender=profile.gender,
@@ -361,7 +368,7 @@ def profile_metrics_summary(profile) -> dict:
         activity_level=profile.activity_level,
         fitness_goal=profile.fitness_goal,
     )
-    return {
+    summary = {
         "is_complete": True,
         "missing_fields": [],
         "bmi": m.bmi,
@@ -375,3 +382,5 @@ def profile_metrics_summary(profile) -> dict:
         "fat_g": m.fat_g,
         "carb_g": m.carb_g,
     }
+    summary["health_warnings"] = warnings
+    return summary

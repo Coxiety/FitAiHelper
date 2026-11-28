@@ -31,6 +31,8 @@ import { ProfileInvite, TodayStats } from "@/components/dashboard/TodayCard";
 import { WeeklyReportCard } from "@/components/dashboard/WeeklyReportCard";
 import { TrainingWeekCard } from "@/components/dashboard/TrainingWeekCard";
 import { WeightChart } from "@/components/dashboard/WeightChart";
+import { HealthNotice } from "@/components/health/HealthNotice";
+import { NUTRITION_DOMAINS } from "@/lib/medical";
 
 function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -198,6 +200,8 @@ export function DashboardView() {
 
       {/* Khung rộng toàn màn hình (max-w-[1680px]) chia 2 góc Trái - Phải rõ ràng */}
       <main className="mx-auto w-full max-w-[1680px] space-y-6 px-4 pb-10 pt-2 sm:px-6 lg:px-10">
+        {/* Trang tổng quan nói về ăn uống: chỉ cảnh báo dinh dưỡng và chung (cảnh báo tập ở trang Tập luyện) */}
+        {progress && <HealthNotice warnings={progress.health_warnings} domains={NUTRITION_DOMAINS} />}
         {error && (
           <div className="flex items-center justify-between rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
             <span>{error}</span>

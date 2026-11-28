@@ -177,6 +177,7 @@ def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:
         "target": None,
         "remaining": None,
         "carb_note": CARB_NOTE,
+        "health_warnings": list(metrics.get("health_warnings") or []),
     }
     if summary["is_complete"]:
         target = {k: metrics[src] for k, src in TARGET_FIELDS.items()}

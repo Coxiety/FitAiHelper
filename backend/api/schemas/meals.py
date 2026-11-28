@@ -5,6 +5,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from api.schemas.profile import HealthWarningOut
 from models.meal_log import MAX_MEAL_GRAMS, MealType
 from services.foods.preparation import FoodPreparation
 
@@ -151,3 +152,4 @@ class DailySummaryOut(BaseModel):
     target: Optional[MacroValues] = None
     remaining: Optional[MacroValues] = Field(None, description="Mục tiêu − đã ăn (có thể âm)")
     carb_note: str = Field(description="Carb đã ăn lấy từ cột glucid của nguồn, không gồm xơ")
+    health_warnings: list[HealthWarningOut] = []

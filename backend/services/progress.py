@@ -287,6 +287,7 @@ async def progress(db: AsyncSession, user_id: uuid.UUID, days: int) -> dict:
         "target": target,
         "series": series,
         "stats": build_stats(series, target),
+        "health_warnings": list(metrics.get("health_warnings") or []),
         "latest_weight": None if latest is None else {
             "measured_on": latest.measured_on.isoformat(), "weight_kg": latest.weight_kg,
             "waist_cm": latest.waist_cm,
@@ -307,6 +308,7 @@ async def progress_summary_for_agent(db: AsyncSession, user_id: uuid.UUID, days:
         "missing_fields": full["missing_fields"],
         "target": full["target"],
         "stats": full["stats"],
+        "health_warnings": full["health_warnings"],
         "days_without_log": [d["date"] for d in series if not d["has_log"]],
         "days_with_incomplete_totals": [d["date"] for d in series if d["incomplete_totals"]],
     }
@@ -357,7 +359,11 @@ def comparison_sentence(field: str, c: dict) -> str:
 
 
 def weekly_notes(report: dict) -> list[str]:
-    """Câu nhận xét TRUNG TÍNH chỉ nêu số liệu (không khuyên, không đánh giá)."""
+    """Câu nhận xét TRUNG TÍNH chỉ nêu số liệu (không khuyên, không đánh giá).
+
+    Không chèn cảnh báo bệnh lý: chúng đã nằm trong report["health_warnings"] (kèm nguồn) và được giao diện
+    hiện riêng; chèn vào đây sẽ làm câu cảnh báo hiện hai lần.
+    """
     notes = []
     denom = report["days_counted"]
     head = f"Có nhật ký ăn uống {report['logged_days']}/{denom} ngày"
@@ -419,6 +425,7 @@ def build_weekly_report(week_start: date, today: date, series: list[dict], metri
         "missing_days": [d["date"] for d in counted if not d["has_log"]],
         "incomplete_days": [d["date"] for d in counted if d["incomplete_totals"]],
         "calorie_note": CALORIE_NOTE,
+        "health_warnings": list(metrics.get("health_warnings") or []),
     }
     report["notes"] = weekly_notes(report)
     return report

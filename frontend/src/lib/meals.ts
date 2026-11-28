@@ -1,4 +1,5 @@
 import { apiClient } from "./api-client";
+import type { HealthWarning } from "./medical";
 
 export type MealType = "sang" | "trua" | "toi" | "phu";
 
@@ -121,10 +122,12 @@ export interface DailySummary {
   missing_by_nutrient: Partial<Record<keyof Nutrients, number>>;
   is_complete: boolean;
   missing_fields: string[];
+  /** null cả khối khi hồ sơ chưa đủ; bệnh lý không đổi mục tiêu */
   target: MacroValues | null;
   remaining: MacroValues | null;
   /** Carb đã ăn lấy từ cột glucid của nguồn, không gồm xơ */
   carb_note: string;
+  health_warnings: HealthWarning[];
 }
 
 /** Hôm nay theo giờ Việt Nam: giờ UTC hiện tại + 7 tiếng (không dùng múi giờ của máy). */

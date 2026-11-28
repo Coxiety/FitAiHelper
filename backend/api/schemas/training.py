@@ -4,6 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.schemas.profile import HealthWarningOut
 from models.training_progress import MAX_MINUTES_DONE, WorkoutCategory, WorkoutIntensity
 
 
@@ -126,6 +127,8 @@ class RecommendationOut(BaseModel):
     reason: str
     notes: list[str]
     experience: Optional[str]
+    needs_medical_clearance: bool = False  # hồ sơ có bệnh lý: chỉ gợi ý mức người mới, cần gặp bác sĩ trước khi tập
+    health_warnings: list[HealthWarningOut] = []  # cảnh báo tập luyện và chung theo bệnh (chỉ là chữ)
 
 
 class WorkoutLogCreate(BaseModel):

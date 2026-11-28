@@ -7,46 +7,53 @@ import { authApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { HealthNotice } from "@/components/health/HealthNotice";
+import { TRAINING_DOMAINS, type HealthWarning } from "@/lib/medical";
 
-/** Tuổi từ hồ sơ; lỗi hay chưa có hồ sơ → null (chỉ bỏ dòng nhắc, không chặn trang). */
-function useProfileAge(enabled: boolean): number | null {
-  const [age, setAge] = useState<number | null>(null);
+interface ProfileFacts {
+  age: number | null;
+  warnings: HealthWarning[];
+}
+
+/** Tuổi và cảnh báo sức khỏe từ hồ sơ; lỗi hay chưa có hồ sơ → bỏ dòng nhắc và banner, không chặn trang. */
+function useProfileFacts(enabled: boolean): ProfileFacts {
+  const [facts, setFacts] = useState<ProfileFacts>({ age: null, warnings: [] });
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    authApi.getProfile().then((p) => alive && setAge(p.age ?? null)).catch(() => {});
+    authApi
+      .getProfile()
+      // Chỉ lấy cảnh báo do server tính; ghi chú tự do (medical_notes) không bao giờ hiển thị ở đây
+      .then((p) => alive && setFacts({ age: p.age ?? null, warnings: p.health_warnings ?? [] }))
+      .catch(() => {});
     return () => {
       alive = false;
     };
   }, [enabled]);
-  return age;
+  return facts;
 }
 
-export function TrainingSafetyNotice({ weightLoss = false, age }: { weightLoss?: boolean; age: number | null }) {
+/** Dòng nhắc nhỏ cho người dùng 13–17 tuổi (tuổi lấy từ hồ sơ); người lớn hoặc chưa có tuổi thì không hiện. */
+function MinorTrainingNote({ age }: { age: number | null }) {
+  if (age === null || age < 13 || age > 17) return null;
   return (
-    <div className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="note">
-      <p>
-        Chương trình do nhóm đồ án soạn từ video công khai, không thay thế huấn luyện viên. Dừng tập nếu đau, chóng
-        mặt hay khó thở; hỏi bác sĩ nếu bạn có bệnh nền.
-      </p>
-      {weightLoss && <p>Mô tả không hứa kết quả giảm cân; hiệu quả phụ thuộc chế độ ăn.</p>}
-      {age !== null && age < 18 && <p className="font-medium">Bạn nên tập cùng người lớn hoặc hỏi huấn luyện viên.</p>}
-    </div>
+    <p className="text-sm font-medium text-amber-800" role="note">
+      Bạn nên tập cùng người lớn hoặc hỏi huấn luyện viên.
+    </p>
   );
 }
 
 interface Props {
-  weightLoss?: boolean;
   /** Trang đọc dài (chi tiết, buổi tập): giữ độ rộng đọc max-w-3xl, canh trái thẳng với logo. */
   narrow?: boolean;
   children: React.ReactNode;
 }
 
-/** Khung chung các trang tập luyện: thanh điều hướng, kiểm tra đăng nhập, hộp lưu ý an toàn cố định. */
-export function TrainingShell({ weightLoss = false, narrow = false, children }: Props) {
+/** Khung chung các trang tập luyện: thanh điều hướng, kiểm tra đăng nhập, banner bệnh lý, dòng nhắc dưới 18 tuổi. */
+export function TrainingShell({ narrow = false, children }: Props) {
   const router = useRouter();
   const { isAuthenticated } = useAuthStore();
-  const age = useProfileAge(isAuthenticated);
+  const { age, warnings } = useProfileFacts(isAuthenticated);
 
   useEffect(() => {
     const hasToken = typeof window !== "undefined" && !!localStorage.getItem("access_token");
@@ -58,7 +65,9 @@ export function TrainingShell({ weightLoss = false, narrow = false, children }: 
       <AppHeader />
       <PageContainer>
         <div className={cn("space-y-5", narrow && "max-w-3xl")}>
-          <TrainingSafetyNotice weightLoss={weightLoss} age={age} />
+          {/* Trang tập luyện: chỉ cảnh báo tập và chung (cảnh báo dinh dưỡng ở trang Tổng quan) */}
+          <HealthNotice warnings={warnings} domains={TRAINING_DOMAINS} />
+          <MinorTrainingNote age={age} />
           {children}
         </div>
       </PageContainer>

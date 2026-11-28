@@ -1,6 +1,6 @@
 # Trạng thái dự án FitAI (ghi chú bàn giao giữa các phiên)
 
-Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần cuối: 2026-11-10.
+Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần cuối: 2026-11-27.
 
 ## 1. Các lát đã xong (git log)
 | Lát | Commit | Nội dung chính |
@@ -24,18 +24,36 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Dữ liệu tập luyện + ảnh xem trước | 5af1b21, 7f4def5, 76b89a7 | nội dung nguoi-moi-14 và toan-than-28 trong data/training/, ảnh xem trước YouTube trên trang ngày tập |
 | Nạp món ăn thủ công (FR19) | 2fab762, d5da112 | scripts/import_admin_foods.py, services/foods/admin_import.py, data/foods/manual/ |
 | 70 món ADMIN_MANUAL (chế biến, đồ uống, thực phẩm cơ bản) | 6d25841 | dishes.csv (đợt 1, 8 món) + dishes_all.csv (62 món mới, cập nhật 6 món đợt 1), nạp vào DB dev |
-| Khớp tên món nhập thủ công + chống trích dẫn không nguồn | chưa commit (nhánh fix/citation-consistency) | bóc ngoặc khẩu phần khi khớp tên món ADMIN, số theo khẩu phần giả định, bỏ lời dặn "không có món ăn hoàn chỉnh", "cháo trắng" ưu tiên món đúng tên, quy tắc trích dẫn trong chính lượt, cảnh báo frontend lib/citations.ts |
+| Khớp tên món nhập thủ công + chống trích dẫn không nguồn | 18ab066, ff8bd0b | bóc ngoặc khẩu phần khi khớp tên món ADMIN, số theo khẩu phần giả định, bỏ lời dặn "không có món ăn hoàn chỉnh", "cháo trắng" ưu tiên món đúng tên, quy tắc trích dẫn trong chính lượt, cảnh báo frontend lib/citations.ts |
+| Bệnh lý tự khai báo trong hồ sơ | db852fa, df5807e | migration b7d4e2a9c615 (medical_conditions, medical_notes, medical_consent_at), schema + đồng ý, health_warnings, gợi ý tập chỉ mức người mới + needs_medical_clearance, quy tắc 20 của prompt, bước "Sức khỏe" ở onboarding, banner HealthNotice |
+| Đổi sang 7 nhóm bệnh + cảnh báo theo bệnh | 644d0ea (backend); nhánh nang-cap-ai, đã merge vào main: commit 644d0ea (backend) và 6b56527 (frontend, tài liệu) | 7 mã (musculoskeletal, cardiovascular, hypertension, metabolic, respiratory, stroke, other), bỏ quy tắc thận/mang thai và mục tiêu null theo từng chất, services/health_rules.py (10 cảnh báo, chỉ ý muối có nguồn WHO), migration e4c1a8f2d905 đưa khai báo cũ về rỗng, scripts/export_health_rules.py, HealthNotice lọc theo lĩnh vực kèm dòng nguồn, docker-compose mount ./docs chỉ đọc vào backend |
+| App di động (mobile/, lát 0–7g + chat) | lát 0–6b đã có trên main (0–5: 24f4b38, 2e56992, 70add46, b1ac396, 6614022, a7c4f2e; 6a: 49478cf; 6b: e5b1d3e); lát 7a–chat: nhánh app-dong-bo-web, commit 03a967f (onboarding), 608ea2c (số đo), 60c1066 (tiến độ, báo cáo tuần, lịch, icon), 46a8e29 (chat) | Expo SDK 58 + TypeScript + expo-router; ĐỦ chức năng người dùng của web: đăng nhập/đăng ký, thiết lập hồ sơ, Tổng quan (biểu đồ calo/cân nặng, báo cáo tuần), số đo cơ thể, Ăn uống, Tập luyện, Chat; trừ trang quản trị (chủ ý không làm). Chỉ gọi API backend hiện có, không sửa backend/frontend |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 970 passed, 0 skipped (sau sửa khớp tên món nhập thủ công và quy tắc trích dẫn: +14 test —
+- pytest hiện tại: 1074 passed, 0 failed, 0 skipped (sau sửa nhận xét tuần không chèn cảnh báo: +1 test
+  tests/test_progress_service.py giữ nguyên toàn bộ nhận xét của người không bệnh, sửa 2 test ở
+  tests/test_medical_profile.py; trước đó 1073 sau đổi 7 nhóm bệnh: +42 test — tests/test_medical_profile.py
+  59 → 90 test (hồi quy đúng 2104 kcal / protein 156 / chất béo 58 / carb 240 cho người không bệnh và từng mã),
+  tests/test_health_rules.py 8 test (gồm test đồng bộ với docs/CHI_SO_CAN_CU.md, chạy được nhờ mount ./docs),
+  tests/test_medical_codes_migration.py 3 test; trước đó 1031 sau phần bệnh lý: +61 test — tests/test_medical_profile.py 59 test,
+  tests/test_medical_migration.py 2 test; 1 assert cũ ở test_fitness_agent.py thêm khoá health_warnings; trước đó
+  970 passed, 0 skipped sau sửa khớp tên món nhập thủ công và quy tắc trích dẫn: +14 test —
   12 test tra cứu món ADMIN trên DB test, 2 test chuỗi prompt/mô tả công cụ, 1 assert cũ "phở bò, cháo, canh"
   bị bỏ; trước đó 956 sau quy tắc kỹ thuật
   động tác: +1 test nội dung quy tắc; sau 955
   là sau script nạp món ăn thủ công: +28 test import, test dữ liệu tập luyện
   trong repo 1 → 4; sau 9d là 924, sau 9b là 862, sau 9a là 822, sau 8b-2 là 689, sau 8b-1 là
   628, sau 8a là 580, sau lát 7 là 487). Lát 9d không có migration mới.
+- Chuỗi migration bệnh lý: d2a6f9c3e8b1 → b7d4e2a9c615 (thêm 3 cột bệnh lý, 2026-11-22) → e4c1a8f2d905 (đưa mọi
+  khai báo bệnh theo danh sách cũ về rỗng, medical_notes và medical_consent_at null; downgrade() không làm gì,
+  2026-11-23). HEAD hiện tại: e4c1a8f2d905; cả hai đã `alembic upgrade head` trên DB dev; KHÔNG chạy downgrade thật
+  (test chạy trong transaction rồi rollback). LƯU Ý khi gộp nhánh: nhánh của bạn trong nhóm có migration telegram
+  dùng down_revision d2a6f9c3e8b1, cùng gốc với b7d4e2a9c615, gộp vào sẽ thành HAI head (e4c1a8f2d905 và head
+  telegram; `alembic heads` ra 2 dòng, `alembic upgrade head` báo lỗi). Khi đó cần tạo migration gộp
+  (`alembic merge -m "merge medical and telegram" e4c1a8f2d905 <rev_telegram>`) hoặc sửa down_revision của
+  migration telegram thành e4c1a8f2d905, rồi kiểm lại `alembic heads` chỉ còn một.
 - md5 trước/sau migration d2a6f9c3e8b1 (trùng nhau): foods, meal_logs, body_metrics, chat_sessions như dòng 9a bên
   dưới; users 80 dòng `45add6f9c99a77675bdb856963d98f93`; workout_videos 2 dòng `a8f9331b5237cf67edb66f7dad117fb5`;
   training_programs 1 dòng `8d94dc027929a48eec087fc37364fd21`. Sau thử đầu-cuối 9b chỉ users đổi (81 dòng
@@ -86,7 +104,7 @@ bệnh nền/đau → gặp bác sĩ, thống kê tính theo tuần lịch từ 
 Bảng chính: users (role), user_profiles, chat_sessions, chat_messages (sources JSON), foods, food_sources,
 meal_logs (FK RESTRICT tới foods), body_metrics, admin_audit_log, knowledge_documents, workout_videos,
 training_programs, program_days, program_day_items, program_enrollments, program_day_completions.
-Migration head: d2a6f9c3e8b1.
+Migration head: e4c1a8f2d905 (xem mục 1 về chuỗi migration bệnh lý).
 
 Tập luyện (lát 9a, models/training.py, services/training/{youtube,seed,catalog}.py, api/routers/training.py):
 - Bảng: `workout_videos` (youtube_id 11 ký tự UNIQUE, url chuẩn `https://www.youtube.com/watch?v=<id>`; title bắt
@@ -116,9 +134,10 @@ Tập luyện (lát 9a, models/training.py, services/training/{youtube,seed,cata
   ẩn và không tính phút.
 - Frontend: /training (thẻ chữ, không ảnh), /training/[slug], /training/[slug]/days/[n] (tham số đọc bằng
   useParams vì repo chưa có route động mẫu và không có node_modules/next/dist/docs). Nút "Bắt đầu" là
-  `<a target="_blank" rel="noopener noreferrer">`, client chỉ mở url đúng dạng chuẩn. Hộp lưu ý an toàn cố định;
-  goal weight_loss thêm dòng "không hứa kết quả giảm cân"; tuổi < 18 (đọc GET /profile, lỗi thì bỏ qua) thêm dòng
-  nhắc tập cùng người lớn, hiện trên mọi trang tập. Liên kết "Tập luyện" ở dashboard, nhật ký ăn uống, chat.
+  `<a target="_blank" rel="noopener noreferrer">`, client chỉ mở url đúng dạng chuẩn. Không còn hộp lưu ý an toàn
+  chung (bỏ 2026-11-27, quyết định của người dùng); mọi trang tập chỉ còn HealthNotice theo bệnh và dòng nhỏ nhắc
+  tập cùng người lớn khi tuổi 13–17 (đọc GET /profile, lỗi thì bỏ qua). Liên kết "Tập luyện" ở dashboard, nhật ký
+  ăn uống, chat.
 - Ảnh xem trước (76b89a7, chỉ frontend, ProgramDayView + `youtubeThumbUrl` trong lib/training.ts): mỗi mục của
   trang ngày tập là một thẻ, ảnh bên trái, tiêu đề và nút "Bắt đầu" bên phải. Ảnh lấy từ
   `https://i.ytimg.com/vi/<youtube_id>/hqdefault.jpg`, chỉ dựng khi youtube_id khớp `^[A-Za-z0-9_-]{11}$` (không
@@ -383,6 +402,131 @@ Prompt và chống trích dẫn không nguồn (services/ai_agents/fitness_advis
   cứu…". Không hiện cho tin người dùng, tin báo dịch vụ gián đoạn, hay khi chỉ nhắc tên ISSN/NASM/WHO đơn lẻ.
   Không có cờ ở backend, không đổi API. Kiểm bằng script Node ngoài repo (15/15 ca), tsc và next build.
 
+Bệnh lý tự khai báo (chỉ để cảnh báo an toàn, KHÔNG cá nhân hoá điều trị, KHÔNG đổi mục tiêu; chi tiết, bảng
+cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
+- 7 mã: musculoskeletal, cardiovascular, hypertension, metabolic, respiratory, stroke, other. Mã và nhãn dùng
+  chung: models/profile.py (MedicalCondition, MEDICAL_CONDITION_LABELS), frontend lib/medical.ts phải khớp. Mã cũ
+  (diabetes, kidney, pregnancy_lactation…) → 422; mã lạ còn sót trong DB bị bỏ qua (declared_conditions).
+- user_profiles.medical_conditions (varchar(40)[], NOT NULL, mặc định '{}'), medical_notes (≤ 500, null),
+  medical_consent_at (timestamptz, null).
+- PUT /profile: mã lạ / null / notes > 500 → 422; loại trùng; có bệnh thì medical_consent phải là true (bool thật),
+  không lưu bool; server đặt medical_consent_at = lúc lưu, xoá về [] thì null, không gửi thì giữ nguyên.
+- Bệnh KHÔNG đổi số: mục tiêu calo/macro luôn có số khi hồ sơ đủ; target/remaining là MacroValues, chỉ null cả
+  khối khi hồ sơ thiếu trường. Đã gỡ TargetValues, withheld và quy tắc thận/mang thai.
+- services/health_rules.py là nguồn DUY NHẤT của cảnh báo: HEALTH_RULES (10 quy tắc, lĩnh vực nutrition /
+  training / general), mỗi quy tắc có RuleSource hoặc DESIGN_RULE ("Quy tắc thiết kế, chưa có nguồn lâm sàng").
+  Chỉ ý muối có nguồn (WHO Healthy diet, tr. 3, data/knowledge/extra/who_healthy_diet.pdf). Mỗi cảnh báo trả
+  {id, domain, codes, message, source, source_short, source_url}; chuỗi source và message không kèm năm.
+  Bảng cho tài liệu: `docker compose exec backend python scripts/export_health_rules.py` (`--csv`).
+- health_warnings đủ mọi lĩnh vực ở GET /profile, /profile/metrics, /meals/summary, /progress, weekly-report;
+  notes của báo cáo tuần KHÔNG chèn cảnh báo (chỉ số liệu; cảnh báo hiện riêng qua health_warnings kèm nguồn,
+  sửa 2026-11-27); /training/recommendation chỉ trả cảnh báo tập và
+  chung. Không lọc bài tập theo bệnh (0/45 video published có intensity/impact).
+- recommend.py luật 0b: có bất kỳ bệnh nào → chỉ mức người mới (kể cả khi nói đã tập đều), không lùi sang trung
+  bình, needs_medical_clearance=true. Chốt BMI thấp vẫn xét trước.
+- Agent: profile_data có tên bệnh + ghi chú; ghi chú nằm trong thẻ <ghi_chu_benh_ly> (đã thay < >). Quy tắc 20:
+  nhắc hỏi bác sĩ, bệnh không đổi mục tiêu, nêu lại cảnh báo đúng lĩnh vực, chỉ nói "WHO khuyến nghị…" với cảnh
+  báo có nguồn, không kèm năm hay định dạng trích dẫn.
+- Không ghi log dữ liệu bệnh lý (không handler/middleware đọc body, structlog không dùng, hide_parameters=True);
+  API admin xem hội thoại không trả trường bệnh lý. Phản hồi 422 mặc định của FastAPI vẫn lặp lại giá trị người
+  dùng gửi trong `input` (trả về chính người dùng, không ghi log).
+- Frontend: onboarding bước 3 "Sức khỏe" (6 bệnh + Khác có ghi chú đếm ký tự + Không có, kiêng cữ ở bước này,
+  ô đồng ý chỉ bắt buộc khi có bệnh; không thao tác thì không gửi medical_*); cảnh báo mềm tuổi < 18;
+  HealthNotice lọc theo lĩnh vực: Tổng quan hiện cảnh báo dinh dưỡng + chung (progress.health_warnings), trang
+  Tập luyện hiện cảnh báo tập + chung (GET /profile); mỗi cảnh báo có dòng nguồn xám "WHO, Healthy diet" hoặc
+  "Lưu ý chung của ứng dụng"; không hiện ghi chú. Cảnh báo gặp bác sĩ ở hộp gợi ý chương trình. Mô tả "light"
+  thống nhất "1–3 ngày/tuần".
+- docker-compose.yml mount ./docs:/app/docs:ro vào backend để test đồng bộ tài liệu chạy trong container.
+
+### Ứng dụng di động (mobile/, lát 0–6b trên main, lát 7a–chat trên nhánh app-dong-bo-web, cập nhật 2026-11-27)
+- Expo SDK 58 (expo ~58.0.26, react-native 0.88.1, react 19.3.0, expo-router ~58.0.32, expo-secure-store ~58.0.3),
+  TypeScript; chạy bằng Expo Go. Không thêm thư viện UI, quản lý trạng thái hay Markdown. Hướng dẫn chạy ở
+  mobile/README.md.
+- Gói thêm ở đợt đồng bộ với web (đều có sẵn trong Expo Go SDK 58): react-native-svg 15.16.0 (biểu đồ),
+  @react-native-community/datetimepicker 9.2.1 (lịch chọn ngày), @expo/vector-icons ^15.0.2 (icon tab), expo-font
+  ~58.0.12 (phụ thuộc bắt buộc của vector-icons); datetimepicker và expo-font có plugin trong app.json.
+- PHẢI cài bằng `npm install --legacy-peer-deps` và `npx expo install <gói> -- --legacy-peer-deps`: react-dom@19.3.1
+  (phụ thuộc tuỳ chọn của expo-router qua radix) đòi react ^19.3.1, SDK 58 ghim react 19.3.0, không có cờ thì npm
+  lỗi ERESOLVE. Cờ này làm lockfile bỏ các phụ thuộc ngang hàng tuỳ chọn npm từng tự cài (reanimated,
+  gesture-handler, worklets, react-dom, vài gói babel/metro); app không import gói nào trong số đó và
+  `npx expo export` iOS/Android vẫn chạy.
+- Gọi THẲNG backend theo `EXPO_PUBLIC_API_URL` (mobile/.env, phải kết thúc bằng /api/v1; không qua proxy Next.js).
+  Không cần sửa backend: login đã trả JWT trong body, API đọc header Bearer; CORS không áp dụng cho app native.
+  GET /health nằm ở gốc backend (app suy ra từ EXPO_PUBLIC_API_URL; màn "Kiểm tra kết nối" mở từ màn đăng nhập).
+- Token lưu bằng expo-secure-store (Keychain/Keystore), không AsyncStorage; 401 khi đã gửi token → tự đăng xuất
+  ("Phiên đăng nhập đã hết hạn"); 401 của form đăng nhập không bị coi là hết phiên. Không có console.* trong src/.
+- Màn hình: Tổng quan (HealthNotice dinh dưỡng + chung từ GET /meals/summary, thẻ hôm nay, tập luyện tuần này,
+  nhận xét tuần hiện tại — ẩn khi tuần không có nhật ký và không có lần đo cân), Ăn uống (chọn ngày lùi/tiến,
+  không đi quá hôm nay; sửa số gam; xoá có xác nhận; màn thêm món với đủ trạng thái tìm kiếm ok/ambiguous/raw_only/
+  gợi ý/rỗng), Tập luyện (HealthNotice tập + chung từ GET /profile, câu cần gặp bác sĩ khi needs_medical_clearance,
+  gợi ý theo kinh nghiệm, danh sách chương trình; chương trình đang theo hiện trong thẻ của nó với nhãn "Đang
+  theo", "Đã xong x/y ngày", thanh tiến độ, nút "Tiếp tục" → ngày kế tiếp, như web — ô "Đang tập" riêng đã bỏ
+  2026-11-27 vì web không có). Mỗi khối tải độc lập, có Thử lại,
+  kéo để làm mới, quay lại tab thì tải lại ngầm. GET /profile chỉ giữ tuổi và health_warnings (không đưa
+  medical_notes vào state, không hiển thị).
+- Lát 6a và 6b (tập luyện, xong 2026-11-27, đã thử tay trên điện thoại):
+  - Màn program/[slug] (chi tiết chương trình, danh sách ngày, ✓ ngày đã xong từ my_enrollment) và
+    program/[slug]/day/[n] (các bài kèm thumbnail, nút "Xem video", chuyển ngày trước/sau); mở từ thẻ chương
+    trình hoặc nút "Tiếp tục" trên thẻ chương trình đang theo. slug kiểm bằng SLUG_RE, n bằng /^\d{1,4}$/ trước khi
+    gọi API.
+  - Cả hai màn có HealthNotice (tập + chung) và dòng nhắc khi tuổi 13–17 (hộp lưu ý an toàn chung đã bỏ
+    2026-11-27, như web); không chặn người có bệnh, như web.
+  - Video chỉ mở bằng Linking khi url qua isSafeYoutubeUrl. Thumbnail (youtubeThumbUrl, Image của react-native,
+    không thêm gói) chỉ tải khi url hợp lệ và youtube_id khớp url; ảnh lỗi thì ẩn, giữ khung. App tải thumbnail
+    TRỰC TIẾP từ i.ytimg.com giống web, nên IP người dùng được gửi tới Google khi mở màn ngày tập.
+  - Ghi: Bắt đầu (chạy ngay), "Chuyển sang chương trình này" và "Tập lại chương trình" (Alert xác nhận, câu như
+    web, replace=true); "Hoàn thành các bài tập" / "Bỏ đánh dấu" không hỏi; ngày nghỉ không có nút; khoá kèm lý
+    do khi chưa theo chương trình, available=false hoặc chương trình đã hoàn thành. Không cập nhật trước khi server
+    trả lời; khoá nút khi chờ; sau MỌI lần ghi (kể cả lỗi mạng) tải lại chi tiết + enrollment trước khi mở khoá,
+    tải lại không được thì giữ khoá kèm nút "Tải lại" (tránh tạo enrollment trùng khi bấm Chuyển lặp lại).
+  - Không có nút Dừng chương trình: backend không có endpoint dừng riêng (chỉ abandoned khi start replace=true)
+    và web cũng không có.
+- Lát 7a–7g và chat (đồng bộ với web, xong 2026-11-27, đã thử tay trên điện thoại từng đợt):
+  - 7a Thiết lập hồ sơ 3 bước (app/onboarding.tsx, quy tắc ở lib/onboarding.ts chép theo OnboardingForm): tự mở
+    một lần sau khi đăng ký trên app (cờ freshSignup), mở từ các link "Hoàn tất hồ sơ". Giữ đúng quy tắc bệnh lý
+    của web: không chạm phần bệnh thì không gửi medical_*; "Không có" bỏ hết bệnh và bỏ đồng ý; ghi chú chỉ khi
+    chọn "Khác" (≤ 500, có bộ đếm); đồng ý chỉ bắt buộc và medical_consent chỉ gửi khi có bệnh; không nạp và không
+    hiện medical_notes cũ; tuổi 13–17 có câu nhắc. Khác web: tuổi phải là số nguyên (backend nhận int).
+  - 7b Số đo cơ thể (app/body-metrics.tsx): ghi/sửa/xoá cân nặng và vòng eo, cùng ngày là cập nhật, xoá có Alert;
+    sau mọi lần ghi tải lại danh sách trước khi mở khoá (useWriteAction dùng chung với tập luyện).
+  - 7c Tiến độ: thẻ "Calo theo ngày" (7/30/90, biểu đồ cột + đường mục tiêu, ngày không ghi để trống) và "Cân nặng"
+    (biểu đồ đường, thay đổi trong khoảng) từ GET /progress, vẽ bằng react-native-svg, chạm để xem số, luôn có số
+    liệu dạng chữ. Toạ độ và câu chữ là hàm thuần ở lib/charts.ts.
+  - 7d Báo cáo tuần mặc định tuần trước, ‹ › đổi tuần (không qua tuần hiện tại, 422 hiện câu của server); thẻ chào.
+  - 7g Lịch chọn ngày ở Ăn uống (không chọn sau hôm nay — giới hạn của app; ô ngày của web không chặn); icon tab.
+  - Chat (tab Chat + thẻ "Hỏi AI về tiến độ"): lịch sử phiên dạng modal, xoá có Alert, Markdown TỰ VIẾT
+    (lib/markdown.ts; link chỉ mở qua safeHttpUrl + Linking, javascript:/data:/mailto:… hiện thành chữ, không HTML/
+    ảnh, bảng hiện thành chữ), nguồn và cảnh báo trích dẫn (citations.ts chép nguyên văn), dòng "FitAI có thể mắc
+    lỗi…" dưới ô nhập như web.
+    POST /chat chờ 60 giây (client có thời gian chờ riêng từng request; còn lại 10 giây); không streaming; sau lỗi
+    gửi tải lại phiên trước khi cho gửi tiếp (tránh gửi trùng). Nội dung chat không lưu vào máy, không log.
+  - Không làm trang quản trị và không có link Quản trị (chủ ý: công cụ dùng trên máy tính). Ngoài trang này, app
+    đã có đủ những gì web có.
+- Chỉnh giao diện web + app (2026-11-27, nhánh sua-giao-dien, không đổi backend):
+  - App, modal thêm món trên iOS: ô tìm và dòng "Ghi vào ngày…" không còn bị thanh tiêu đề che. Cách đầu
+    (contentInsetAdjustmentBehavior="automatic") chưa đạt trên iPhone thật: inset áp dụng muộn, nội dung "nhả"
+    xuống sau một lúc. Cách đang dùng: iOS tắt header native của modal ngay trong khai báo màn (app/_layout.tsx,
+    headerShown false), màn tự vẽ thanh "Đóng" + tiêu đề trong SafeAreaView (edges top), ScrollView nằm dưới thanh
+    với contentInsetAdjustmentBehavior="never" + automaticallyAdjustKeyboardInsets. Android giữ header native.
+  - QUYẾT ĐỊNH CỦA NGƯỜI DÙNG: bỏ hộp lưu ý an toàn chung ("Chương trình do nhóm đồ án soạn…", câu không hứa giảm
+    cân) ở mọi trang tập luyện, cả web (TrainingSafetyNotice, prop weightLoss đã xoá) và app. Giữ HealthNotice theo
+    bệnh, câu cần gặp bác sĩ khi needs_medical_clearance, và riêng một dòng nhỏ "Bạn nên tập cùng người lớn hoặc hỏi
+    huấn luyện viên." khi tuổi 13–17.
+  - QUYẾT ĐỊNH CỦA NGƯỜI DÙNG: bỏ dòng "Hội thoại có thể được quản trị viên xem ở dạng ẩn danh…" dưới ô chat (web và
+    app); GIỮ thông báo về quản trị viên xem hội thoại ẩn danh ở bước Sức khỏe của onboarding (là thông báo khi đồng
+    ý khai bệnh lý). Dòng "FitAI có thể mắc lỗi…" vẫn giữ.
+  - Thứ tự điều hướng web và app: Tổng quan, Ăn uống, Tập luyện, Chat (chỉ đổi thứ tự; tên, icon, đường dẫn giữ).
+- Kiểu dữ liệu và hàm thuần CHÉP TAY từ frontend/src/lib/{auth,medical,meals,progress,training,chat,citations}.ts
+  sang mobile/src/api/types/ (đầu mỗi file ghi "Đồng bộ tay từ …"), cộng các quy tắc chép theo component của web
+  ở mobile/src/lib/ (onboarding, bodyMetrics, charts). Số file chép tay tăng nhiều sau đợt đồng bộ nên rủi ro lệch
+  với web tăng; đổi kiểu hoặc quy tắc ở web/backend thì phải chép lại.
+- Kiểm tra mỗi lát: `npx tsc --noEmit`, `npx expo-doctor`, `npx expo export` bundle thử (iOS và Android); từ 7a
+  thêm kiểm hàm thuần bằng Node (biên dịch vào thư mục tạm, không gọi API, không gọi Gemini); người dùng thử tay
+  trên điện thoại sau mỗi lát. Chưa có test tự động nằm trong repo cho mobile.
+- expo-doctor hiện 19/20 (từ lát 6a): Expo ra bản vá mới (expo cần ~58.1.0, đang 58.0.26; expo-router cần
+  ~58.0.33, đang 58.0.32); chưa nâng, nâng bằng `npx expo install --check -- --legacy-peer-deps` khi rảnh rồi chạy
+  lại các kiểm tra.
+
 ## 3. Quy ước làm việc đã chốt
 - Không tự commit; báo danh sách file đổi để người dùng commit. Kế hoạch file trước, chờ xác nhận.
 - Test mock hoàn toàn Gemini và embedding; test DB dùng Postgres thật trong transaction rollback
@@ -501,6 +645,13 @@ Prompt và chống trích dẫn không nguồn (services/ai_agents/fitness_advis
   /admin (tab Thực phẩm, tab Tài liệu, xác nhận khi tắt tài liệu builtin, tải file lớn); mới kiểm bằng tsc/next
   build và gọi API trực tiếp.
 - Hội thoại (8b-2): hội thoại được giữ vô thời hạn (chưa có chính sách lưu trữ).
+- Bệnh lý (2026-11-23): cảnh báo là quy tắc thiết kế, CHƯA có nguồn lâm sàng và chưa được chuyên môn y tế duyệt
+  (trừ ý muối có nguồn WHO, câu gốc dành cho người lớn). Không lọc bài tập hay món ăn theo bệnh. Chưa có
+  trang xem/sửa hồ sơ: form onboarding không nạp dữ liệu cũ, muốn đổi bệnh phải làm lại onboarding (không tick gì ở
+  phần bệnh thì giữ nguyên bệnh cũ). Tôn trọng bệnh lý và ghi chú trong chat phụ thuộc mô hình (quy tắc 20 CHƯA thử
+  với Gemini thật). Ghi chú bệnh lý gửi tới Gemini mỗi lượt chat. Đồng ý chỉ lưu
+  thời điểm, không lưu nội dung câu đồng ý hay phiên bản. Giao diện mới kiểm bằng tsc/next build, CHƯA thử trên
+  trình duyệt; container frontend chưa build lại.
 - Tập luyện (9a): FR13 và FR14 được đơn giản hoá có chủ đích — chưa có nhóm cơ, lưu ý an toàn riêng từng bài,
   ghi từng hiệp/lần/mức tạ; mỗi mục chỉ là một video YouTube kèm label. Chưa có theo dõi hoàn thành ngày, ghi số
   phút, gợi ý chương trình, công cụ chatbot (đã làm ở 9b/9d). Không kiểm link còn xem được (checked_on do người
@@ -522,6 +673,15 @@ Prompt và chống trích dẫn không nguồn (services/ai_agents/fitness_advis
   cánh tay và cơ bụng", trùng video với "10 phút tập bụng và cánh tay" ngày 1 của nguoi-moi-14). Ảnh xem trước tải
   thẳng từ i.ytimg.com (trình duyệt người dùng gửi IP tới Google, không gửi referrer); mới kiểm bằng tsc/next
   build, chưa thử trên trình duyệt.
+
+- App di động (mobile/): HTTP chữ thường trên LAN (mật khẩu và token đi dạng chữ) — chỉ để thử ở nhà, không dùng
+  Wi-Fi công cộng; token 30 phút, không có refresh token nên phải đăng nhập lại; kiểu dữ liệu chép tay từ
+  frontend/src/lib nên có thể lệch khi web/backend đổi; chưa có test tự động trong repo; chưa build bản phát hành
+  (EAS); thumbnail tải trực tiếp từ i.ytimg.com (IP người dùng gửi tới Google khi mở màn ngày tập); phải cài gói
+  bằng --legacy-peer-deps. Chat: không streaming, chờ tới 60 giây, rời màn trong lúc chờ thì mất câu trả lời đang
+  chờ (như web); Markdown chỉ phần hay gặp (bảng/HTML hiện thành chữ); hết lượt Gemini hiện câu 503.
+  Chưa có: trang quản trị (chủ ý không làm), nút Dừng chương trình (backend và web chưa có), trang sửa hồ sơ đã đủ
+  (web cũng chưa có).
 
 ## 7. Việc còn lại (thứ tự dự kiến)
 1. Thử trên trình duyệt: dashboard, /admin tab Thực phẩm và tab Tài liệu (tải lên, lập chỉ mục, xem trước, bật/tắt,
@@ -548,7 +708,23 @@ Prompt và chống trích dẫn không nguồn (services/ai_agents/fitness_advis
    (phở bò, bún bò Huế, cơm tấm, trà sữa, bánh tét, cháo trắng) và câu kiểm trích dẫn khi hỏi lại cùng chủ đề;
    giữ nguyên v1 ở eade8b0 làm mốc, rồi đo lần 2 và so với mốc eade8b0, gồm tỷ lệ câu có khung nguồn đúng. Có
    thể thêm câu đánh giá cho tiến độ, dòng quản trị viên nhập và tập luyện (gợi ý chương trình, tiến độ tập).
-9. Báo cáo đồ án (bảng "Trạng thái thực hiện" ở SPEC.md mục 4 là căn cứ phạm vi).
+9. Bệnh lý: thử trên trình duyệt (onboarding bước Sức khỏe với 7 mã, banner hai trang và dòng nguồn), thử quy tắc 20 với
+   Gemini thật (nhắc gặp bác sĩ, không theo yêu cầu trong ghi chú); cân nhắc trang xem/sửa hồ sơ; gộp migration
+   nếu gộp nhánh telegram (xem mục 1).
+10. Báo cáo đồ án (bảng "Trạng thái thực hiện" ở SPEC.md mục 4 là căn cứ phạm vi).
+11. App di động: lát 0–7g và chat ĐÃ XONG (2026-11-27, xem mục 2); app đã đồng bộ với web trừ trang quản trị
+    (chủ ý không làm). Còn lại: gộp nhánh app-dong-bo-web vào main; nâng expo/expo-router bằng
+    `npx expo install --check -- --legacy-peer-deps` (expo-doctor 19/20) rồi chạy lại tsc/expo-doctor/export và thử
+    lại trên điện thoại; cân nhắc đưa các phép kiểm hàm thuần bằng Node (markdown, safeHttpUrl, onboarding, biểu
+    đồ) vào repo làm test tự động cho mobile; nếu muốn nút Dừng thì phải thêm endpoint ở backend trước (vd. POST
+    /training/enrollments/{id}/abandon, kèm test) rồi mới làm ở web và app. Việc nhỏ ở web/backend phát hiện khi làm app — ĐÃ XONG (2026-11-27,
+    nhánh sua-loi-nho, đã thử tay):
+    (1) nhận xét tuần (services/progress.py: weekly_notes) không chèn lại cảnh báo đã có trong health_warnings,
+    chỉ còn nhận xét số liệu; schema/API không đổi, web và app không phải sửa;
+    (2) form thêm món trên web (frontend/src/components/meals/AddMealForm.tsx) hiện đúng nguồn (source.title do
+    server trả) và đơn vị theo từng món (VN 2007: phần ăn được; USDA: dữ liệu thực phẩm Mỹ; khác: trên 100 g).
+    Còn lại: lỗi ESLint "nextVitals is not iterable" có từ trước (cấu hình ESLint, chưa sửa; next build vẫn
+    xong, kiểm frontend bằng tsc và next build).
 Đã bỏ có chủ đích: gợi ý thực đơn / thay món (FR10–11 ngoài phạm vi) và bộ lọc câu hỏi y khoa riêng bằng code
 (FR7 đáp ứng bằng quy tắc prompt, dòng cảnh báo dưới ô nhập và nhóm câu hỏi E).
 Thứ tự trên là dự kiến của người dùng; chi tiết từng lát chưa chốt (chưa chắc).

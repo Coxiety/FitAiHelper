@@ -6,6 +6,7 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from api.schemas.meals import MacroValues
+from api.schemas.profile import HealthWarningOut
 from models.body_metric import MAX_WAIST_CM, MAX_WEIGHT_KG, MIN_WAIST_CM, MIN_WEIGHT_KG
 
 
@@ -116,6 +117,7 @@ class ProgressOut(BaseModel):
     target: Optional[MacroValues] = None
     series: list[ProgressDay]
     stats: ProgressStats
+    health_warnings: list[HealthWarningOut] = []
     latest_weight: Optional[LatestWeight] = Field(None, description="Lần đo gần nhất (không giới hạn khoảng)")
 
 
@@ -137,3 +139,4 @@ class WeeklyReportOut(BaseModel):
     incomplete_days: list[date] = Field(description="Ngày có tổng chưa đầy đủ")
     calorie_note: str
     notes: list[str] = Field(description="Nhận xét trung tính do code tạo, chỉ nêu số liệu")
+    health_warnings: list[HealthWarningOut] = []

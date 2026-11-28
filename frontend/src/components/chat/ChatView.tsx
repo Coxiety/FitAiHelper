@@ -355,7 +355,7 @@ export function ChatView() {
             )}
             <ChatInput ref={inputRef} onSend={handleSend} disabled={isSending} />
             <p className="mt-2 text-center text-xs text-muted">
-              Các thông số mang tính tham khảo khoa học. Vui lòng tham vấn bác sĩ nếu bạn có bệnh lý nền.
+              Thông số mang tính tham khảo khoa học. Luôn tham vấn chuyên gia y tế nếu bạn có bệnh lý nền hay chấn thương.
             </p>
           </div>
         </div>
