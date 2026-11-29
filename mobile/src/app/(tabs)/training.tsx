@@ -1,7 +1,7 @@
 /**
  * Tập luyện (như ProgramList của web): gợi ý, danh sách chương trình. Không có ô "Đang tập" riêng: chương trình đang
  * theo hiện ngay trong thẻ của nó (nhãn "Đang theo", "Đã xong x/y ngày", thanh tiến độ, nút "Tiếp tục" → ngày kế
- * tiếp). Bấm thẻ → chi tiết chương trình.
+ * tiếp). Bấm thẻ → chi tiết chương trình. Cuối màn: bài thở và giãn cơ có hướng dẫn (GuidedRoutines, không gọi API).
  * Khối tải độc lập: hồ sơ (cảnh báo tập + chung, tuổi) · gợi ý (theo kinh nghiệm) · danh sách chương trình.
  * Enrollment đang theo chỉ để hiện nhãn và tiến độ trên thẻ; lỗi thì bỏ qua (như web), không báo lỗi trang.
  * Kéo để làm mới; quay lại tab thì tải lại ngầm.
@@ -14,6 +14,7 @@ import { trainingApi } from "@/api/training";
 import type { Experience } from "@/api/types/training";
 import { LoaderCard } from "@/components/overview/cards";
 import { ProgramCard, RecommendationBody, TrainingNotices } from "@/components/training/blocks";
+import { GuidedRoutines } from "@/components/training/GuidedRoutines";
 import { colors, ErrorRetry, styles } from "@/components/ui";
 import { fetchProfileFacts, PROFILE_FACTS_ERROR } from "@/lib/trainingHealth";
 import { useLoader } from "@/lib/useLoader";
@@ -100,6 +101,9 @@ export default function TrainingScreen() {
           />
         ))}
       </View>
+
+      {/* Bài thở và giãn cơ có hướng dẫn: dưới danh sách chương trình (như web) */}
+      <GuidedRoutines />
     </ScrollView>
   );
 }

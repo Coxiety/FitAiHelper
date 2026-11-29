@@ -29,6 +29,7 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Đổi sang 7 nhóm bệnh + cảnh báo theo bệnh | 644d0ea (backend); nhánh nang-cap-ai, đã merge vào main: commit 644d0ea (backend) và 6b56527 (frontend, tài liệu) | 7 mã (musculoskeletal, cardiovascular, hypertension, metabolic, respiratory, stroke, other), bỏ quy tắc thận/mang thai và mục tiêu null theo từng chất, services/health_rules.py (10 cảnh báo, chỉ ý muối có nguồn WHO), migration e4c1a8f2d905 đưa khai báo cũ về rỗng, scripts/export_health_rules.py, HealthNotice lọc theo lĩnh vực kèm dòng nguồn, docker-compose mount ./docs chỉ đọc vào backend |
 | App di động (mobile/, lát 0–7g + chat) | lát 0–6b đã có trên main (0–5: 24f4b38, 2e56992, 70add46, b1ac396, 6614022, a7c4f2e; 6a: 49478cf; 6b: e5b1d3e); lát 7a–chat: nhánh app-dong-bo-web, commit 03a967f (onboarding), 608ea2c (số đo), 60c1066 (tiến độ, báo cáo tuần, lịch, icon), 46a8e29 (chat) | Expo SDK 58 + TypeScript + expo-router; ĐỦ chức năng người dùng của web: đăng nhập/đăng ký, thiết lập hồ sơ, Tổng quan (biểu đồ calo/cân nặng, báo cáo tuần), số đo cơ thể, Ăn uống, Tập luyện, Chat; trừ trang quản trị (chủ ý không làm). Chỉ gọi API backend hiện có, không sửa backend/frontend |
 | Căn cứ chỉ số + BMI châu Á (lấy từ bạn, hạng mục A) | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | bmi_asia_category (23–24,9 "Có nguy cơ", không phải chẩn đoán) trong API và calc_body_metrics, prompt quy tắc 3 nêu cả hai nhãn; HEALTH_METRICS_REFERENCES 7 nguồn qua GET /profile/metrics (references); thẻ "Chỉ số cơ thể" trên Tổng quan web và app. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
+| Bài thở và giãn cơ có hướng dẫn (lấy từ bạn, hạng mục D) | 5a84448 (web), lát D2 (app, chưa commit lúc ghi); nhánh lay-tu-ban | 4 bài (thở hộp, thở 4-7-8, khởi động khớp, giãn cơ cổ-vai-lưng) dưới danh sách chương trình ở /training và tab Tập luyện; chạy hoàn toàn ở máy người dùng, không gọi API, không lưu; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
@@ -216,6 +217,18 @@ Gợi ý chương trình (lát 9d, services/training/recommend.py):
   duration_days, level, goal_tag), reason_code, reason, notes, experience. Không sửa hồ sơ.
 - Frontend /training: hộp "Gợi ý cho bạn" (câu lý do, ghi chú, "Thay thế: …"), nhãn trên thẻ chương trình chính,
   câu hỏi "Bạn đã tập đều trong vài tháng qua chưa?" (2 nút; chỉ giữ trong trang); primary null → chỉ hiện câu lý do.
+- Bài thở và giãn cơ có hướng dẫn (hạng mục D, 2026-11-29): dữ liệu và hàm thuần ở frontend/src/lib/guidedRoutines.ts
+  (bản app mobile/src/lib/guidedRoutines.ts, đồng bộ tay, phần dưới GUIDED_CONTENT_NOTE phải giống hệt), component
+  GuidedRoutines + PoseIllustration (web: SVG; app: react-native-svg, cùng toạ độ). Đặt dưới danh sách chương trình.
+  4 bài, không gọi API, không lưu, không có nút "Lưu buổi tập" (chưa có nhật ký tập tự do). Bộ đếm: breathingTick
+  (hàm thuần, an toàn với StrictMode); bước giãn cơ chỉ đánh dấu xong khi đếm hết giờ. App: bộ đếm tự dừng khi app
+  chuyển nền hoặc rời tab; vòng tròn bài thở có hiệu ứng, tắt khi bật "Giảm chuyển động".
+  **Quyết định của người dùng (2026-11-29, ghi cho báo cáo đồ án):** nội dung 4 bài do nhóm soạn (lấy từ bạn cùng
+  nhóm), CHƯA có nguồn tài liệu; chỉ hiện một nhãn nhỏ "Nội dung do nhóm soạn, chưa có nguồn" (cùng tinh thần chuỗi
+  DESIGN_RULE "Quy tắc thiết kế, chưa có nguồn lâm sàng"); KHÔNG làm cảnh báo theo nhóm bệnh cho phần này (cảnh
+  báo theo bệnh vẫn hiện ở đầu trang như cũ). Câu khẳng định tác dụng không nguồn của bản gốc (vd. "làm dịu hệ
+  thần kinh giao cảm", "dễ vào giấc ngủ", "bôi trơn dịch khớp", "giảm áp lực cột sống") đã viết lại thành câu trung
+  tính ("Có thể dùng khi…"); safetyTip từng bước giữ nguyên. Bài 4-7-8 và thở hộp có thì giữ hơi 4–7 giây.
 
 Tài liệu RAG (lát 8b-1, services/knowledge/documents.py, indexing.py, pdf_guard.py; api/routers/admin_documents.py):
 - `knowledge_documents`: origin builtin | upload; status uploaded | indexing | indexed | failed; error_code là mã
@@ -466,7 +479,7 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
   gợi ý/rỗng), Tập luyện (HealthNotice tập + chung từ GET /profile, câu cần gặp bác sĩ khi needs_medical_clearance,
   gợi ý theo kinh nghiệm, danh sách chương trình; chương trình đang theo hiện trong thẻ của nó với nhãn "Đang
   theo", "Đã xong x/y ngày", thanh tiến độ, nút "Tiếp tục" → ngày kế tiếp, như web — ô "Đang tập" riêng đã bỏ
-  2026-11-27 vì web không có). Mỗi khối tải độc lập, có Thử lại,
+  2026-11-27 vì web không có; cuối màn có bài thở và giãn cơ có hướng dẫn, như web). Mỗi khối tải độc lập, có Thử lại,
   kéo để làm mới, quay lại tab thì tải lại ngầm. GET /profile chỉ giữ tuổi và health_warnings (không đưa
   medical_notes vào state, không hiển thị).
 - Lát 6a và 6b (tập luyện, xong 2026-11-27, đã thử tay trên điện thoại):
@@ -743,7 +756,7 @@ nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong b�
 | Commit nguồn | Tác giả, ngày | Nội dung ở nhánh bạn | Đã đưa vào main | Khác so với bản gốc |
 |---|---|---|---|---|
 | `f097112` | Hai Dong Nguyen, 2026-11-21 | `HEALTH_METRICS_REFERENCES`, `calculate_bmi_asia_category`, `HealthMetricsCard`, `data/knowledge/health_metrics_references.md` | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | Giữ `health_warnings` của main (bản bạn đã bỏ); nhãn 23–24,9 là "Có nguy cơ" thay cho "Thừa cân" (cả trong công thức của nguồn `bmi_asia`); nhãn châu Á có trong calc_body_metrics; thẻ dựng lại theo kiểu thẻ hiện có, có cả bản app; không thêm endpoint `/profile/metrics/references`; không chép file .md, căn cứ ghi ở docs/CHI_SO_CAN_CU.md mục b2 |
-| `f097112` | Hai Dong Nguyen, 2026-11-21 | Bài thở và giãn cơ có hướng dẫn (`GuidedRoutinesSection`, `PoseIllustration`, `guidedRoutines.ts`) | Chưa (hạng mục D, lát D1–D2) | Dự kiến: bỏ nút "Lưu buổi tập", câu khẳng định sức khỏe viết lại trung tính, nhãn "nội dung do nhóm soạn, chưa có nguồn", không cảnh báo theo bệnh |
+| `f097112` | Hai Dong Nguyen, 2026-11-21 | Bài thở và giãn cơ có hướng dẫn (`GuidedRoutinesSection`, `PoseIllustration`, `data/guidedRoutines.ts`) | 5a84448 (web), lát D2 (app); nhánh lay-tu-ban | Bỏ nút "Lưu buổi tập" và logMinutes; bỏ badge/accentColor (dùng màu sẵn có); câu khẳng định sức khỏe viết lại trung tính (benefit → useWhen); hai câu chuẩn bị sửa nhỏ ("cơ hoành" → "bụng"; "chuyển sang bước kế tiếp" → "bấm Tạm dừng"); giữ nguyên safetyTip, các bước, nhịp thở và nét vẽ tư thế; bộ đếm viết lại bằng hàm thuần (bản gốc gọi setState lồng nhau); bước chỉ đánh dấu xong khi đếm hết giờ; thêm bản app; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh |
 | `d28bcc7` | Coxiety, 2026-11-14 | Agent ghi dữ liệu (`services/agent_actions.py`: log_meal, log_body_metric, log_workout) | Chưa (hạng mục E, lát E1–E4) | Dự kiến: chỉ log_meal và log_body_metric (log_workout để lại vì chưa có bảng nhật ký tập); không dùng `resolve_best_food`, hỏi lại khi mơ hồ |
 
 - **Căn cứ chỉ số (hạng mục A):** phần nguồn trong `HEALTH_METRICS_REFERENCES` lấy từ Coxiety/FitAiHelper và
