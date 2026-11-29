@@ -1,0 +1,332 @@
+"""Hành động GHI dữ liệu của agent chat: ghi một món vào nhật ký bữa ăn và ghi số đo cân nặng hôm nay.
+
+Ý tưởng lấy từ Coxiety/FitAiHelper@d28bcc7 (Coxiety), backend/services/agent_actions.py; viết lại vì bản gốc có các
+hành vi sai. Khác bản gốc:
+- log_meal KHÔNG dùng resolve_best_food (tự chọn nghĩa đầu tiên / tự ghi số nguyên liệu sống). Chỉ ghi khi tìm ra
+  ĐÚNG MỘT mục chắc chắn (trùng đúng tên hoặc từ khoá đã duyệt trỏ tới một mục); từ mơ hồ, nhiều mục, chỉ có gợi ý
+  → trả các lựa chọn kèm food_ref để agent hỏi lại một câu, KHÔNG ghi. Món đã nấu mà bảng chỉ có nguyên liệu sống
+  (RawOnlyFoodQuery), hoặc người dùng nói rõ đã nấu ("luộc", "nướng"...) mà mục tìm được không phải dạng nấu chín
+  → KHÔNG ghi. Người dùng chọn một lựa chọn → agent gọi lại với food_ref → ghi đúng dòng đó.
+- Không trả lỗi gốc ({exc}) cho mô hình: chỉ câu chung; log chỉ ghi tên lớp lỗi.
+- log_body_metric không đè im lặng: hôm nay đã có số đo mà replace=False → trả giá trị cũ, KHÔNG ghi.
+- Kiểm đầu vào ngay tại đây (số gam, bữa, cân nặng, vòng eo); meal_type lạ bị từ chối (bản gốc tự đổi thành "phu").
+- Không tự commit: ghi trong SAVEPOINT; ChatService commit cùng tin nhắn của lượt chat.
+- log_workout KHÔNG làm (chưa có bảng nhật ký tập tự do).
+- Kết quả kèm health_warnings (dinh dưỡng + chung cho bữa ăn; chung cho số đo) theo quy tắc 20 của prompt.
+
+user_id luôn do server truyền (lấy từ JWT); hàm không nhận user_id từ mô hình. Không ghi tên món, số gam, cân nặng
+hay bệnh lý vào log.
+"""
+from __future__ import annotations
+
+import logging
+import math
+import re
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from models.body_metric import MAX_WAIST_CM, MAX_WEIGHT_KG, MIN_WAIST_CM, MIN_WEIGHT_KG, BodyMetric
+from models.food import Food
+from models.food_source import FoodSource
+from models.meal_log import MAX_MEAL_GRAMS, MealType
+from models.profile import UserProfile
+from services import meals as meal_service
+from services import progress as progress_service
+from services.foods.lookup import (
+    AmbiguousFoodQuery,
+    FoodLookupError,
+    FoodMatch,
+    FoodQueryError,
+    RawOnlyFoodQuery,
+    search_foods,
+)
+from services.foods.preparation import PREPARATION_LABELS_VI, FoodPreparation, classify
+from services.foods.sources import ADMIN_MANUAL, SHORT_LABELS, USDA_SR, VN2007, source_code
+from services.health_rules import health_warnings
+
+logger = logging.getLogger(__name__)
+
+# ── Mã trạng thái trả cho agent ──────────────────────────────────────────────
+WRITTEN = "DA_GHI"
+ASK_AGAIN = "GHI_CAN_HOI_LAI"                 # mơ hồ / nhiều mục / chỉ có gợi ý: hỏi lại, chưa ghi
+RAW_ONLY = "GHI_CHI_CO_NGUYEN_LIEU_SONG"      # món đã nấu mà chỉ có nguyên liệu sống: chưa ghi
+NOT_FOUND = "GHI_KHONG_TIM_THAY"
+INVALID = "GHI_LOI_THAM_SO"
+METRIC_EXISTS = "SO_DO_DA_CO"                 # hôm nay đã có số đo: hỏi có thay không, chưa ghi
+UNAVAILABLE = "GHI_KHONG_KHA_DUNG"
+
+UNAVAILABLE_MEAL = ("Không ghi được bữa ăn lúc này. Người dùng có thể thử lại hoặc tự ghi ở trang Nhật ký ăn uống "
+                    "(tab Ăn uống trên app).")
+UNAVAILABLE_METRIC = ("Không ghi được số đo lúc này. Người dùng có thể thử lại hoặc tự ghi ở mục Ghi cân nặng trên "
+                      "trang Tổng quan (màn Cân nặng trên app).")
+EDIT_MEAL_HINT = "Sửa số gam, đổi bữa hoặc xoá ở trang Nhật ký ăn uống (tab Ăn uống trên app)."
+EDIT_METRIC_HINT = "Sửa hoặc xoá ở mục Ghi cân nặng trên trang Tổng quan (màn Cân nặng trên app)."
+
+MEAL_TYPE_LABELS = {MealType.SANG: "bữa sáng", MealType.TRUA: "bữa trưa", MealType.TOI: "bữa tối",
+                    MealType.PHU: "bữa phụ"}
+MAX_OPTIONS = 6
+NUTRIENTS = ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g")
+
+# food_ref = "<tiền tố nguồn>:<source_ref>", vd. "VN:8011", "USDA:171477", "ADM:ADM-00744"
+REF_PREFIX = {VN2007: "VN", USDA_SR: "USDA", ADMIN_MANUAL: "ADM"}
+PREFIX_SOURCE = {v: k for k, v in REF_PREFIX.items()}
+_REF_RE = re.compile(r"^(VN|USDA|ADM):([A-Za-z0-9-]{1,32})$")
+
+
+class AgentInputError(ValueError):
+    """Tham số mô hình truyền vào không hợp lệ (câu lỗi an toàn để trả lại cho mô hình)."""
+
+
+# ── Kiểm đầu vào ─────────────────────────────────────────────────────────────
+def _number(value: Any, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise AgentInputError(f"{name} phải là số.")
+    v = float(value)
+    if not math.isfinite(v):
+        raise AgentInputError(f"{name} phải là số hữu hạn.")
+    return v
+
+
+def check_grams(value: Any) -> float:
+    g = _number(value, "grams")
+    if not 0 < g <= MAX_MEAL_GRAMS:
+        raise AgentInputError(f"grams phải lớn hơn 0 và không quá {MAX_MEAL_GRAMS}.")
+    return round(g, 1)
+
+
+def check_meal_type(value: Any) -> MealType:
+    try:
+        return MealType(str(value).strip().lower())
+    except ValueError:
+        raise AgentInputError("meal_type chỉ nhận 'sang', 'trua', 'toi' hoặc 'phu'.") from None
+
+
+def check_weight(value: Any) -> float:
+    w = _number(value, "weight_kg")
+    if not MIN_WEIGHT_KG <= w <= MAX_WEIGHT_KG:
+        raise AgentInputError(f"weight_kg phải từ {MIN_WEIGHT_KG} đến {MAX_WEIGHT_KG}.")
+    return round(w, 2)
+
+
+def check_waist(value: Any) -> float | None:
+    if value is None:
+        return None
+    w = _number(value, "waist_cm")
+    if not MIN_WAIST_CM <= w <= MAX_WAIST_CM:
+        raise AgentInputError(f"waist_cm phải từ {MIN_WAIST_CM} đến {MAX_WAIST_CM}.")
+    return round(w, 1)
+
+
+def parse_food_ref(value: Any) -> tuple[str, str]:
+    m = _REF_RE.fullmatch(str(value).strip()) if isinstance(value, str) else None
+    if not m:
+        raise AgentInputError("food_ref phải có dạng 'VN:<mã>', 'USDA:<fdc_id>' hoặc 'ADM:<ADM-xxxxx>'.")
+    return PREFIX_SOURCE[m[1]], m[2]
+
+
+# ── Trình bày một dòng thực phẩm ─────────────────────────────────────────────
+def food_ref(food: Food) -> str:
+    return f"{REF_PREFIX.get(source_code(food), 'VN')}:{food.source_ref}"
+
+
+def _prep(food: Food) -> FoodPreparation:
+    p = getattr(food, "preparation", None)
+    return p if isinstance(p, FoodPreparation) else FoodPreparation(p or "unknown")
+
+
+def source_text(food: Food) -> str:
+    code = source_code(food)
+    label = SHORT_LABELS.get(code, code)
+    if code == USDA_SR:
+        return f"{label} (dữ liệu thực phẩm Mỹ), fdc_id {food.source_ref}"
+    if code == ADMIN_MANUAL:
+        return f"{label} (số ước tính), {food.source_ref}"
+    return f"{label}, mã {food.source_ref}"
+
+
+def option(food: Food) -> dict:
+    """Một lựa chọn để agent hỏi lại: chỉ tên trong nguồn, nguồn, trạng thái và food_ref (không có số liệu)."""
+    return {"food_ref": food_ref(food), "ten": food.name_vi, "nguon": source_text(food),
+            "trang_thai": PREPARATION_LABELS_VI[_prep(food)]}
+
+
+def _options(foods: list[Food]) -> list[dict]:
+    seen: set[int] = set()
+    out = []
+    for f in foods:
+        if f.id not in seen:
+            seen.add(f.id)
+            out.append(option(f))
+    return out[:MAX_OPTIONS]
+
+
+def says_cooked(query: str) -> bool:
+    """Người dùng nói rõ món đã nấu ("luộc", "nướng", "nấu chín"...), dùng cùng bộ từ khoá với preparation.py."""
+    return classify(query, None).value is FoodPreparation.COOKED
+
+
+# ── Chọn món ─────────────────────────────────────────────────────────────────
+async def _food_by_ref(db: AsyncSession, ref: str) -> Food | None:
+    code, source_ref = parse_food_ref(ref)
+    stmt = (select(Food).join(FoodSource, FoodSource.id == Food.source_id)
+            .where(FoodSource.code == code, Food.source_ref == source_ref))
+    async with db.begin_nested():
+        return (await db.execute(stmt)).scalar_one_or_none()
+
+
+def _choose(matches: list[FoodMatch]) -> tuple[Food | None, list[Food]]:
+    """(mục chắc chắn, các lựa chọn để hỏi lại). Chắc chắn = đúng MỘT mục khớp đúng tên / từ khoá đã duyệt."""
+    exact = [m.food for m in matches if m.is_exact]
+    if len(exact) == 1:
+        return exact[0], []
+    if exact:
+        return None, exact
+    return None, [m.food for m in matches]
+
+
+async def resolve_food(db: AsyncSession, food_query: str, ref: str | None) -> tuple[str, Food | None, dict]:
+    """(trạng thái, mục để ghi, thông tin thêm). Trạng thái WRITTEN nghĩa là ĐƯỢC ghi `food`."""
+    if ref is not None:
+        food = await _food_by_ref(db, ref)
+        if food is None:
+            return NOT_FOUND, None, {"ly_do": "Không có mục thực phẩm với food_ref này; hãy hỏi lại người dùng."}
+        return WRITTEN, food, {}
+    try:
+        matches = await search_foods(db, food_query, limit=MAX_OPTIONS)
+    except AmbiguousFoodQuery as amb:
+        foods = [f for m in amb.meanings for f in m.foods]
+        return ASK_AGAIN, None, {"ly_do": f"'{amb.term}' có nhiều nghĩa", "lua_chon": _options(foods)}
+    except RawOnlyFoodQuery as raw:
+        return RAW_ONLY, None, {"mon": raw.dish.label, "lua_chon": _options(raw.foods)}
+    if not matches:
+        return NOT_FOUND, None, {"ly_do": "Bảng thực phẩm không có mục nào khớp."}
+    food, choices = _choose(matches)
+    if food is None:
+        why = "chỉ có các mục gần giống (gợi ý)" if all(m.is_suggestion for m in matches) else \
+            "có nhiều mục khớp hoặc không có mục trùng đúng tên"
+        return ASK_AGAIN, None, {"ly_do": why, "lua_chon": _options(choices)}
+    if says_cooked(food_query) and _prep(food) is not FoodPreparation.COOKED:
+        return RAW_ONLY, None, {"mon": food_query, "lua_chon": _options([food])}
+    return WRITTEN, food, {}
+
+
+async def _warnings(db: AsyncSession, user_id: uuid.UUID, domains: tuple[str, ...]) -> list[dict]:
+    async with db.begin_nested():
+        res = await db.execute(select(UserProfile.medical_conditions).where(UserProfile.user_id == user_id))
+        conditions = res.scalar_one_or_none()
+    return health_warnings(conditions, domains)
+
+
+# ── Ghi bữa ăn ───────────────────────────────────────────────────────────────
+async def log_meal(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    food_query: str,
+    grams: Any,
+    meal_type: Any,
+    ref: str | None = None,
+) -> dict:
+    """Ghi một món vào nhật ký HÔM NAY (giờ VN) của user_id — chỉ khi chắc chắn đúng món (xem docstring đầu file)."""
+    try:
+        g = check_grams(grams)
+        mt = check_meal_type(meal_type)
+        if ref is not None:
+            parse_food_ref(ref)
+        elif not isinstance(food_query, str):
+            raise AgentInputError("food_query phải là chuỗi.")
+    except AgentInputError as exc:
+        return {"status": INVALID, "loi": str(exc)}
+    try:
+        try:
+            status, food, extra = await resolve_food(db, food_query, ref)
+        except FoodQueryError as exc:
+            return {"status": INVALID, "loi": str(exc)}
+        if status != WRITTEN or food is None:
+            return {"status": status, **extra, "da_ghi": False}
+        async with db.begin_nested():
+            meal = await meal_service.create_meal(db, user_id, food.id, g, mt)
+        warnings = await _warnings(db, user_id, ("nutrition", "general"))
+    except (SQLAlchemyError, FoodLookupError, meal_service.MealFoodNotFoundError) as exc:
+        logger.error("agent log_meal failed: %s", type(exc).__name__)
+        return {"status": UNAVAILABLE, "loi": UNAVAILABLE_MEAL, "da_ghi": False}
+
+    raw_note = None
+    if says_cooked(food_query) and _prep(food) is not FoodPreparation.COOKED:
+        raw_note = ("Người dùng đã chọn dòng không phải dạng nấu chín: nói rõ đây là số liệu của thực phẩm theo "
+                    "trạng thái ghi ở trên, không phải của món đã nấu.")
+    label = MEAL_TYPE_LABELS[mt]
+    return {
+        "status": WRITTEN,
+        "da_ghi": True,
+        "kind": "meal",
+        "meal_id": str(meal.id),
+        "ten": food.name_vi,
+        "nguon": source_text(food),
+        "food_ref": food_ref(food),
+        "trang_thai": PREPARATION_LABELS_VI[_prep(food)],
+        "grams": meal.grams,
+        "meal_type": mt.value,
+        "bua": label,
+        "ngay": meal.eaten_on.isoformat(),
+        **{k: getattr(meal, k) for k in NUTRIENTS},
+        "ghi_chu_trang_thai": raw_note,
+        "cach_sua": EDIT_MEAL_HINT,
+        "summary": f"Đã ghi {meal.grams:g} g {food.name_vi} vào {label} ngày {meal.eaten_on.isoformat()}",
+        "health_warnings": warnings,
+    }
+
+
+# ── Ghi số đo ────────────────────────────────────────────────────────────────
+async def log_body_metric(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    weight_kg: Any,
+    waist_cm: Any = None,
+    replace: bool = False,
+) -> dict:
+    """Ghi cân nặng (và vòng eo nếu có) HÔM NAY của user_id. Đã có số đo hôm nay mà replace=False → không ghi."""
+    try:
+        w = check_weight(weight_kg)
+        waist = check_waist(waist_cm)
+        if not isinstance(replace, bool):
+            raise AgentInputError("replace phải là true hoặc false.")
+    except AgentInputError as exc:
+        return {"status": INVALID, "loi": str(exc)}
+    day = meal_service.today_vn()
+    try:
+        async with db.begin_nested():
+            res = await db.execute(select(BodyMetric).where(BodyMetric.user_id == user_id,
+                                                            BodyMetric.measured_on == day))
+            old = res.scalar_one_or_none()
+            old_values = {"weight_kg": old.weight_kg, "waist_cm": old.waist_cm} if old else None
+            if old is not None and not replace:
+                return {"status": METRIC_EXISTS, "da_ghi": False, "ngay": day.isoformat(),
+                        "so_do_cu": old_values, "so_do_moi": {"weight_kg": w, "waist_cm": waist},
+                        "ly_do": "Hôm nay đã có số đo; hỏi người dùng có muốn thay bằng số mới không."}
+            fields: dict = {"weight_kg": w}
+            if waist is not None:
+                fields["waist_cm"] = waist
+            metric, created = await progress_service.upsert_body_metric(db, user_id, day, fields)
+        warnings = await _warnings(db, user_id, ("general",))
+    except (SQLAlchemyError, progress_service.ProgressDateError) as exc:
+        logger.error("agent log_body_metric failed: %s", type(exc).__name__)
+        return {"status": UNAVAILABLE, "loi": UNAVAILABLE_METRIC, "da_ghi": False}
+
+    waist_text = f", vòng eo {metric.waist_cm:g} cm" if metric.waist_cm is not None else ""
+    return {
+        "status": WRITTEN,
+        "da_ghi": True,
+        "kind": "body_metric",
+        "thao_tac": "tao_moi" if created else "thay_the",
+        "ngay": metric.measured_on.isoformat(),
+        "weight_kg": metric.weight_kg,
+        "waist_cm": metric.waist_cm,
+        "so_do_cu": None if created else old_values,
+        "cach_sua": EDIT_METRIC_HINT,
+        "summary": f"Đã ghi cân nặng {metric.weight_kg:g} kg{waist_text} ngày {metric.measured_on.isoformat()}",
+        "health_warnings": warnings,
+    }
