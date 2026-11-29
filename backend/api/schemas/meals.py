@@ -41,7 +41,8 @@ class FoodSearchItem(BaseModel):
     source: FoodSourceInfo
     per_100g: Nutrients = Field(description="Giá trị trên 100 g (VN 2007: phần ăn được)")
     carb_total_g: Optional[float] = Field(None, description="Carbohydrate gốc của nguồn (USDA: gồm xơ)")
-    match: Literal["exact", "partial", "suggestion"]
+    match: Literal["exact", "partial", "suggestion", "browse"] = Field(
+        description="browse = mục trong danh mục (GET /foods/browse), không phải kết quả tìm theo tên")
     is_suggestion: bool = Field(description="Gợi ý gần nhất, KHÔNG phải kết quả đúng tên")
     preparation: FoodPreparation = Field(description="unknown = nguồn không ghi rõ trạng thái")
     matched_via: Optional[str] = Field(None, description="Khớp qua từ đồng nghĩa / từ khoá đã duyệt, vd. 'heo → lợn'")
@@ -81,6 +82,22 @@ class FoodSearchOut(BaseModel):
     items: list[FoodSearchItem]
     ambiguity: Optional[Ambiguity] = None
     raw_only: Optional[RawOnly] = None
+
+
+class FoodGroupOut(BaseModel):
+    name: str
+    count: int = Field(description="Số mục trong nhóm (mọi nguồn)")
+
+
+class FoodBrowseOut(BaseModel):
+    """Một trang danh mục thực phẩm. Tìm theo tên dùng GET /foods (không có q ở đây)."""
+    group: Optional[str] = Field(None, description="Nhóm đang lọc; None = mọi nhóm")
+    page: int
+    page_size: int
+    total: int = Field(description="Tổng số mục khớp bộ lọc")
+    has_more: bool
+    items: list[FoodSearchItem]
+    groups: list[FoodGroupOut] = Field(description="Mọi nhóm thực phẩm, theo thứ tự mã nhóm")
 
 
 class MealCreate(BaseModel):

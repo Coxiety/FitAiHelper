@@ -1,5 +1,13 @@
-"""API tìm thực phẩm cho giao diện nhật ký bữa ăn (dùng chung logic với lookup_food)."""
+"""API tìm thực phẩm cho giao diện nhật ký bữa ăn (dùng chung logic với lookup_food) và duyệt danh mục.
+
+GET /foods/browse phỏng theo Coxiety/FitAiHelper@4e8dafb (Hai Dong Nguyen); bản này không nhận từ khoá q
+(tìm theo tên luôn đi qua search_foods để giữ xử lý từ nhiều nghĩa và nguyên liệu sống).
+"""
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies.auth import get_current_user
@@ -7,6 +15,8 @@ from api.schemas.meals import (
     Ambiguity,
     AmbiguityMeaning,
     AmbiguityOption,
+    FoodBrowseOut,
+    FoodGroupOut,
     FoodSearchItem,
     FoodSearchOut,
     FoodSourceInfo,
@@ -14,6 +24,7 @@ from api.schemas.meals import (
     RawOnly,
 )
 from core.database import get_db
+from models.food import Food
 from models.user import User
 from services.foods.lookup import (
     MAX_QUERY_LENGTH,
@@ -29,6 +40,9 @@ from services.foods.sources import ADMIN_MANUAL, SHORT_LABELS, source_code
 router = APIRouter(prefix="/foods", tags=["Foods"])
 
 SEARCH_LIMIT = 10
+BROWSE_PAGE_SIZE = 20
+BROWSE_MAX_PAGE_SIZE = 50
+BROWSE_MAX_PAGE = 10_000
 
 
 @router.get("", response_model=FoodSearchOut)
@@ -74,6 +88,42 @@ async def search_food_items(
         for m in matches[:SEARCH_LIMIT]
     ]
     return FoodSearchOut(query=q, items=items)
+
+
+@router.get("/browse", response_model=FoodBrowseOut)
+async def browse_food_items(
+    group: Optional[str] = Query(None, max_length=255, description="Tên nhóm (lấy từ danh sách groups)"),
+    page: int = Query(1, ge=1, le=BROWSE_MAX_PAGE),
+    page_size: int = Query(BROWSE_PAGE_SIZE, ge=1, le=BROWSE_MAX_PAGE_SIZE),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Duyệt danh mục theo nhóm, chia trang (tối đa 50 mục/trang), kèm nguồn và số liệu trên 100 g.
+    Nhóm không tồn tại → danh sách rỗng (không lỗi)."""
+    group = (group or "").strip() or None
+    where = [Food.group_name == group] if group else []
+    try:
+        total = (await db.execute(select(func.count()).select_from(Food).where(*where))).scalar_one()
+        rows = (await db.execute(
+            select(Food).where(*where)
+            .order_by(Food.source_id, Food.group_code.asc().nulls_last(), Food.name_search, Food.id)
+            .offset((page - 1) * page_size).limit(page_size)
+        )).scalars().all()
+        group_rows = (await db.execute(
+            select(Food.group_name, func.count())
+            .where(Food.group_name != "")
+            .group_by(Food.group_name)
+            .order_by(func.min(Food.group_code).asc().nulls_last(), Food.group_name)
+        )).all()
+    except SQLAlchemyError:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Bảng thực phẩm tạm thời không truy cập được.")
+    return FoodBrowseOut(
+        group=group, page=page, page_size=page_size, total=total,
+        has_more=page * page_size < total,
+        items=[_item(f, match="browse") for f in rows],
+        groups=[FoodGroupOut(name=name, count=count) for name, count in group_rows],
+    )
 
 
 def _item(f, match: str, is_suggestion: bool = False, matched_via: str | None = None,
