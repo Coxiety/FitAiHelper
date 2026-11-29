@@ -92,7 +92,7 @@ export default function MealsScreen() {
   );
 
   const openAdd = (meal?: MealType) =>
-    router.push({ pathname: "/add-meal", params: meal ? { date, meal } : { date } });
+    router.push({ pathname: "/scan-meal", params: meal ? { date, meal } : { date } });
 
   const today = todayVN();
   const isToday = date === today;
@@ -146,7 +146,7 @@ export default function MealsScreen() {
           contentContainerStyle={{ padding: 16, gap: 12 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         >
-          <Button title="+ Thêm món" onPress={() => openAdd()} disabled={!shown} />
+          <Button title="+ Ghi món đã ăn" onPress={() => openAdd()} disabled={!shown} />
           {!isToday && <Button title="Về hôm nay" variant="secondary" onPress={() => setDate(today)} />}
 
           {error ? <ErrorRetry message={error} onRetry={reload} /> : null}

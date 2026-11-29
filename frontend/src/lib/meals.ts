@@ -90,6 +90,14 @@ export interface FoodSearchResult {
   raw_only: { dish: string; raw_label: string; note: string } | null;
 }
 
+export interface FoodBrowseResult {
+  total: number;
+  page: number;
+  page_size: number;
+  groups: string[];
+  items: FoodSearchItem[];
+}
+
 export interface MealEntry extends Nutrients {
   id: string;
   food_id: number;
@@ -152,6 +160,15 @@ export const foodsApi = {
       `/foods?q=${encodeURIComponent(q)}`,
       { signal }
     ),
+  browse: (params?: { q?: string; group?: string; page?: number; pageSize?: number; signal?: AbortSignal }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set("q", params.q);
+    if (params?.group) qs.set("group", params.group);
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.pageSize) qs.set("page_size", String(params.pageSize));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiClient.get<FoodBrowseResult>(`/foods/browse${suffix}`, { signal: params?.signal });
+  },
 };
 
 export const mealsApi = {

@@ -86,6 +86,11 @@ interface AddMealFormProps {
 
 export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauthorized }: AddMealFormProps) {
   const [query, setQuery] = useState("");
+  const [selectedGroup, setSelectedGroup] = useState("");
+  const [groups, setGroups] = useState<string[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [results, setResults] = useState<FoodSearchItem[]>([]);
   const [ambiguity, setAmbiguity] = useState<Ambiguity | null>(null);
   const [rawOnlyNote, setRawOnlyNote] = useState("");
@@ -97,27 +102,41 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
-  // ── Tìm kiếm có độ trễ; huỷ yêu cầu cũ khi người dùng gõ tiếp ──────────────
+  const trimmed = query.trim();
+  const isSmartSearch = trimmed.length >= MIN_QUERY_LENGTH && !selectedGroup;
+
+  // ── Tìm kiếm thông minh hoặc duyệt danh mục thực phẩm theo nhóm/trang ──────
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < MIN_QUERY_LENGTH) {
-      setResults([]);
-      setAmbiguity(null);
-      setRawOnlyNote("");
-      setSearching(false);
-      setSearchError("");
-      return;
-    }
+    setPage(1);
     const controller = new AbortController();
+    const delay = trimmed.length > 0 ? SEARCH_DELAY_MS : 0;
     const timer = setTimeout(async () => {
       setSearching(true);
       setSearchError("");
       try {
-        const data = await foodsApi.search(q, controller.signal);
-        if (!controller.signal.aborted) {
-          setResults(data.items);
-          setAmbiguity(data.status === "ambiguous" ? data.ambiguity : null);
-          setRawOnlyNote(data.status === "raw_only" && data.raw_only ? data.raw_only.note : "");
+        if (isSmartSearch) {
+          const data = await foodsApi.search(trimmed, controller.signal);
+          if (!controller.signal.aborted) {
+            setResults(data.items);
+            setTotal(data.items.length);
+            setAmbiguity(data.status === "ambiguous" ? data.ambiguity : null);
+            setRawOnlyNote(data.status === "raw_only" && data.raw_only ? data.raw_only.note : "");
+          }
+        } else {
+          const data = await foodsApi.browse({
+            q: trimmed || undefined,
+            group: selectedGroup || undefined,
+            page: 1,
+            pageSize: 20,
+            signal: controller.signal,
+          });
+          if (!controller.signal.aborted) {
+            setResults(data.items);
+            setTotal(data.total);
+            if (data.groups.length > 0) setGroups(data.groups);
+            setAmbiguity(null);
+            setRawOnlyNote("");
+          }
         }
       } catch (err: any) {
         if (controller.signal.aborted || err?.name === "AbortError") return;
@@ -128,12 +147,36 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
       } finally {
         if (!controller.signal.aborted) setSearching(false);
       }
-    }, SEARCH_DELAY_MS);
+    }, delay);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, onUnauthorized]);
+  }, [trimmed, selectedGroup, isSmartSearch, onUnauthorized]);
+
+  const loadMoreBrowse = async () => {
+    if (loadingMore || searching || isSmartSearch || results.length >= total) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    try {
+      const data = await foodsApi.browse({
+        q: trimmed || undefined,
+        group: selectedGroup || undefined,
+        page: nextPage,
+        pageSize: 20,
+      });
+      setPage(nextPage);
+      setResults((prev) => {
+        const seen = new Set(prev.map((x) => x.id));
+        return [...prev, ...data.items.filter((x) => !seen.has(x.id))];
+      });
+      setTotal(data.total);
+    } catch (err: any) {
+      if (err?.status === 401) return onUnauthorized();
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const grams = Number(gramsText.replace(",", "."));
   const gramsValid = gramsText.trim() !== "" && Number.isFinite(grams) && grams > 0 && grams <= MAX_GRAMS;
@@ -164,16 +207,42 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
 
       {!selected ? (
         <>
-          <input
-            type="search"
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm thực phẩm, ví dụ: gạo tẻ máy, bánh phở…"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600"
-            maxLength={100}
-          />
-          <div className="mt-3 space-y-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="search"
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm thực phẩm, ví dụ: gạo tẻ máy, bánh phở…"
+              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600"
+              maxLength={100}
+            />
+            {groups.length > 0 && (
+              <select
+                aria-label="Lọc theo nhóm thực phẩm"
+                value={selectedGroup}
+                onChange={(e) => setSelectedGroup(e.target.value)}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600"
+              >
+                <option value="">Tất cả nhóm thực phẩm</option>
+                {groups.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          {!searching && !searchError && !ambiguity && (
+            <p className="mt-2 text-xs text-gray-500">
+              {isSmartSearch
+                ? `Tìm thấy ${results.length} kết quả cho “${trimmed}”`
+                : selectedGroup
+                  ? `Nhóm “${selectedGroup}”: đang hiển thị ${results.length} / ${total} món`
+                  : `Danh mục thực phẩm: đang hiển thị ${results.length} / ${total.toLocaleString("vi-VN")} món`}
+            </p>
+          )}
+          <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
             {searching && <p className="text-sm text-gray-400">Đang tìm…</p>}
             {searchError && <p className="text-sm text-red-600">{searchError}</p>}
             {rawOnlyNote && (
@@ -217,12 +286,14 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
                 </div>
               </div>
             )}
-            {!searching && !searchError && !ambiguity && query.trim().length >= MIN_QUERY_LENGTH && results.length === 0 && (
-              <p className="text-sm text-gray-500">Không có thực phẩm nào khớp trong dữ liệu.</p>
+            {!searching && !searchError && !ambiguity && results.length === 0 && (
+              <p className="text-sm text-gray-500">
+                {trimmed ? `Không có thực phẩm nào khớp “${trimmed}” trong dữ liệu.` : "Chưa có thực phẩm trong danh sách."}
+              </p>
             )}
-            {results.length > 0 && results.every((r) => r.is_suggestion) && (
+            {isSmartSearch && results.length > 0 && results.every((r) => r.is_suggestion) && (
               <p className="text-sm text-amber-700">
-                Không có mục đúng tên “{query.trim()}”. Dưới đây là các mục gần nhất — đây là thực phẩm khác.
+                Không có mục đúng tên “{trimmed}”. Dưới đây là các mục gần nhất — đây là thực phẩm khác.
               </p>
             )}
             {results.map((item) => (
@@ -255,14 +326,23 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
                     <PreparationBadge value={item.preparation} />
                     <SourceBadge label={item.source.label} />
                   </span>
-                  <span
-                    className={cn("rounded-full px-2 py-0.5 text-[11px] ring-1 ring-inset", MATCH_LABELS[item.match].className)}
-                  >
-                    {MATCH_LABELS[item.match].text}
-                  </span>
+                  {isSmartSearch && (
+                    <span
+                      className={cn("rounded-full px-2 py-0.5 text-[11px] ring-1 ring-inset", MATCH_LABELS[item.match].className)}
+                    >
+                      {MATCH_LABELS[item.match].text}
+                    </span>
+                  )}
                 </span>
               </button>
             ))}
+            {!isSmartSearch && results.length < total && (
+              <div className="pt-1 text-center">
+                <Button size="sm" variant="secondary" loading={loadingMore} onClick={() => void loadMoreBrowse()}>
+                  Xem thêm ({total - results.length} món còn lại)
+                </Button>
+              </div>
+            )}
           </div>
         </>
       ) : (

@@ -93,9 +93,17 @@ export interface FoodSearchResult {
   raw_only: { dish: string; raw_label: string; note: string } | null;
 }
 
+export interface FoodBrowseResult {
+  total: number;
+  page: number;
+  page_size: number;
+  groups: string[];
+  items: FoodSearchItem[];
+}
+
 export interface MealEntry extends Nutrients {
   id: string;
-  food_id: number;
+  food_id: number | null;
   food_name: string;
   refuse_pct: number | null;
   eaten_on: string;
@@ -163,9 +171,36 @@ export interface DetectedFoodItem {
   note: string | null;
 }
 
+export type PhotoType = "dish" | "nutrition_label" | "non_food";
+
+export interface NutritionLabelInfo {
+  product_name: string;
+  serving_size_text: string;
+  serving_grams: number;
+  energy_kcal: number | null;
+  protein_g: number | null;
+  fat_g: number | null;
+  carb_g: number | null;
+  fiber_g: number | null;
+}
+
+export interface LabelMealCreateInput {
+  food_name: string;
+  grams: number;
+  meal_type: MealType;
+  eaten_on: string;
+  energy_kcal?: number | null;
+  protein_g?: number | null;
+  fat_g?: number | null;
+  carb_g?: number | null;
+  fiber_g?: number | null;
+}
+
 export interface AnalyzeMealPhotoResult {
+  photo_type: PhotoType;
   meal_type: MealType;
   items: DetectedFoodItem[];
+  nutrition_label: NutritionLabelInfo | null;
   notes: string;
   disclaimer: string;
   total_kcal: number;

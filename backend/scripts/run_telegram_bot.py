@@ -73,6 +73,24 @@ async def _get_linked_user(chat_id: int) -> User | None:
 
 
 def _format_vision_reply(result: VisionMealResult) -> str:
+    if result.photo_type == "nutrition_label" and result.nutrition_label is not None:
+        lbl = result.nutrition_label
+        meal_label = MEAL_TYPE_LABELS.get(result.meal_type, result.meal_type.value)
+        kcal = f"{lbl.energy_kcal:g}" if lbl.energy_kcal is not None else "?"
+        p = f"{lbl.protein_g:g}" if lbl.protein_g is not None else "?"
+        f = f"{lbl.fat_g:g}" if lbl.fat_g is not None else "?"
+        c = f"{lbl.carb_g:g}" if lbl.carb_g is not None else "?"
+        parts = [
+            f"🏷️ **Nhận diện Bảng Nutrition Facts ({meal_label})**\n",
+            f"• **{lbl.product_name}** (Khẩu phần nhãn: {lbl.serving_size_text})\n"
+            f"  ↳ {kcal} kcal | P: {p}g | F: {f}g | C: {c}g",
+        ]
+        if result.notes:
+            parts.append(f"\n💡 _{result.notes}_")
+        if result.disclaimer:
+            parts.append(f"\n⚠️ {result.disclaimer}")
+        return "\n".join(parts)
+
     if not result.items:
         note = result.notes or "Không nhận diện được món ăn nào trong ảnh."
         return f"🤔 {note}"

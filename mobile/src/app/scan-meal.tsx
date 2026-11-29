@@ -1,12 +1,12 @@
 /**
  * Màn chụp ảnh / tải ảnh món ăn từ nút + (dao & nĩa) ở giữa thanh điều hướng:
  *   1. Chụp bằng Camera hoặc chọn ảnh từ Thư viện (expo-image-picker)
- *   2. Gửi lên POST /meals/analyze-photo (FitAI Vision + bảng thực phẩm chuẩn)
- *   3. Xem lại danh sách món, chỉnh số gam, chọn bữa và lưu hàng loạt vào nhật ký hôm nay.
+ *   2. Gửi lên POST /meals/analyze-photo — AI tự phân biệt ảnh MÓN ĂN thật vs ảnh BẢNG NUTRITION FACTS
+ *   3. Tuỳ loại ảnh mà hiển thị luồng khớp từ điển (dish) hoặc biểu mẫu chỉ số bao bì chỉnh được (nutrition_label).
  */
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -28,8 +28,12 @@ import {
   todayVN,
   type AnalyzeMealPhotoResult,
   type DetectedFoodItem,
+  type FoodSearchItem,
   type MealType,
+  type NutritionLabelInfo,
 } from "@/api/types/meals";
+import { AddMealDetails } from "@/components/meals/AddMealDetails";
+import { FoodSearch } from "@/components/meals/FoodSearch";
 import { Badge, Button, colors, Notice, SmallButton, styles } from "@/components/ui";
 import { parseGrams } from "@/lib/grams";
 
@@ -38,13 +42,59 @@ interface EditableDetected extends DetectedFoodItem {
   gramsText: string;
 }
 
+interface LabelFormState {
+  productName: string;
+  gramsText: string;
+  kcalText: string;
+  proteinText: string;
+  fatText: string;
+  carbText: string;
+  fiberText: string;
+}
+
+function numToText(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "";
+  return String(Math.round(v * 10) / 10);
+}
+
+function parseOptionalNumber(text: string): number | null {
+  const t = text.trim().replace(",", ".");
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : null;
+}
+
+function scaleOptional(base: number | null, factor: number): string {
+  if (base === null || !Number.isFinite(base)) return "";
+  return String(Math.round(base * factor * 10) / 10);
+}
+
 function scaleItemValue(baseVal: number | null, origGrams: number, nextGrams: number | null): string {
   if (baseVal === null || origGrams <= 0 || nextGrams === null) return "—";
   const scaled = (baseVal * nextGrams) / origGrams;
   return scaled.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
 }
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function defaultMealType(): MealType {
+  const hourVN = (new Date().getUTCHours() + 7) % 24;
+  if (hourVN < 10) return "sang";
+  if (hourVN < 15) return "trua";
+  if (hourVN < 21) return "toi";
+  return "phu";
+}
+
+function finishAndReturn() {
+  if (router.canGoBack()) router.back();
+  else router.replace("/meals");
+}
+
 export default function ScanMealScreen() {
+  const params = useLocalSearchParams<{ date?: string; meal?: string }>();
+  const targetDate = typeof params.date === "string" && DATE_RE.test(params.date) ? params.date : todayVN();
+  const fromParam = MEAL_TYPES.find((t) => t.value === params.meal)?.value;
+
   const [image, setImage] = useState<{ uri: string; mimeType: string; fileName: string } | null>(null);
   const [caption, setCaption] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
@@ -52,28 +102,79 @@ export default function ScanMealScreen() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<AnalyzeMealPhotoResult | null>(null);
   const [items, setItems] = useState<EditableDetected[]>([]);
-  const [mealType, setMealType] = useState<MealType>("trua");
+  const [baseLabel, setBaseLabel] = useState<NutritionLabelInfo | null>(null);
+  const [labelForm, setLabelForm] = useState<LabelFormState | null>(null);
+  const [mealType, setMealType] = useState<MealType>(() => fromParam ?? defaultMealType());
+  const [selectedFood, setSelectedFood] = useState<FoodSearchItem | null>(null);
 
   const runAnalysis = async (asset: { uri: string; mimeType: string; fileName: string }, note: string) => {
     setAnalyzing(true);
     setError("");
     setResult(null);
     setItems([]);
+    setBaseLabel(null);
+    setLabelForm(null);
     try {
       const res = await mealsApi.analyzePhoto(asset.uri, asset.mimeType, asset.fileName, note);
       setResult(res);
-      setMealType(res.meal_type);
-      setItems(
-        res.items.map((it) => ({
-          ...it,
-          selected: it.matched && it.food_id !== null,
-          gramsText: String(Math.round(it.grams)),
-        })),
-      );
+      setMealType(fromParam ?? res.meal_type);
+      if (res.photo_type === "nutrition_label" && res.nutrition_label) {
+        const lbl = res.nutrition_label;
+        setBaseLabel(lbl);
+        setLabelForm({
+          productName: lbl.product_name,
+          gramsText: numToText(lbl.serving_grams),
+          kcalText: numToText(lbl.energy_kcal),
+          proteinText: numToText(lbl.protein_g),
+          fatText: numToText(lbl.fat_g),
+          carbText: numToText(lbl.carb_g),
+          fiberText: numToText(lbl.fiber_g),
+        });
+      } else {
+        setItems(
+          res.items.map((it) => ({
+            ...it,
+            selected: it.matched && it.food_id !== null,
+            gramsText: String(Math.round(it.grams)),
+          })),
+        );
+      }
     } catch (err) {
-      setError(friendlyError(err, "Không thể nhận diện món ăn từ ảnh này. Vui lòng thử lại."));
+      setError(friendlyError(err, "Không thể nhận diện ảnh này. Vui lòng thử lại."));
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const applyLabelMultiplier = (mult: number) => {
+    if (!baseLabel || !labelForm) return;
+    setLabelForm({
+      ...labelForm,
+      gramsText: scaleOptional(baseLabel.serving_grams, mult),
+      kcalText: scaleOptional(baseLabel.energy_kcal, mult),
+      proteinText: scaleOptional(baseLabel.protein_g, mult),
+      fatText: scaleOptional(baseLabel.fat_g, mult),
+      carbText: scaleOptional(baseLabel.carb_g, mult),
+      fiberText: scaleOptional(baseLabel.fiber_g, mult),
+    });
+  };
+
+  const handleLabelGramsChange = (text: string) => {
+    if (!labelForm) return;
+    const g = parseGrams(text);
+    if (baseLabel && baseLabel.serving_grams > 0 && g !== null) {
+      const factor = g / baseLabel.serving_grams;
+      setLabelForm({
+        ...labelForm,
+        gramsText: text,
+        kcalText: scaleOptional(baseLabel.energy_kcal, factor),
+        proteinText: scaleOptional(baseLabel.protein_g, factor),
+        fatText: scaleOptional(baseLabel.fat_g, factor),
+        carbText: scaleOptional(baseLabel.carb_g, factor),
+        fiberText: scaleOptional(baseLabel.fiber_g, factor),
+      });
+    } else {
+      setLabelForm({ ...labelForm, gramsText: text });
     }
   };
 
@@ -134,12 +235,17 @@ export default function ScanMealScreen() {
   };
 
   const validSelected = items.filter((it) => it.selected && it.food_id !== null && parseGrams(it.gramsText) !== null);
+  const labelGramsValid = labelForm ? parseGrams(labelForm.gramsText) : null;
+  const canSaveLabel =
+    result?.photo_type === "nutrition_label" &&
+    !!labelForm &&
+    labelForm.productName.trim().length > 0 &&
+    labelGramsValid !== null;
 
-  const handleSave = async () => {
+  const handleSaveDish = async () => {
     if (validSelected.length === 0 || saving) return;
     setSaving(true);
     setError("");
-    const eatenOn = todayVN();
     try {
       await Promise.all(
         validSelected.map((it) =>
@@ -147,18 +253,41 @@ export default function ScanMealScreen() {
             food_id: it.food_id!,
             grams: parseGrams(it.gramsText)!,
             meal_type: mealType,
-            eaten_on: eatenOn,
+            eaten_on: targetDate,
           }),
         ),
       );
-      Alert.alert("Đã lưu bữa ăn", `Đã ghi ${validSelected.length} món vào nhật ký hôm nay.`, [
-        {
-          text: "Xem nhật ký",
-          onPress: () => router.replace("/meals"),
-        },
+      Alert.alert("Đã lưu bữa ăn", `Đã ghi ${validSelected.length} món vào nhật ký.`, [
+        { text: "Xem nhật ký", onPress: finishAndReturn },
       ]);
     } catch (err) {
       setError(friendlyError(err, "Không lưu được bữa ăn. Vui lòng thử lại."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveLabel = async () => {
+    if (!canSaveLabel || !labelForm || labelGramsValid === null || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await mealsApi.createFromLabel({
+        food_name: labelForm.productName.trim(),
+        grams: labelGramsValid,
+        meal_type: mealType,
+        eaten_on: targetDate,
+        energy_kcal: parseOptionalNumber(labelForm.kcalText),
+        protein_g: parseOptionalNumber(labelForm.proteinText),
+        fat_g: parseOptionalNumber(labelForm.fatText),
+        carb_g: parseOptionalNumber(labelForm.carbText),
+        fiber_g: parseOptionalNumber(labelForm.fiberText),
+      });
+      Alert.alert("Đã lưu từ nhãn Nutrition Facts", `Đã ghi “${labelForm.productName.trim()}” vào nhật ký.`, [
+        { text: "Xem nhật ký", onPress: finishAndReturn },
+      ]);
+    } catch (err) {
+      setError(friendlyError(err, "Không lưu được sản phẩm từ nhãn. Vui lòng thử lại."));
     } finally {
       setSaving(false);
     }
@@ -185,7 +314,7 @@ export default function ScanMealScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Ghi bữa ăn bằng hình ảnh</Text>
               <Text style={[styles.muted, { fontSize: 12 }]}>
-                Chụp trực tiếp hoặc đăng tải ảnh đồ ăn để FitAI nhận diện &amp; tính calo chuẩn từ từ điển.
+                Hệ thống tự nhận biết ảnh món ăn thật hoặc bảng Nutrition Facts trên bao bì để tính chuẩn xác.
               </Text>
             </View>
           </View>
@@ -211,7 +340,7 @@ export default function ScanMealScreen() {
             >
               <Ionicons name="camera" size={24} color="#ffffff" />
               <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 14 }}>Chụp hình</Text>
-              <Text style={{ color: "#c0d6c7", fontSize: 11 }}>Mở máy ảnh</Text>
+              <Text style={{ color: "#c0d6c7", fontSize: 11 }}>Món ăn / Nhãn</Text>
             </Pressable>
 
             <Pressable
@@ -246,7 +375,7 @@ export default function ScanMealScreen() {
               <TextInput
                 value={caption}
                 onChangeText={setCaption}
-                placeholder="Vd: 1 bát cơm tấm sườn bì, ít mỡ…"
+                placeholder="Vd: Sữa đậu nành ít đường hoặc 1 bát phở bò…"
                 placeholderTextColor={colors.subtle}
                 maxLength={160}
                 editable={!analyzing && !saving}
@@ -261,17 +390,6 @@ export default function ScanMealScreen() {
               ) : null}
             </View>
           </View>
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace({ pathname: "/add-meal", params: { date: todayVN() } })}
-            style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, paddingTop: 2 }}
-          >
-            <Ionicons name="search-outline" size={14} color={colors.brand} />
-            <Text style={{ color: colors.brand, fontSize: 13, fontWeight: "700" }}>
-              Hoặc tìm &amp; nhập món thủ công →
-            </Text>
-          </Pressable>
         </View>
 
         {/* Ảnh đã chọn */}
@@ -285,7 +403,9 @@ export default function ScanMealScreen() {
             {analyzing ? (
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 8 }}>
                 <ActivityIndicator color={colors.brand} />
-                <Text style={{ fontWeight: "600", color: colors.text }}>Đang nhận diện món ăn bằng FitAI Vision…</Text>
+                <Text style={{ fontWeight: "600", color: colors.text }}>
+                  Đang phân loại ảnh &amp; trích xuất dinh dưỡng…
+                </Text>
               </View>
             ) : null}
           </View>
@@ -296,130 +416,334 @@ export default function ScanMealScreen() {
         {/* Kết quả nhận diện */}
         {result ? (
           <View style={styles.card}>
-            <Notice kind="warn">{result.disclaimer}</Notice>
-            {result.notes ? <Text style={[styles.muted, { fontSize: 13 }]}>{result.notes}</Text> : null}
-
-            {/* Chọn bữa */}
-            <View style={{ gap: 6 }}>
-              <Text style={[styles.label, { fontSize: 13 }]}>Lưu vào bữa</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {MEAL_TYPES.map((m) => {
-                  const active = mealType === m.value;
-                  return (
-                    <Pressable
-                      key={m.value}
-                      onPress={() => setMealType(m.value)}
-                      style={{
-                        borderRadius: 999,
-                        borderWidth: 1,
-                        borderColor: active ? colors.brand : colors.line,
-                        backgroundColor: active ? colors.brand : colors.canvas,
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                      }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: active ? "#ffffff" : colors.text }}>
-                        {m.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+            {/* Huy hiệu cho biết AI phân loại ảnh thuộc dạng nào */}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+              {result.photo_type === "nutrition_label" ? (
+                <Badge text="🏷️ Nhận diện: Bảng Nutrition Facts" bg="#f2eeff" fg={colors.calo} />
+              ) : result.photo_type === "dish" ? (
+                <Badge text="🍽️ Nhận diện: Ảnh món ăn" bg={colors.brandSoft} fg={colors.brand} />
+              ) : (
+                <Badge text="Không phải đồ ăn / nhãn dinh dưỡng" bg={colors.warnBg} fg={colors.warnText} />
+              )}
             </View>
 
-            {items.length === 0 ? (
-              <Text style={styles.muted}>
-                Không nhận diện được món ăn rõ ràng trong ảnh. Bạn thử chụp gần hơn hoặc dùng nút “Tìm &amp; nhập món
-                thủ công” nhé.
-              </Text>
+            {result.disclaimer ? <Notice kind="warn">{result.disclaimer}</Notice> : null}
+            {result.notes ? <Text style={[styles.muted, { fontSize: 13 }]}>{result.notes}</Text> : null}
+
+            {/* Nếu là non_food */}
+            {result.photo_type === "non_food" ? (
+              <Notice kind="info">
+                Vui lòng chụp rõ món ăn hoặc bảng Nutrition Facts trên bao bì, hoặc bấm “Tìm &amp; duyệt danh sách đồ ăn” ở trên.
+              </Notice>
             ) : (
-              <View style={{ gap: 10 }}>
-                {items.map((it, idx) => {
-                  const g = parseGrams(it.gramsText);
-                  return (
+              <>
+                {/* Chọn bữa */}
+                <View style={{ gap: 6 }}>
+                  <Text style={[styles.label, { fontSize: 13 }]}>Lưu vào bữa</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    {MEAL_TYPES.map((m) => {
+                      const active = mealType === m.value;
+                      return (
+                        <Pressable
+                          key={m.value}
+                          onPress={() => setMealType(m.value)}
+                          style={{
+                            borderRadius: 999,
+                            borderWidth: 1,
+                            borderColor: active ? colors.brand : colors.line,
+                            backgroundColor: active ? colors.brand : colors.canvas,
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: active ? "#ffffff" : colors.text }}>
+                            {m.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* LUỒNG 1: Bảng Nutrition Facts */}
+                {result.photo_type === "nutrition_label" && labelForm && baseLabel ? (
+                  <View style={{ gap: 12 }}>
                     <View
-                      key={`${it.query_vi}-${idx}`}
                       style={{
                         borderRadius: 14,
                         borderWidth: 1,
-                        borderColor: it.selected ? colors.brandMid : colors.line,
-                        backgroundColor: colors.canvas,
+                        borderColor: "#dcd2fc",
+                        backgroundColor: "#f7f4ff",
                         padding: 12,
                         gap: 8,
                       }}
                     >
-                      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-                        {it.matched && it.food_id !== null ? (
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.calo }}>
+                        Khẩu phần gốc đọc từ nhãn: {baseLabel.serving_size_text} ({baseLabel.serving_grams}g)
+                      </Text>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                        {[0.5, 1, 1.5, 2].map((mult) => (
                           <Pressable
-                            accessibilityRole="checkbox"
-                            accessibilityState={{ checked: it.selected }}
-                            onPress={() => toggleItem(idx)}
-                            hitSlop={8}
-                            style={{ paddingTop: 2 }}
+                            key={mult}
+                            onPress={() => applyLabelMultiplier(mult)}
+                            style={{
+                              borderRadius: 999,
+                              borderWidth: 1,
+                              borderColor: colors.calo,
+                              backgroundColor: colors.pureWhite,
+                              paddingHorizontal: 10,
+                              paddingVertical: 5,
+                            }}
                           >
-                            <Ionicons
-                              name={it.selected ? "checkbox" : "square-outline"}
-                              size={22}
-                              color={it.selected ? colors.brand : colors.muted}
-                            />
-                          </Pressable>
-                        ) : (
-                          <Ionicons name="alert-circle-outline" size={20} color={colors.over} style={{ paddingTop: 2 }} />
-                        )}
-
-                        <View style={{ flex: 1, gap: 3 }}>
-                          <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>
-                            {it.food_name_vi || it.display_name}
-                          </Text>
-                          {it.food_name_vi && it.display_name !== it.food_name_vi ? (
-                            <Text style={{ fontSize: 12, color: colors.muted }}>Từ ảnh: {it.display_name}</Text>
-                          ) : null}
-
-                          {it.matched ? (
-                            <Text style={{ fontSize: 12, color: colors.calo, fontWeight: "700" }}>
-                              ~{scaleItemValue(it.energy_kcal, it.grams, g)} kcal · Đạm{" "}
-                              {scaleItemValue(it.protein_g, it.grams, g)}g · Béo{" "}
-                              {scaleItemValue(it.fat_g, it.grams, g)}g · Carb{" "}
-                              {scaleItemValue(it.carb_g, it.grams, g)}g
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.calo }}>
+                              ×{mult} ({Math.round(baseLabel.serving_grams * mult)}g)
                             </Text>
-                          ) : (
-                            <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 2 }}>
-                              <Badge text="Chưa khớp từ điển" bg={colors.warnBg} fg={colors.warnText} />
-                              <SmallButton
-                                title="Tìm thủ công ›"
-                                onPress={() => router.replace({ pathname: "/add-meal", params: { date: todayVN(), meal: mealType } })}
-                              />
-                            </View>
-                          )}
-                        </View>
+                          </Pressable>
+                        ))}
                       </View>
-
-                      {it.matched ? (
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 32 }}>
-                          <Text style={{ fontSize: 12, color: colors.muted }}>Khối lượng:</Text>
-                          <TextInput
-                            value={it.gramsText}
-                            onChangeText={(val) => updateGrams(idx, val)}
-                            keyboardType="decimal-pad"
-                            editable={!saving}
-                            style={[styles.input, { width: 88, paddingVertical: 5, fontSize: 14 }]}
-                          />
-                          <Text style={{ fontSize: 12, color: colors.muted }}>gam</Text>
-                        </View>
-                      ) : null}
                     </View>
-                  );
-                })}
-              </View>
-            )}
 
-            {validSelected.length > 0 ? (
-              <Button
-                title={saving ? "Đang lưu…" : `Lưu ${validSelected.length} món vào nhật ký`}
-                loading={saving}
-                onPress={() => void handleSave()}
+                    <View style={styles.field}>
+                      <Text style={styles.label}>Tên sản phẩm *</Text>
+                      <TextInput
+                        value={labelForm.productName}
+                        onChangeText={(v) => setLabelForm({ ...labelForm, productName: v })}
+                        placeholder="Tên thực phẩm trên bao bì"
+                        maxLength={255}
+                        editable={!saving}
+                        style={styles.input}
+                      />
+                    </View>
+
+                    <View style={styles.field}>
+                      <Text style={styles.label}>Khối lượng / thể tích đã dùng (gam / ml) *</Text>
+                      <TextInput
+                        value={labelForm.gramsText}
+                        onChangeText={handleLabelGramsChange}
+                        keyboardType="decimal-pad"
+                        editable={!saving}
+                        style={styles.input}
+                      />
+                    </View>
+
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <View style={[styles.field, { flex: 1 }]}>
+                        <Text style={[styles.label, { fontSize: 12, color: colors.calo }]}>Calo (kcal)</Text>
+                        <TextInput
+                          value={labelForm.kcalText}
+                          onChangeText={(v) => setLabelForm({ ...labelForm, kcalText: v })}
+                          keyboardType="decimal-pad"
+                          placeholder="—"
+                          editable={!saving}
+                          style={styles.input}
+                        />
+                      </View>
+                      <View style={[styles.field, { flex: 1 }]}>
+                        <Text style={[styles.label, { fontSize: 12, color: colors.protein }]}>Đạm (g)</Text>
+                        <TextInput
+                          value={labelForm.proteinText}
+                          onChangeText={(v) => setLabelForm({ ...labelForm, proteinText: v })}
+                          keyboardType="decimal-pad"
+                          placeholder="—"
+                          editable={!saving}
+                          style={styles.input}
+                        />
+                      </View>
+                    </View>
+
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <View style={[styles.field, { flex: 1 }]}>
+                        <Text style={[styles.label, { fontSize: 12, color: colors.fat }]}>Béo (g)</Text>
+                        <TextInput
+                          value={labelForm.fatText}
+                          onChangeText={(v) => setLabelForm({ ...labelForm, fatText: v })}
+                          keyboardType="decimal-pad"
+                          placeholder="—"
+                          editable={!saving}
+                          style={styles.input}
+                        />
+                      </View>
+                      <View style={[styles.field, { flex: 1 }]}>
+                        <Text style={[styles.label, { fontSize: 12, color: colors.carb }]}>Carb (g)</Text>
+                        <TextInput
+                          value={labelForm.carbText}
+                          onChangeText={(v) => setLabelForm({ ...labelForm, carbText: v })}
+                          keyboardType="decimal-pad"
+                          placeholder="—"
+                          editable={!saving}
+                          style={styles.input}
+                        />
+                      </View>
+                      <View style={[styles.field, { flex: 1 }]}>
+                        <Text style={[styles.label, { fontSize: 12 }]}>Xơ (g)</Text>
+                        <TextInput
+                          value={labelForm.fiberText}
+                          onChangeText={(v) => setLabelForm({ ...labelForm, fiberText: v })}
+                          keyboardType="decimal-pad"
+                          placeholder="—"
+                          editable={!saving}
+                          style={styles.input}
+                        />
+                      </View>
+                    </View>
+
+                    <Button
+                      title={saving ? "Đang lưu…" : "Lưu sản phẩm từ nhãn vào nhật ký"}
+                      loading={saving}
+                      disabled={!canSaveLabel}
+                      onPress={() => void handleSaveLabel()}
+                    />
+                  </View>
+                ) : null}
+
+                {/* LUỒNG 2: Món ăn đối chiếu từ điển */}
+                {result.photo_type === "dish" ? (
+                  <>
+                    {items.length === 0 ? (
+                      <Text style={styles.muted}>
+                        Không nhận diện được món ăn rõ ràng trong ảnh. Bạn thử chụp gần hơn hoặc tìm thủ công nhé.
+                      </Text>
+                    ) : (
+                      <View style={{ gap: 10 }}>
+                        {items.map((it, idx) => {
+                          const g = parseGrams(it.gramsText);
+                          return (
+                            <View
+                              key={`${it.query_vi}-${idx}`}
+                              style={{
+                                borderRadius: 14,
+                                borderWidth: 1,
+                                borderColor: it.selected ? colors.brandMid : colors.line,
+                                backgroundColor: colors.canvas,
+                                padding: 12,
+                                gap: 8,
+                              }}
+                            >
+                              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+                                {it.matched && it.food_id !== null ? (
+                                  <Pressable
+                                    accessibilityRole="checkbox"
+                                    accessibilityState={{ checked: it.selected }}
+                                    onPress={() => toggleItem(idx)}
+                                    hitSlop={8}
+                                    style={{ paddingTop: 2 }}
+                                  >
+                                    <Ionicons
+                                      name={it.selected ? "checkbox" : "square-outline"}
+                                      size={22}
+                                      color={it.selected ? colors.brand : colors.muted}
+                                    />
+                                  </Pressable>
+                                ) : (
+                                  <Ionicons
+                                    name="alert-circle-outline"
+                                    size={20}
+                                    color={colors.over}
+                                    style={{ paddingTop: 2 }}
+                                  />
+                                )}
+
+                                <View style={{ flex: 1, gap: 3 }}>
+                                  <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>
+                                    {it.food_name_vi || it.display_name}
+                                  </Text>
+                                  {it.food_name_vi && it.display_name !== it.food_name_vi ? (
+                                    <Text style={{ fontSize: 12, color: colors.muted }}>Từ ảnh: {it.display_name}</Text>
+                                  ) : null}
+
+                                  {it.matched ? (
+                                    <Text style={{ fontSize: 12, color: colors.calo, fontWeight: "700" }}>
+                                      ~{scaleItemValue(it.energy_kcal, it.grams, g)} kcal · Đạm{" "}
+                                      {scaleItemValue(it.protein_g, it.grams, g)}g · Béo{" "}
+                                      {scaleItemValue(it.fat_g, it.grams, g)}g · Carb{" "}
+                                      {scaleItemValue(it.carb_g, it.grams, g)}g
+                                    </Text>
+                                  ) : (
+                                    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 2 }}>
+                                      <Badge text="Chưa khớp từ điển" bg={colors.warnBg} fg={colors.warnText} />
+                                      <SmallButton
+                                        title="Tìm thủ công ›"
+                                        onPress={() =>
+                                          router.replace({ pathname: "/add-meal", params: { date: todayVN(), meal: mealType } })
+                                        }
+                                      />
+                                    </View>
+                                  )}
+                                </View>
+                              </View>
+
+                              {it.matched ? (
+                                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 32 }}>
+                                  <Text style={{ fontSize: 12, color: colors.muted }}>Khối lượng:</Text>
+                                  <TextInput
+                                    value={it.gramsText}
+                                    onChangeText={(val) => updateGrams(idx, val)}
+                                    keyboardType="decimal-pad"
+                                    editable={!saving}
+                                    style={[styles.input, { width: 88, paddingVertical: 5, fontSize: 14 }]}
+                                  />
+                                  <Text style={{ fontSize: 12, color: colors.muted }}>gam</Text>
+                                </View>
+                              ) : null}
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    {validSelected.length > 0 ? (
+                      <Button
+                        title={saving ? "Đang lưu…" : `Lưu ${validSelected.length} món vào nhật ký`}
+                        loading={saving}
+                        onPress={() => void handleSaveDish()}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+              </>
+            )}
+          </View>
+        ) : null}
+
+        {/* Khối Tìm & Danh sách đồ/thức ăn ngay bên dưới để không phải chuyển trang */}
+        {!analyzing && !result ? (
+          <View style={styles.card}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 12,
+                  backgroundColor: "#fdf3e7",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Ionicons name="list-outline" size={18} color={colors.fat} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.title}>
+                  {selectedFood ? "Nhập số gam & bữa" : "Hoặc tìm & chọn từ danh sách đồ ăn"}
+                </Text>
+                <Text style={[styles.muted, { fontSize: 12 }]}>
+                  {selectedFood
+                    ? "Số liệu chuẩn từ từ điển thực phẩm FitAI"
+                    : "Gõ từ khoá hoặc chọn nhóm thực phẩm ngay bên dưới"}
+                </Text>
+              </View>
+            </View>
+
+            {selectedFood ? (
+              <AddMealDetails
+                item={selectedFood}
+                date={targetDate}
+                initialMealType={mealType}
+                onChangeFood={() => setSelectedFood(null)}
+                onSaved={finishAndReturn}
               />
-            ) : null}
+            ) : (
+              <FoodSearch onSelect={setSelectedFood} />
+            )}
           </View>
         ) : null}
       </ScrollView>

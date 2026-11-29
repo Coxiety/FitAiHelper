@@ -12,9 +12,11 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from langchain_core.messages import HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -37,10 +39,34 @@ logger = logging.getLogger(__name__)
 VN_OFFSET = timedelta(hours=7)
 _JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 
-VISION_PROMPT = """Bạn là chuyên gia dinh dưỡng FitAI. Hãy quan sát bức ảnh bữa ăn này và liệt kê các món ăn / nguyên liệu chính nhìn thấy được.
+VISION_PROMPT = """Bạn là chuyên gia dinh dưỡng FitAI. Trước tiên, hãy TỰ PHÂN BIỆT bức ảnh này thuộc loại nào trong 3 loại sau:
+1. `"nutrition_label"`: Ảnh chụp BẢNG THÀNH PHẦN DINH DƯỠNG (Nutrition Facts / Giá trị dinh dưỡng / Thông tin dinh dưỡng trên bao bì hộp sữa, gói snack, thanh protein, chai nước, túi thực phẩm...).
+2. `"dish"`: Ảnh chụp món ăn / thức ăn / đồ uống thực tế (bát cơm, phở, bún, thịt, cá, rau, hoa quả, ly đồ uống...).
+3. `"non_food"`: Ảnh không phải đồ ăn và cũng không phải bảng dinh dưỡng.
 
-Trả về DUY NHẤT một JSON hợp lệ (không thêm markdown hay giải thích ngoài JSON) theo cấu trúc:
+Trả về DUY NHẤT một JSON hợp lệ (không thêm markdown hay giải thích ngoài JSON):
+
+- Nếu là `"nutrition_label"`, trả về:
 {
+  "photo_type": "nutrition_label",
+  "nutrition_label": {
+    "product_name": "tên sản phẩm nhìn thấy trên bao bì/nhãn (vd: Sữa tươi ít đường, Bánh quy yến mạch) hoặc 'Sản phẩm từ nhãn dinh dưỡng'",
+    "serving_size_text": "mô tả khẩu phần in trên bảng (vd: '100 ml', '1 hộp 180 ml', '1 gói 30 g')",
+    "serving_grams": 100,
+    "energy_kcal": 62.0,
+    "protein_g": 3.0,
+    "fat_g": 3.2,
+    "carb_g": 4.8,
+    "fiber_g": null
+  },
+  "items": [],
+  "notes": "tóm tắt ngắn gọn 1 câu về nhãn dinh dưỡng đọc được"
+}
+
+- Nếu là `"dish"`, trả về:
+{
+  "photo_type": "dish",
+  "nutrition_label": null,
   "items": [
     {
       "query_vi": "tên thực phẩm tiếng Việt ngắn gọn 1-4 từ để tra từ điển (vd: cơm trắng, ức gà, trứng gà, thịt bò, phở bò, rau muống, cá hồi, bánh mì)",
@@ -51,16 +77,42 @@ Trả về DUY NHẤT một JSON hợp lệ (không thêm markdown hay giải th
   "notes": "nhận xét ngắn 1 câu về bữa ăn"
 }
 
-Quy tắc:
-- Nếu ảnh không phải đồ ăn/thức uống, trả về `"items": []` và ghi rõ trong `"notes"`.
-- Tách các thành phần chính nếu là đĩa cơm/bữa nhiều món (vd: cơm trắng 180g, ức gà nướng 150g, rau luộc 100g).
-- `estimated_grams` là số nguyên dương (gram phần ăn được, tối đa 3000).
+- Nếu là `"non_food"`, trả về:
+{
+  "photo_type": "non_food",
+  "nutrition_label": null,
+  "items": [],
+  "notes": "Giải thích ngắn gọn ảnh không chứa món ăn hoặc bảng dinh dưỡng."
+}
+
+Quy tắc quan trọng:
+- Với `"nutrition_label"`: đọc CHÍNH XÁC các số in trên bảng ứng với khẩu phần `serving_grams` (g hoặc ml). Nếu nhãn dùng kJ mà không có kcal thì đổi kJ / 4.184 sang kcal. Chỉ số nào không in trên nhãn thì để `null` (tuyệt đối không bịa).
+- Với `"dish"`: tách các thành phần chính nếu là đĩa nhiều món; `estimated_grams` là số nguyên dương tối đa 3000.
 """
 
 PHOTO_ACCURACY_DISCLAIMER = (
     "Do hình ảnh được cung cấp là hình ảnh 2D nên độ chính xác chỉ ở mức tương đối, "
     "vì vậy xin bạn hãy kiểm tra kỹ thông tin trước khi log."
 )
+LABEL_ACCURACY_DISCLAIMER = (
+    "Số liệu được trích xuất từ ảnh bảng Nutrition Facts trên bao bì. "
+    "Xin bạn kiểm tra lại khẩu phần và các con số trước khi lưu vào nhật ký."
+)
+
+
+PhotoType = Literal["dish", "nutrition_label", "non_food"]
+
+
+@dataclass
+class NutritionLabelInfo:
+    product_name: str
+    serving_size_text: str
+    serving_grams: float
+    energy_kcal: float | None = None
+    protein_g: float | None = None
+    fat_g: float | None = None
+    carb_g: float | None = None
+    fiber_g: float | None = None
 
 
 @dataclass
@@ -84,6 +136,8 @@ class VisionMealResult:
     items: list[DetectedFoodItem] = field(default_factory=list)
     notes: str = ""
     disclaimer: str = PHOTO_ACCURACY_DISCLAIMER
+    photo_type: PhotoType = "dish"
+    nutrition_label: NutritionLabelInfo | None = None
 
     @property
     def matched_items(self) -> list[DetectedFoodItem]:
@@ -132,6 +186,40 @@ def _extract_json_payload(raw_text: str) -> dict:
         return {"items": [], "notes": "Không phân tích được kết quả nhận diện ảnh."}
 
 
+def _safe_non_neg_float(raw_value: object, *, maximum: float) -> float | None:
+    if raw_value is None or raw_value == "":
+        return None
+    try:
+        val = float(raw_value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(val) or val < 0:
+        return None
+    return round(min(val, maximum), 1)
+
+
+def _parse_nutrition_label(raw_label: object) -> NutritionLabelInfo | None:
+    if not isinstance(raw_label, dict):
+        return None
+    product_name = str(raw_label.get("product_name") or "").strip() or "Sản phẩm từ nhãn dinh dưỡng"
+    serving_text = str(raw_label.get("serving_size_text") or "").strip()
+    serving_grams = _safe_non_neg_float(raw_label.get("serving_grams"), maximum=float(MAX_MEAL_GRAMS))
+    if serving_grams is None or serving_grams <= 0:
+        serving_grams = 100.0
+    if not serving_text:
+        serving_text = f"{serving_grams:g} g"
+    return NutritionLabelInfo(
+        product_name=product_name[:200],
+        serving_size_text=serving_text[:80],
+        serving_grams=serving_grams,
+        energy_kcal=_safe_non_neg_float(raw_label.get("energy_kcal"), maximum=10000.0),
+        protein_g=_safe_non_neg_float(raw_label.get("protein_g"), maximum=float(MAX_MEAL_GRAMS)),
+        fat_g=_safe_non_neg_float(raw_label.get("fat_g"), maximum=float(MAX_MEAL_GRAMS)),
+        carb_g=_safe_non_neg_float(raw_label.get("carb_g"), maximum=float(MAX_MEAL_GRAMS)),
+        fiber_g=_safe_non_neg_float(raw_label.get("fiber_g"), maximum=float(MAX_MEAL_GRAMS)),
+    )
+
+
 async def _resolve_food_match(db: AsyncSession, query_vi: str) -> tuple[Food | None, str | None]:
     """Tra cứu một món ăn trong bảng foods; xử lý trường hợp đa nghĩa hoặc nguyên liệu sống."""
     try:
@@ -176,6 +264,32 @@ async def analyze_meal_photo(
     payload = _extract_json_payload(raw_content)
 
     meal_type = infer_meal_type_vn()
+    notes = str(payload.get("notes") or "").strip()
+    raw_type = str(payload.get("photo_type") or "").strip().lower()
+    raw_label = payload.get("nutrition_label")
+
+    if raw_type == "nutrition_label" or (raw_type == "" and isinstance(raw_label, dict)):
+        label = _parse_nutrition_label(raw_label)
+        if label is not None:
+            return VisionMealResult(
+                meal_type=meal_type,
+                items=[],
+                notes=notes,
+                disclaimer=LABEL_ACCURACY_DISCLAIMER,
+                photo_type="nutrition_label",
+                nutrition_label=label,
+            )
+
+    if raw_type == "non_food":
+        return VisionMealResult(
+            meal_type=meal_type,
+            items=[],
+            notes=notes or "Ảnh không phải món ăn hoặc bảng thành phần dinh dưỡng.",
+            disclaimer="",
+            photo_type="non_food",
+            nutrition_label=None,
+        )
+
     items: list[DetectedFoodItem] = []
 
     for raw_item in payload.get("items") or []:
@@ -224,6 +338,7 @@ async def analyze_meal_photo(
     return VisionMealResult(
         meal_type=meal_type,
         items=items,
-        notes=str(payload.get("notes") or "").strip(),
+        notes=notes,
+        photo_type="dish" if items else "non_food",
     )
 

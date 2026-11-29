@@ -16,9 +16,11 @@ from api.schemas.meals import (
     DailySummaryOut,
     DayMealsOut,
     DetectedFoodItemOut,
+    LabelMealCreate,
     MealCreate,
     MealOut,
     MealUpdate,
+    NutritionLabelOut,
 )
 from core.database import get_db
 from models.food import Food
@@ -35,12 +37,21 @@ router = APIRouter(prefix="/meals", tags=["Meals"])
 NOT_FOUND = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy mục nhật ký.")
 
 
-def meal_out(meal: MealLog, food: Food) -> MealOut:
+def meal_out(meal: MealLog, food: Optional[Food]) -> MealOut:
     return MealOut(
-        id=meal.id, food_id=meal.food_id, food_name=food.name_vi, refuse_pct=food.refuse_pct,
-        eaten_on=meal.eaten_on, meal_type=meal.meal_type, grams=meal.grams, created_at=meal.created_at,
-        energy_kcal=meal.energy_kcal, protein_g=meal.protein_g, fat_g=meal.fat_g,
-        carb_g=meal.carb_g, fiber_g=meal.fiber_g,
+        id=meal.id,
+        food_id=meal.food_id,
+        food_name=food.name_vi if food is not None else (meal.custom_food_name or "Sản phẩm từ nhãn dinh dưỡng"),
+        refuse_pct=food.refuse_pct if food is not None else None,
+        eaten_on=meal.eaten_on,
+        meal_type=meal.meal_type,
+        grams=meal.grams,
+        created_at=meal.created_at,
+        energy_kcal=meal.energy_kcal,
+        protein_g=meal.protein_g,
+        fat_g=meal.fat_g,
+        carb_g=meal.carb_g,
+        fiber_g=meal.fiber_g,
     )
 
 
@@ -65,6 +76,35 @@ async def create_meal(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     await db.commit()
     return meal_out(meal, food)
+
+
+@router.post("/from-label", response_model=MealOut, status_code=status.HTTP_201_CREATED)
+async def create_label_meal(
+    body: LabelMealCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lưu bữa ăn đọc trực tiếp từ ảnh chụp bảng Nutrition Facts trên bao bì."""
+    try:
+        meal = await meal_service.create_label_meal(
+            db,
+            current_user.id,
+            body.food_name,
+            body.grams,
+            body.meal_type,
+            {
+                "energy_kcal": body.energy_kcal,
+                "protein_g": body.protein_g,
+                "fat_g": body.fat_g,
+                "carb_g": body.carb_g,
+                "fiber_g": body.fiber_g,
+            },
+            body.eaten_on,
+        )
+    except meal_service.MealDateError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    await db.commit()
+    return meal_out(meal, None)
 
 
 @router.get("", response_model=DayMealsOut)
@@ -134,6 +174,7 @@ async def analyze_meal_photo_endpoint(
         )
 
     return AnalyzeMealPhotoOut(
+        photo_type=result.photo_type,
         meal_type=result.meal_type,
         items=[
             DetectedFoodItemOut(
@@ -151,6 +192,20 @@ async def analyze_meal_photo_endpoint(
             )
             for i in result.items
         ],
+        nutrition_label=(
+            NutritionLabelOut(
+                product_name=result.nutrition_label.product_name,
+                serving_size_text=result.nutrition_label.serving_size_text,
+                serving_grams=result.nutrition_label.serving_grams,
+                energy_kcal=result.nutrition_label.energy_kcal,
+                protein_g=result.nutrition_label.protein_g,
+                fat_g=result.nutrition_label.fat_g,
+                carb_g=result.nutrition_label.carb_g,
+                fiber_g=result.nutrition_label.fiber_g,
+            )
+            if result.nutrition_label is not None
+            else None
+        ),
         notes=result.notes,
         disclaimer=result.disclaimer,
         total_kcal=result.total_kcal,

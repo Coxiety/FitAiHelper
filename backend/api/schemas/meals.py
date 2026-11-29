@@ -83,6 +83,14 @@ class FoodSearchOut(BaseModel):
     raw_only: Optional[RawOnly] = None
 
 
+class FoodBrowseOut(BaseModel):
+    total: int
+    page: int
+    page_size: int
+    groups: list[str]
+    items: list[FoodSearchItem]
+
+
 class MealCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -113,9 +121,23 @@ class MealUpdate(BaseModel):
         return self
 
 
+class LabelMealCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    food_name: str = Field(min_length=1, max_length=255)
+    grams: float = Field(gt=0, le=MAX_MEAL_GRAMS, allow_inf_nan=False, description=GRAMS_DESCRIPTION)
+    meal_type: MealType
+    eaten_on: Optional[date] = Field(None, description="Mặc định: hôm nay theo giờ Việt Nam (UTC+7)")
+    energy_kcal: Optional[float] = Field(None, ge=0, le=10000, allow_inf_nan=False)
+    protein_g: Optional[float] = Field(None, ge=0, le=MAX_MEAL_GRAMS, allow_inf_nan=False)
+    fat_g: Optional[float] = Field(None, ge=0, le=MAX_MEAL_GRAMS, allow_inf_nan=False)
+    carb_g: Optional[float] = Field(None, ge=0, le=MAX_MEAL_GRAMS, allow_inf_nan=False)
+    fiber_g: Optional[float] = Field(None, ge=0, le=MAX_MEAL_GRAMS, allow_inf_nan=False)
+
+
 class MealOut(Nutrients):
     id: uuid.UUID
-    food_id: int
+    food_id: Optional[int] = None
     food_name: str
     refuse_pct: Optional[float] = None
     eaten_on: date
@@ -169,9 +191,22 @@ class DetectedFoodItemOut(BaseModel):
     note: Optional[str] = None
 
 
+class NutritionLabelOut(BaseModel):
+    product_name: str
+    serving_size_text: str
+    serving_grams: float
+    energy_kcal: Optional[float] = None
+    protein_g: Optional[float] = None
+    fat_g: Optional[float] = None
+    carb_g: Optional[float] = None
+    fiber_g: Optional[float] = None
+
+
 class AnalyzeMealPhotoOut(BaseModel):
+    photo_type: Literal["dish", "nutrition_label", "non_food"] = "dish"
     meal_type: MealType
     items: list[DetectedFoodItemOut]
+    nutrition_label: Optional[NutritionLabelOut] = None
     notes: str = ""
     disclaimer: str
     total_kcal: float

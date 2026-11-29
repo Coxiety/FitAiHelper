@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from enum import Enum
 
-from sqlalchemy import CheckConstraint, Date, DateTime, Enum as SAEnum, Float, ForeignKey, Index, Integer, func
+from sqlalchemy import CheckConstraint, Date, DateTime, Enum as SAEnum, Float, ForeignKey, Index, Integer, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,8 +30,11 @@ class MealLog(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    # RESTRICT: không xoá được thực phẩm đang có nhật ký tham chiếu (ingest --reset sẽ từ chối)
-    food_id: Mapped[int] = mapped_column(Integer, ForeignKey("foods.id", ondelete="RESTRICT"), nullable=False)
+    # RESTRICT: không xoá được thực phẩm đang có nhật ký tham chiếu; NULL khi ghi từ ảnh bảng Nutrition Facts
+    food_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("foods.id", ondelete="RESTRICT"), nullable=True)
+    custom_food_name: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, comment="Tên thực phẩm khi ghi trực tiếp từ nhãn Nutrition Facts"
+    )
     eaten_on: Mapped[date] = mapped_column(Date, nullable=False, comment="Ngày ăn theo giờ Việt Nam (UTC+7)")
     meal_type: Mapped[MealType] = mapped_column(
         SAEnum(MealType, name="meal_type", values_callable=lambda e: [m.value for m in e]), nullable=False

@@ -112,6 +112,31 @@ async def create_meal(
     return meal
 
 
+async def create_label_meal(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    food_name: str,
+    grams: float,
+    meal_type: MealType,
+    nutrients: dict[str, float | None],
+    eaten_on: date | None = None,
+) -> MealLog:
+    """Tạo mục nhật ký từ ảnh chụp bảng Nutrition Facts (không ghi đè bảng foods chung)."""
+    meal = MealLog(
+        user_id=user_id,
+        food_id=None,
+        custom_food_name=food_name.strip(),
+        eaten_on=check_eaten_on(eaten_on or today_vn()),
+        meal_type=meal_type,
+        grams=grams,
+        **{f: nutrients.get(f) for f in SNAPSHOT_FIELDS},
+    )
+    db.add(meal)
+    await db.flush()
+    await db.refresh(meal)
+    return meal
+
+
 async def update_meal(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -119,13 +144,21 @@ async def update_meal(
     grams: float | None = None,
     meal_type: MealType | None = None,
 ) -> MealLog:
-    """Chỉ sửa grams và meal_type. Đổi grams → tính lại ảnh chụp từ bảng foods hiện tại."""
+    """Chỉ sửa grams và meal_type. Đổi grams → tính lại ảnh chụp từ bảng foods (hoặc tỷ lệ nhãn)."""
     meal = await _get_own_meal(db, user_id, meal_id)
     if grams is not None:
-        food = await _get_food(db, meal.food_id)
+        old_grams = meal.grams
+        if meal.food_id is not None:
+            food = await _get_food(db, meal.food_id)
+            for field_name, value in snapshot(food, grams).items():
+                setattr(meal, field_name, value)
+        elif old_grams and old_grams > 0:
+            ratio = grams / old_grams
+            for field_name in SNAPSHOT_FIELDS:
+                old_val = getattr(meal, field_name)
+                if old_val is not None:
+                    setattr(meal, field_name, round(old_val * ratio, 1))
         meal.grams = grams
-        for field_name, value in snapshot(food, grams).items():
-            setattr(meal, field_name, value)
     if meal_type is not None:
         meal.meal_type = meal_type
     await db.flush()
@@ -138,19 +171,20 @@ async def delete_meal(db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID) 
     await db.flush()
 
 
-async def list_meals(db: AsyncSession, user_id: uuid.UUID, day: date) -> list[tuple[MealLog, Food]]:
+async def list_meals(db: AsyncSession, user_id: uuid.UUID, day: date) -> list[tuple[MealLog, Food | None]]:
     stmt = (
         select(MealLog, Food)
-        .join(Food, Food.id == MealLog.food_id)
+        .outerjoin(Food, Food.id == MealLog.food_id)
         .where(MealLog.user_id == user_id, MealLog.eaten_on == day)
         .order_by(MealLog.created_at, MealLog.id)
     )
     return [(m, f) for m, f in (await db.execute(stmt)).all()]
 
 
-async def get_meal_with_food(db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID) -> tuple[MealLog, Food]:
+async def get_meal_with_food(db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID) -> tuple[MealLog, Food | None]:
     meal = await _get_own_meal(db, user_id, meal_id)
-    return meal, await _get_food(db, meal.food_id)
+    food = await _get_food(db, meal.food_id) if meal.food_id is not None else None
+    return meal, food
 
 
 def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:

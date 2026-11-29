@@ -1,5 +1,8 @@
 """API tìm thực phẩm cho giao diện nhật ký bữa ăn (dùng chung logic với lookup_food)."""
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies.auth import get_current_user
@@ -7,6 +10,7 @@ from api.schemas.meals import (
     Ambiguity,
     AmbiguityMeaning,
     AmbiguityOption,
+    FoodBrowseOut,
     FoodSearchItem,
     FoodSearchOut,
     FoodSourceInfo,
@@ -14,6 +18,7 @@ from api.schemas.meals import (
     RawOnly,
 )
 from core.database import get_db
+from models.food import Food
 from models.user import User
 from services.foods.lookup import (
     MAX_QUERY_LENGTH,
@@ -23,6 +28,7 @@ from services.foods.lookup import (
     RawOnlyFoodQuery,
     search_foods,
 )
+from services.foods.normalize import normalize_search
 from services.foods.preparation import FoodPreparation
 from services.foods.sources import ADMIN_MANUAL, SHORT_LABELS, source_code
 
@@ -74,6 +80,53 @@ async def search_food_items(
         for m in matches[:SEARCH_LIMIT]
     ]
     return FoodSearchOut(query=q, items=items)
+
+
+@router.get("/browse", response_model=FoodBrowseOut)
+async def browse_food_items(
+    q: Optional[str] = Query(None, max_length=MAX_QUERY_LENGTH, description="Từ khoá lọc nhanh (tuỳ chọn)"),
+    group: Optional[str] = Query(None, max_length=255, description="Lọc theo nhóm thực phẩm"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Duyệt danh sách thực phẩm trong từ điển theo trang và nhóm (không yêu cầu nhập từ khoá)."""
+    conditions = []
+    norm = normalize_search(q or "")
+    if norm:
+        for tok in norm.split():
+            conditions.append(Food.name_search.contains(tok, autoescape=True))
+    if group and group.strip():
+        conditions.append(Food.group_name == group.strip())
+
+    total = (await db.execute(select(func.count()).select_from(Food).where(*conditions))).scalar_one()
+
+    group_rows = (
+        await db.execute(
+            select(Food.group_name, func.min(Food.group_code).label("min_code"))
+            .where(Food.group_name.is_not(None), Food.group_name != "")
+            .group_by(Food.group_name)
+            .order_by(func.min(Food.group_code).asc().nulls_last(), Food.group_name.asc())
+        )
+    ).all()
+    groups = [row[0] for row in group_rows]
+
+    stmt = (
+        select(Food)
+        .where(*conditions)
+        .order_by(Food.source_id.asc(), Food.group_code.asc().nulls_last(), Food.name_search.asc(), Food.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    rows = (await db.execute(stmt)).scalars().all()
+    return FoodBrowseOut(
+        total=total,
+        page=page,
+        page_size=page_size,
+        groups=groups,
+        items=[_item(f, match="exact") for f in rows],
+    )
 
 
 def _item(f, match: str, is_suggestion: bool = False, matched_via: str | None = None,
