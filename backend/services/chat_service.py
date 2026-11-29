@@ -29,7 +29,7 @@ class ChatService:
         user_id: uuid.UUID,
         message: str,
         session_id: Optional[uuid.UUID] = None,
-    ) -> tuple[uuid.UUID, str, list[dict]]:
+    ) -> tuple[uuid.UUID, str, list[dict], list[dict]]:
         """Xử lý luồng chat chuẩn:
 
         1. Kiểm tra quyền session (nếu có); nếu mới tạo UUID mới.
@@ -160,7 +160,8 @@ class ChatService:
                 detail="Không thể lưu lịch sử cuộc trò chuyện. Vui lòng thử lại sau.",
             )
 
-        return target_session_id, ai_reply, sources
+        # writes: {"kind", "summary"} của các lần agent ghi thành công (giao diện hiện "Đã ghi … · Mở …")
+        return target_session_id, ai_reply, sources, list(tool_context.writes)
 
     async def _load_daily_summary(self, user_id: uuid.UUID, day) -> dict:
         # SAVEPOINT: lỗi DB ở đây không làm hỏng transaction lưu tin nhắn của lượt chat

@@ -1,6 +1,6 @@
 """Schemas cho tính năng Chatbot (FR4, FR6)."""
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 import uuid
 
 from pydantic import BaseModel, Field, field_validator, model_serializer
@@ -48,11 +48,19 @@ class SourceOut(BaseModel):
         return data
 
 
+class ChatWriteOut(BaseModel):
+    """Một lần agent GHI thành công trong lượt chat (log_meal / log_body_metric); câu tóm tắt do code tạo."""
+    kind: Literal["meal", "body_metric"]
+    summary: str
+
+
 class ChatResponse(BaseModel):
-    """Kết quả trả về từ chatbot."""
+    """Kết quả trả về từ chatbot. `writes`: các mục agent đã ghi trong lượt này (chỉ trả ngay lúc chat, không lưu
+    cùng tin nhắn nên tải lại lịch sử thì không có)."""
     session_id: uuid.UUID
     reply: str
     sources: list[SourceOut] = Field(default_factory=list)
+    writes: list[ChatWriteOut] = Field(default_factory=list)
 
 
 class ChatSessionOut(BaseModel):

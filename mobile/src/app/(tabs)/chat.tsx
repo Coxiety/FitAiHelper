@@ -169,7 +169,7 @@ export default function ChatScreen() {
       }
       setMessages((m) => [
         ...m.map((x) => (x.id === temp.id ? { ...x, session_id: res.session_id } : x)),
-        { id: `local-ai-${Date.now()}`, session_id: res.session_id, role: "assistant", content: res.reply, sources: res.sources ?? [], created_at: now },
+        { id: `local-ai-${Date.now()}`, session_id: res.session_id, role: "assistant", content: res.reply, sources: res.sources ?? [], writes: res.writes ?? [], created_at: now },
       ]);
       setDraft(""); // chỉ xoá ô nhập khi gửi thành công
     } catch (err) {
@@ -331,7 +331,13 @@ export default function ChatScreen() {
             messagesLoading && messages.length === 0 ? <Text style={[styles.muted, styles.center]}>Đang tải tin nhắn…</Text> : undefined
           }
           renderItem={({ item }) => (
-            <ChatBubble role={item.role} content={item.content} sources={item.sources} createdAt={item.created_at} />
+            <ChatBubble
+              role={item.role}
+              content={item.content}
+              sources={item.sources}
+              writes={item.writes}
+              createdAt={item.created_at}
+            />
           )}
           ListFooterComponent={sending ? <TypingIndicator /> : undefined}
         />

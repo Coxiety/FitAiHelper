@@ -79,6 +79,11 @@ PREFIX_SOURCE = {v: k for k, v in REF_PREFIX.items()}
 _REF_RE = re.compile(r"^(VN|USDA|ADM):(\d{1,12})$")
 
 
+def vn_number(x: float) -> str:
+    """68.5 → "68,5"; 150.0 → "150" (câu tóm tắt hiện trên giao diện)."""
+    return f"{x:g}".replace(".", ",")
+
+
 class AgentInputError(ValueError):
     """Tham số mô hình truyền vào không hợp lệ (câu lỗi an toàn để trả lại cho mô hình)."""
 
@@ -286,7 +291,7 @@ async def log_meal(
         **{k: getattr(meal, k) for k in NUTRIENTS},
         "ghi_chu_trang_thai": raw_note,
         "cach_sua": EDIT_MEAL_HINT,
-        "summary": f"Đã ghi {meal.grams:g} g {food.name_vi} vào {label} ngày {meal.eaten_on.isoformat()}",
+        "summary": f"Đã ghi {vn_number(meal.grams)} g {food.name_vi} vào {label} ngày {meal.eaten_on.isoformat()}",
         "health_warnings": warnings,
         # Nguồn của CHÍNH dòng vừa ghi: công cụ lấy ra đưa vào sources của lượt (không gửi cho mô hình)
         "citation": citation(food),
@@ -329,7 +334,7 @@ async def log_body_metric(
         logger.error("agent log_body_metric failed: %s", type(exc).__name__)
         return {"status": UNAVAILABLE, "loi": UNAVAILABLE_METRIC, "da_ghi": False}
 
-    waist_text = f", vòng eo {metric.waist_cm:g} cm" if metric.waist_cm is not None else ""
+    waist_text = f", vòng eo {vn_number(metric.waist_cm)} cm" if metric.waist_cm is not None else ""
     return {
         "status": WRITTEN,
         "da_ghi": True,
@@ -340,6 +345,6 @@ async def log_body_metric(
         "waist_cm": metric.waist_cm,
         "so_do_cu": None if created else old_values,
         "cach_sua": EDIT_METRIC_HINT,
-        "summary": f"Đã ghi cân nặng {metric.weight_kg:g} kg{waist_text} ngày {metric.measured_on.isoformat()}",
+        "summary": f"Đã ghi cân nặng {vn_number(metric.weight_kg)} kg{waist_text} ngày {metric.measured_on.isoformat()}",
         "health_warnings": warnings,
     }

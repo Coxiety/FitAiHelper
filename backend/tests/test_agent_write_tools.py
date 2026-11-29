@@ -216,6 +216,10 @@ async def test_chat_service_writes_meal_for_jwt_user_only(async_client: AsyncCli
         res = await async_client.post(CHAT_URL, json={"message": "ghi giúp 150 g cơm bữa trưa"},
                                       headers={"Authorization": f"Bearer {token_a}"})
     assert res.status_code == 200
+    # writes: dòng "Đã ghi …" cho giao diện (lát E4)
+    writes = res.json()["writes"]
+    assert len(writes) == 1 and writes[0]["kind"] == "meal"
+    assert writes[0]["summary"].startswith("Đã ghi 150 g Gạo trắng nấu chín")
     # Nguồn của món vừa ghi có trong sources của lượt
     assert any(s.get("ref") == "fdc_id 169757" for s in res.json()["sources"])
     a = await user_id_of(db_session, "writera-")
@@ -237,3 +241,29 @@ def test_chat_service_wires_writers_with_server_user_id():
 
 def test_agent_module_exposes_limits():
     assert fitness_advisor.MAX_METRIC_WRITES_PER_TURN == 1 and MAX_MEAL_WRITES_PER_TURN == 3
+
+
+@pytest.mark.asyncio
+async def test_chat_without_writes_returns_empty_writes(async_client: AsyncClient):
+    token = await login(async_client, "c")
+    with patch("services.chat_service.fitness_agent.chat", new=AsyncMock(return_value="Xin chào")):
+        res = await async_client.post(CHAT_URL, json={"message": "100 g cơm bao nhiêu calo?"},
+                                      headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 200 and res.json()["writes"] == []
+
+
+@pytest.mark.asyncio
+async def test_chat_body_metric_write_is_reported(async_client: AsyncClient):
+    token = await login(async_client, "d")
+
+    async def fake_chat(history, user_message, profile_data=None, tool_context=None):
+        tools = {t.name: t for t in build_tools(tool_context)}
+        await tools["log_body_metric"].ainvoke({"weight_kg": 68.5})
+        return "Đã ghi cân nặng 68,5 kg."
+
+    with patch("services.chat_service.fitness_agent.chat", new=fake_chat):
+        res = await async_client.post(CHAT_URL, json={"message": "hôm nay mình nặng 68,5 kg"},
+                                      headers={"Authorization": f"Bearer {token}"})
+    writes = res.json()["writes"]
+    assert writes == [{"kind": "body_metric", "summary": writes[0]["summary"]}]
+    assert writes[0]["summary"].startswith("Đã ghi cân nặng 68,5 kg")

@@ -1,5 +1,6 @@
 /**
- * Đồng bộ tay từ frontend/src/lib/chat.ts — chỉ phần kiểu dữ liệu (hàm gọi API ở src/api/chat.ts).
+ * Đồng bộ tay từ frontend/src/lib/chat.ts — kiểu dữ liệu và WRITE_LINKS (đường dẫn riêng của app; hàm gọi API ở
+ * src/api/chat.ts).
  * Giới hạn độ dài tin lấy từ backend/api/schemas/chat.py (ChatMessageCreate.message: 1–2000 ký tự).
  */
 
@@ -24,12 +25,26 @@ export interface ChatSource {
   note?: string | null;
 }
 
+/** Một lần agent GHI thành công trong lượt chat (log_meal / log_body_metric); summary do server tạo. */
+export interface ChatWrite {
+  kind: "meal" | "body_metric";
+  summary: string;
+}
+
+/** Màn để xem, sửa hoặc xoá mục agent vừa ghi (web: /meals và /dashboard). */
+export const WRITE_LINKS: Record<ChatWrite["kind"], { path: "/meals" | "/body-metrics"; label: string }> = {
+  meal: { path: "/meals", label: "Mở Nhật ký" },
+  body_metric: { path: "/body-metrics", label: "Mở Cân nặng" },
+};
+
 export interface ChatMessage {
   id: string;
   session_id: string;
   role: "user" | "assistant";
   content: string;
   sources?: ChatSource[];
+  /** Chỉ có ngay sau khi gửi (server không lưu cùng tin nhắn): tải lại lịch sử thì không còn */
+  writes?: ChatWrite[];
   created_at: string;
 }
 
@@ -42,6 +57,7 @@ export interface SendChatResponse {
   session_id: string;
   reply: string;
   sources: ChatSource[];
+  writes?: ChatWrite[];
 }
 
 /** Dòng nguồn như formatSource của frontend/src/components/chat/ChatBubble.tsx. */
