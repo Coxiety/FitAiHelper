@@ -77,6 +77,8 @@ async def test_ambiguous_or_multiple_asks_again_without_writing(db_session, quer
     assert refs and must_include <= refs
     for o in out["lua_chon"]:
         assert set(o) == {"food_ref", "ten", "nguon", "trang_thai"}     # không có số liệu trong lựa chọn
+        # Không có dạng trông như trích dẫn (lượt hỏi lại không có nguồn)
+        assert "fdc_id" not in o["nguon"] and "ADM-" not in json.dumps(o, ensure_ascii=False)
     assert await meal_count(db_session, u) == 0
 
 
@@ -122,6 +124,23 @@ async def test_food_ref_writes_exact_row(db_session):
     assert await meal_count(db_session, u) == 1
 
 
+async def test_admin_food_ref_maps_to_adm_source_ref(db_session):
+    adm = (await db_session.execute(select(Food).where(Food.source_ref.like("ADM-%")))).scalars().first()
+    assert adm is not None
+    ref = "ADM:" + adm.source_ref.removeprefix("ADM-")
+    assert aa.food_ref(adm) == ref
+    u = await make_user(db_session)
+    out = await aa.log_meal(db_session, u, adm.name_vi, 100, "phu", ref=ref)
+    assert out["status"] == aa.WRITTEN and out["food_ref"] == ref
+    assert out["citation"]["ref"] == adm.source_ref
+
+
+async def test_written_meal_carries_citation_of_that_row(db_session):
+    u = await make_user(db_session)
+    out = await aa.log_meal(db_session, u, "cơm", 100, "trua")
+    assert out["citation"]["ref"] == "fdc_id 169757" and out["citation"]["source_code"] == "USDA_SR_LEGACY_2018"
+
+
 async def test_food_ref_raw_choice_after_cooked_query_is_flagged(db_session):
     u = await make_user(db_session)
     out = await aa.log_meal(db_session, u, "thịt bò nướng", 100, "toi", ref="VN:7005")
@@ -135,6 +154,8 @@ async def test_food_ref_raw_choice_after_cooked_query_is_flagged(db_session):
     ("171477", aa.INVALID),
     ("XX:1", aa.INVALID),
     ("USDA:1; DROP TABLE foods", aa.INVALID),
+    ("ADM:ADM-00744", aa.INVALID),
+    ("ADM:99999", aa.NOT_FOUND),
     ("", aa.INVALID),
 ])
 async def test_bad_or_unknown_food_ref(db_session, ref, status):

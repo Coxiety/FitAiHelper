@@ -45,7 +45,7 @@ from services.foods.lookup import (
     search_foods,
 )
 from services.foods.preparation import PREPARATION_LABELS_VI, FoodPreparation, classify
-from services.foods.sources import ADMIN_MANUAL, SHORT_LABELS, USDA_SR, VN2007, source_code
+from services.foods.sources import ADMIN_MANUAL, ADMIN_REF_PREFIX, SHORT_LABELS, USDA_SR, VN2007, citation, source_code
 from services.health_rules import health_warnings
 
 logger = logging.getLogger(__name__)
@@ -71,10 +71,12 @@ MEAL_TYPE_LABELS = {MealType.SANG: "bữa sáng", MealType.TRUA: "bữa trưa", 
 MAX_OPTIONS = 6
 NUTRIENTS = ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g")
 
-# food_ref = "<tiền tố nguồn>:<source_ref>", vd. "VN:8011", "USDA:171477", "ADM:ADM-00744"
+# food_ref = "<tiền tố nguồn>:<số>", vd. "VN:8011", "USDA:171477", "ADM:00744" (= source_ref "ADM-00744").
+# Không dùng dạng "ADM-00744" / "fdc_id …" trong lựa chọn: lớp chống trích dẫn không nguồn ở giao diện coi đó là
+# trích dẫn, mà lượt hỏi lại không có nguồn nào.
 REF_PREFIX = {VN2007: "VN", USDA_SR: "USDA", ADMIN_MANUAL: "ADM"}
 PREFIX_SOURCE = {v: k for k, v in REF_PREFIX.items()}
-_REF_RE = re.compile(r"^(VN|USDA|ADM):([A-Za-z0-9-]{1,32})$")
+_REF_RE = re.compile(r"^(VN|USDA|ADM):(\d{1,12})$")
 
 
 class AgentInputError(ValueError):
@@ -124,13 +126,16 @@ def check_waist(value: Any) -> float | None:
 def parse_food_ref(value: Any) -> tuple[str, str]:
     m = _REF_RE.fullmatch(str(value).strip()) if isinstance(value, str) else None
     if not m:
-        raise AgentInputError("food_ref phải có dạng 'VN:<mã>', 'USDA:<fdc_id>' hoặc 'ADM:<ADM-xxxxx>'.")
-    return PREFIX_SOURCE[m[1]], m[2]
+        raise AgentInputError("food_ref phải có dạng 'VN:<số>', 'USDA:<số>' hoặc 'ADM:<số>' như trong lựa chọn.")
+    code = PREFIX_SOURCE[m[1]]
+    return code, f"{ADMIN_REF_PREFIX}{m[2]}" if code == ADMIN_MANUAL else m[2]
 
 
 # ── Trình bày một dòng thực phẩm ─────────────────────────────────────────────
 def food_ref(food: Food) -> str:
-    return f"{REF_PREFIX.get(source_code(food), 'VN')}:{food.source_ref}"
+    code = source_code(food)
+    ref = food.source_ref.removeprefix(ADMIN_REF_PREFIX) if code == ADMIN_MANUAL else food.source_ref
+    return f"{REF_PREFIX.get(code, 'VN')}:{ref}"
 
 
 def _prep(food: Food) -> FoodPreparation:
@@ -148,9 +153,15 @@ def source_text(food: Food) -> str:
     return f"{label}, mã {food.source_ref}"
 
 
+OPTION_SOURCE = {VN2007: "Bảng thành phần thực phẩm Việt Nam", USDA_SR: "USDA (dữ liệu thực phẩm Mỹ)",
+                 ADMIN_MANUAL: "Quản trị viên nhập (số ước tính)"}
+
+
 def option(food: Food) -> dict:
-    """Một lựa chọn để agent hỏi lại: chỉ tên trong nguồn, nguồn, trạng thái và food_ref (không có số liệu)."""
-    return {"food_ref": food_ref(food), "ten": food.name_vi, "nguon": source_text(food),
+    """Một lựa chọn để agent hỏi lại: tên trong nguồn, nhãn nguồn ngắn (không mã, không năm), trạng thái và food_ref.
+    Không có số liệu dinh dưỡng."""
+    return {"food_ref": food_ref(food), "ten": food.name_vi,
+            "nguon": OPTION_SOURCE.get(source_code(food), "Bảng thành phần thực phẩm Việt Nam"),
             "trang_thai": PREPARATION_LABELS_VI[_prep(food)]}
 
 
@@ -277,6 +288,8 @@ async def log_meal(
         "cach_sua": EDIT_MEAL_HINT,
         "summary": f"Đã ghi {meal.grams:g} g {food.name_vi} vào {label} ngày {meal.eaten_on.isoformat()}",
         "health_warnings": warnings,
+        # Nguồn của CHÍNH dòng vừa ghi: công cụ lấy ra đưa vào sources của lượt (không gửi cho mô hình)
+        "citation": citation(food),
     }
 
 

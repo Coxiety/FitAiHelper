@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 
 from models.chat import ChatSession, ChatMessage
 from models.profile import MEDICAL_CONDITION_LABELS, UserProfile
+from services import agent_actions
 from services.ai_agents.fitness_advisor import AgentToolContext, ChatAgentException, fitness_agent
 from services.foods.lookup import search_foods
 from services.meals import daily_summary
@@ -34,7 +35,7 @@ class ChatService:
         1. Kiểm tra quyền session (nếu có); nếu mới tạo UUID mới.
         2. Lấy 10 tin nhắn gần nhất TRƯỚC tin hiện tại làm ngữ cảnh.
         3. Đọc hồ sơ (chỉ thông tin cơ bản; con số chỉ số do công cụ calc_body_metrics tính).
-        4. Gọi agent AI (không giữ transaction DB mở trong lúc chờ LLM).
+        4. Gọi agent AI. Công cụ ghi (log_meal, log_body_metric) ghi trong SAVEPOINT, chưa commit.
         5. Chỉ khi gọi AI thành công mới lưu cả tin user và tin AI (kèm sources) trong 1 transaction.
         """
         is_new_session = False
@@ -94,7 +95,9 @@ class ChatService:
         # Công cụ calc_body_metrics chỉ đọc được hồ sơ của user_id lấy từ JWT;
         # lookup_food tra bảng foods bằng phiên DB của request (trong SAVEPOINT);
         # get_daily_summary / get_progress_summary / recommend_program / get_training_summary chỉ đọc dữ liệu
-        # của chính user_id này
+        # của chính user_id này. log_meal / log_body_metric GHI cho chính user_id này (lấy từ JWT, mô hình không
+        # truyền được user_id), trong SAVEPOINT, KHÔNG tự commit: phần ghi được commit cùng tin nhắn ở bước 5;
+        # lượt chat lỗi (AI lỗi, hết giờ, không lưu được tin) thì get_db rollback, mục vừa ghi cũng không còn.
         tool_context = AgentToolContext(
             load_profile=lambda: self._load_profile(user_id),
             lookup_food=lambda query: search_foods(self.db, query),
@@ -102,6 +105,10 @@ class ChatService:
             load_progress_summary=lambda days: self._load_progress_summary(user_id, days),
             load_recommendation=lambda experience: self._load_recommendation(user_id, experience),
             load_training_summary=lambda: self._load_training_summary(user_id),
+            log_meal=lambda query, grams, meal_type, ref: agent_actions.log_meal(
+                self.db, user_id, query, grams, meal_type, ref),
+            log_body_metric=lambda weight, waist, replace: agent_actions.log_body_metric(
+                self.db, user_id, weight, waist, replace),
         )
         try:
             ai_reply = await fitness_agent.chat(
