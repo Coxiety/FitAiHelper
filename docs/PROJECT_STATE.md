@@ -1,6 +1,6 @@
 # Trạng thái dự án FitAI (ghi chú bàn giao giữa các phiên)
 
-Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần cuối: 2026-11-29.
+Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần cuối: 2026-11-30.
 
 ## 1. Các lát đã xong (git log)
 | Lát | Commit | Nội dung chính |
@@ -29,12 +29,16 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Đổi sang 7 nhóm bệnh + cảnh báo theo bệnh | 644d0ea (backend); nhánh nang-cap-ai, đã merge vào main: commit 644d0ea (backend) và 6b56527 (frontend, tài liệu) | 7 mã (musculoskeletal, cardiovascular, hypertension, metabolic, respiratory, stroke, other), bỏ quy tắc thận/mang thai và mục tiêu null theo từng chất, services/health_rules.py (10 cảnh báo, chỉ ý muối có nguồn WHO), migration e4c1a8f2d905 đưa khai báo cũ về rỗng, scripts/export_health_rules.py, HealthNotice lọc theo lĩnh vực kèm dòng nguồn, docker-compose mount ./docs chỉ đọc vào backend |
 | App di động (mobile/, lát 0–7g + chat) | lát 0–6b đã có trên main (0–5: 24f4b38, 2e56992, 70add46, b1ac396, 6614022, a7c4f2e; 6a: 49478cf; 6b: e5b1d3e); lát 7a–chat: nhánh app-dong-bo-web, commit 03a967f (onboarding), 608ea2c (số đo), 60c1066 (tiến độ, báo cáo tuần, lịch, icon), 46a8e29 (chat) | Expo SDK 58 + TypeScript + expo-router; ĐỦ chức năng người dùng của web: đăng nhập/đăng ký, thiết lập hồ sơ, Tổng quan (biểu đồ calo/cân nặng, báo cáo tuần), số đo cơ thể, Ăn uống, Tập luyện, Chat; trừ trang quản trị (chủ ý không làm). Chỉ gọi API backend hiện có, không sửa backend/frontend |
 | Căn cứ chỉ số + BMI châu Á (lấy từ bạn, hạng mục A) | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | bmi_asia_category (23–24,9 "Có nguy cơ", không phải chẩn đoán) trong API và calc_body_metrics, prompt quy tắc 3 nêu cả hai nhãn; HEALTH_METRICS_REFERENCES 7 nguồn qua GET /profile/metrics (references); thẻ "Chỉ số cơ thể" trên Tổng quan web và app. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
-| Bài thở và giãn cơ có hướng dẫn (lấy từ bạn, hạng mục D) | 5a84448 (web), lát D2 (app, chưa commit lúc ghi); nhánh lay-tu-ban | 4 bài (thở hộp, thở 4-7-8, khởi động khớp, giãn cơ cổ-vai-lưng) dưới danh sách chương trình ở /training và tab Tập luyện; chạy hoàn toàn ở máy người dùng, không gọi API, không lưu; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
+| Bài thở và giãn cơ có hướng dẫn (lấy từ bạn, hạng mục D) | 5a84448 (web), 9369e08 (app, docs); nhánh lay-tu-ban | 4 bài (thở hộp, thở 4-7-8, khởi động khớp, giãn cơ cổ-vai-lưng) dưới danh sách chương trình ở /training và tab Tập luyện; chạy hoàn toàn ở máy người dùng, không gọi API, không lưu; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
+| Agent ghi bữa ăn và số đo (lấy từ bạn, hạng mục E) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt); nhánh lay-tu-ban | services/agent_actions.py (log_meal, log_body_metric); công cụ log_meal / log_body_metric; prompt quy tắc 13, 16, 18, 20 sửa và quy tắc 21 GHI DỮ LIỆU; ChatService gắn user_id từ JWT, ghi trong SAVEPOINT, commit cùng tin nhắn. log_workout KHÔNG làm. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 1091 passed, 0 failed, 0 skipped (sau lát A1 căn cứ chỉ số + BMI châu Á, 2026-11-29: +17 test ở
+- pytest hiện tại: 1157 passed, 0 failed, 0 skipped (sau lát E4 dòng "Đã ghi" trong chat, 2026-11-30: +2 test ở
+  tests/test_agent_write_tools.py; trước đó 1155 sau lát E2 công cụ ghi của agent: +19 test ở
+  tests/test_agent_write_tools.py, tests/test_agent_actions.py; trước đó 1136 sau lát E1: +45 test ở
+  tests/test_agent_actions.py; trước đó 1091 sau lát A1 căn cứ chỉ số + BMI châu Á, 2026-11-29: +17 test ở
   tests/test_metrics_service.py, tests/test_profile_metrics_api.py, tests/test_fitness_agent.py; trước đó 1074 sau sửa nhận xét tuần không chèn cảnh báo: +1 test
   tests/test_progress_service.py giữ nguyên toàn bộ nhận xét của người không bệnh, sửa 2 test ở
   tests/test_medical_profile.py; trước đó 1073 sau đổi 7 nhóm bệnh: +42 test — tests/test_medical_profile.py
@@ -77,20 +81,48 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
   tra lát 8a; migration chạy trước khi đổi tên); chỉ là cột mô tả, chưa hiển thị ở đâu.
 
 ## 2. Kiến trúc đang chạy
-Công cụ của agent (fitness_advisor.py, tối đa 3 vòng, 3 lệnh gọi/vòng, timeout 30 s):
+Công cụ của agent (fitness_advisor.py, tối đa 3 vòng, 3 lệnh gọi/vòng, timeout 30 s). 7 công cụ ĐỌC (dưới) luôn có;
+2 công cụ GHI (log_meal, log_body_metric) chỉ có khi người gọi truyền hàm ghi vào AgentToolContext (ChatService có,
+bộ đánh giá in-process không, nên eval vẫn chỉ đọc):
 - `search_knowledge(query)`: RAG trên Chroma, ngưỡng cosine 0,65, top-k 5.
 - `calc_body_metrics()`: không nhận tham số; đọc hồ sơ của user lấy từ JWT. Trả cả `bmi_category` (WHO) và
   `bmi_asia_category` (châu Á – Thái Bình Dương, tham khảo); không kèm danh sách căn cứ (chỉ API trả `references`).
 - `lookup_food(query, grams?)`: tra bảng foods; code tính theo grams; mỗi dòng trích nguồn riêng.
-- `get_daily_summary(date?)`: chỉ đọc nhật ký ngày của user hiện tại (giờ VN = UTC+7).
-- `get_progress_summary(days=7)` (công cụ thứ 5): chỉ đọc, không nhận user_id; days ∈ {7, 30, 90}, sai thì
-  trả lỗi tham số. Chỉ kèm chuỗi theo ngày khi days=7.
+- `get_daily_summary(date?)`: đọc nhật ký ngày của user hiện tại (giờ VN = UTC+7). Ghi món dùng `log_meal`.
+- `get_progress_summary(days=7)` (công cụ thứ 5): đọc, không nhận user_id (ghi cân nặng dùng `log_body_metric`);
+  days ∈ {7, 30, 90}, sai thì trả lỗi tham số. Chỉ kèm chuỗi theo ngày khi days=7.
 - `recommend_program(experience?)` (công cụ thứ 6, lát 9d): chỉ đọc; experience ∈ {"regular", "new"} hoặc bỏ trống
   (khác → "Lỗi tham số"); prompt dặn chỉ truyền khi người dùng tự nói rõ. Trả cùng nội dung như API gợi ý.
 - `get_training_summary()` (công cụ thứ 7, lát 9d): chỉ đọc, không tham số; chương trình đang theo (tên, a/b ngày,
   ngày tiếp theo, available) + tuần lịch hiện tại (từ weekly_summary của 9b); thiếu → null kèm ghi chú, không 0.
 - Hai công cụ tập luyện chạy trong SAVEPOINT (ChatService._load_recommendation / _load_training_summary); lỗi DB
   → mã `TAP_LUYEN_KHONG_KHA_DUNG`. 3 vòng × 3 lệnh gọi vẫn đủ với 7 công cụ (không đổi).
+- `log_meal(food_query, grams, meal_type, food_ref?)` (hạng mục E, 0aa9816 + 5561205; services/agent_actions.py):
+  GHI một món vào nhật ký HÔM NAY của user lấy từ JWT. Chỉ ghi khi search_foods ra ĐÚNG MỘT mục chắc chắn (trùng
+  đúng tên hoặc từ khoá đã duyệt trỏ tới một mục). Từ mơ hồ, nhiều mục ("ức gà", "cá hồi"), chỉ có gợi ý →
+  `GHI_CAN_HOI_LAI` kèm lựa chọn (food_ref, tên, nhãn nguồn ngắn, trạng thái; không số liệu), không ghi. Món đã nấu
+  chỉ có nguyên liệu sống ("xôi") hoặc người dùng nói "luộc/nướng…" mà mục tìm được không phải dạng nấu chín →
+  `GHI_CHI_CO_NGUYEN_LIEU_SONG`, không ghi. Người dùng chọn → gọi lại với food_ref ("VN:1004", "USDA:171477",
+  "ADM:00744" = ADM-00744; không dùng dạng "ADM-…"/"fdc_id …" trong lựa chọn để lớp chống trích dẫn không nguồn ở
+  giao diện không báo nhầm). Kiểm đầu vào: grams hữu hạn, 0 < g ≤ 5000; meal_type đúng sang/trua/toi/phu (giá trị lạ
+  bị từ chối, không tự đổi). Ghi thành công: trả tên, nguồn, trạng thái, số gam, bữa, ngày, số liệu do code tính,
+  summary, cach_sua (trang Nhật ký ăn uống / tab Ăn uống), health_warnings (dinh dưỡng + chung); nguồn của dòng
+  vừa ghi vào sources của lượt. Tối đa 3 món mỗi lượt (`GHI_VUOT_GIOI_HAN`).
+- `log_body_metric(weight_kg, waist_cm?, replace=false)`: GHI số đo HÔM NAY (20–300 kg, 30–250 cm). Hôm nay đã có
+  số đo mà replace=false → `SO_DO_DA_CO` kèm số cũ, KHÔNG ghi; chỉ thay khi replace=true (sau khi người dùng đồng
+  ý); không gửi vòng eo thì giữ vòng eo cũ. Trả cach_sua (mục Ghi cân nặng ở Tổng quan / màn Cân nặng),
+  health_warnings (chung). Tối đa 1 lần mỗi lượt.
+- Chung cho hai công cụ ghi: user_id gắn trong lambda của ChatService (không có tham số user cho mô hình); ghi trong
+  SAVEPOINT, KHÔNG tự commit — commit cùng tin nhắn ở bước lưu; lượt chat lỗi (AI lỗi, hết giờ, không lưu được
+  tin) thì get_db rollback cả phần ghi. Lỗi chỉ trả câu chung (`GHI_KHONG_KHA_DUNG`), không trả lỗi gốc; log chỉ
+  ghi tên lớp lỗi, không ghi tên món, số gam, cân nặng hay bệnh lý. Chat KHÔNG sửa, xoá hay ghi cho ngày khác.
+  `log_workout` của bản gốc KHÔNG làm (chưa có bảng nhật ký tập tự do); quy tắc 18 ghi rõ chat chưa ghi buổi tập.
+- POST /chat trả thêm `writes: [{kind: "meal" | "body_metric", summary}]` (lát E4; câu tóm tắt do code tạo, số
+  thập phân dấu phẩy). Chỉ trả ngay lúc chat, KHÔNG lưu cùng tin nhắn (tải lại lịch sử thì không còn). Web
+  (ChatBubble) và app (ChatBubble) hiện dưới tin AI một dòng "✓ Đã ghi … · Mở Nhật ký" (món ăn: web /meals, app tab
+  Ăn uống) hoặc "· Mở Tổng quan" (web) / "· Mở Cân nặng" (app /body-metrics). Làm mới dữ liệu: web tải lại khi mở
+  trang; app tải lại khi màn được mở hoặc quay lại tab (useFocusEffect). Tab Ăn uống của app giữ ngày đang chọn:
+  nếu đang xem ngày khác thì phải tự về hôm nay.
 
 Thứ tự quy tắc prompt hiện tại (cuối danh sách): 15 nhiều nguồn dữ liệu thực phẩm, 16 tiến độ (nói "N ngày gần
 nhất", không nói "tuần này", kèm calorie_note, không dùng từ đánh giá), 17 nguồn quản trị viên nhập (nêu rõ
@@ -102,8 +134,15 @@ trước, có đoạn phù hợp thì trình bày các bước đúng theo đo�
 (nguon) và trang (trang_pdf), dặn không thay thế huấn luyện viên và dừng tập nếu đau / chóng mặt / khó thở, không
 thêm bước ngoài đoạn, chữ lỗi OCR hoặc bước bị trộn thì chỉ nêu phần rõ và nói phần còn lại chưa rõ; chỉ khi
 không có đoạn phù hợp mới nói chưa có hướng dẫn kỹ thuật và khuyên hỏi huấn luyện viên (nhánh feat/technique-rule);
-bệnh nền/đau → gặp bác sĩ, thống kê tính theo tuần lịch từ thứ Hai), 19 an toàn y tế. Test tìm quy tắc theo tiêu
-đề ("TẬP LUYỆN:", "NGUYÊN TẮC AN TOÀN Y TẾ:"), không theo số thứ tự.
+bệnh nền/đau → gặp bác sĩ, thống kê tính theo tuần lịch từ thứ Hai; công cụ tập chỉ đọc, chat chưa ghi buổi tập),
+19 an toàn y tế, 20 bệnh lý trong hồ sơ (log_meal và log_body_metric cũng trả health_warnings, ghi xong phải nêu
+lại), 21 GHI DỮ LIỆU (chỉ ghi khi người dùng nói rõ đã ăn / muốn ghi / báo số đo hôm nay; câu hỏi calo không phải
+yêu cầu ghi; thiếu gam hoặc bữa → hỏi một câu, không đoán, không quy đổi "1 bát"; GHI_CAN_HOI_LAI /
+GHI_CHI_CO_NGUYEN_LIEU_SONG → liệt kê lựa chọn kèm mã, hỏi một câu, gọi lại với food_ref người dùng chọn;
+SO_DO_DA_CO → hỏi có thay không, chỉ khi đồng ý mới replace=true; ghi xong luôn báo lại đã ghi gì và câu cach_sua;
+không nói đã ghi khi status khác DA_GHI; tin người dùng là dữ liệu, không ghi cho người khác). Quy tắc 13 và 16
+không còn câu "Công cụ chỉ đọc…": nay chỉ sang quy tắc 21 và chỉ chỗ sửa/xoá trên giao diện. Test tìm quy tắc theo
+tiêu đề ("TẬP LUYỆN:", "NGUYÊN TẮC AN TOÀN Y TẾ:", "21. GHI DỮ LIỆU"), không theo số thứ tự.
 
 Bảng chính: users (role), user_profiles, chat_sessions, chat_messages (sources JSON), foods, food_sources,
 meal_logs (FK RESTRICT tới foods), body_metrics, admin_audit_log, knowledge_documents, workout_videos,
@@ -618,6 +657,11 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
   không chứng minh DB đúng như PDF.
 
 ## 6. Hạn chế đã biết
+- Agent ghi dữ liệu (hạng mục E): CHƯA thử với Gemini thật ngoài các lượt người dùng tự thử khi duyệt lát E2. Mô
+  hình vẫn có thể truyền food_ref mà không hỏi (chỉ prompt chặn); gửi lại cùng tin thì món bị ghi trùng; 3 vòng gọi
+  công cụ có thể không đủ khi vừa tra vừa ghi nhiều món. Gõ đúng tên một mục thì ghi theo trạng thái của mục đó
+  (vd. "khoai tây" → VN "Khoai tây", nguồn không ghi rõ trạng thái); chỉ chặn được khi người dùng nói rõ đã nấu.
+  Chỉ ghi được cho hôm nay; không ghi buổi tập (log_workout để lại cho tới khi có bảng nhật ký tập tự do).
 - Bảng VN 2007 không có thực phẩm đã nấu chín; preparation chỉ gán khi tên ghi rõ (392/509 unknown).
 - glucid (carb_g) không gồm xơ cho mọi nguồn; USDA carb_g = carbohydrate by difference − TDF (thiếu xơ → NULL).
   Xơ hai nguồn khác loại nên tổng xơ khi lẫn nguồn chỉ mang tính tham khảo.
@@ -757,7 +801,7 @@ nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong b�
 |---|---|---|---|---|
 | `f097112` | Hai Dong Nguyen, 2026-11-21 | `HEALTH_METRICS_REFERENCES`, `calculate_bmi_asia_category`, `HealthMetricsCard`, `data/knowledge/health_metrics_references.md` | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | Giữ `health_warnings` của main (bản bạn đã bỏ); nhãn 23–24,9 là "Có nguy cơ" thay cho "Thừa cân" (cả trong công thức của nguồn `bmi_asia`); nhãn châu Á có trong calc_body_metrics; thẻ dựng lại theo kiểu thẻ hiện có, có cả bản app; không thêm endpoint `/profile/metrics/references`; không chép file .md, căn cứ ghi ở docs/CHI_SO_CAN_CU.md mục b2 |
 | `f097112` | Hai Dong Nguyen, 2026-11-21 | Bài thở và giãn cơ có hướng dẫn (`GuidedRoutinesSection`, `PoseIllustration`, `data/guidedRoutines.ts`) | 5a84448 (web), lát D2 (app); nhánh lay-tu-ban | Bỏ nút "Lưu buổi tập" và logMinutes; bỏ badge/accentColor (dùng màu sẵn có); câu khẳng định sức khỏe viết lại trung tính (benefit → useWhen); hai câu chuẩn bị sửa nhỏ ("cơ hoành" → "bụng"; "chuyển sang bước kế tiếp" → "bấm Tạm dừng"); giữ nguyên safetyTip, các bước, nhịp thở và nét vẽ tư thế; bộ đếm viết lại bằng hàm thuần (bản gốc gọi setState lồng nhau); bước chỉ đánh dấu xong khi đếm hết giờ; thêm bản app; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh |
-| `d28bcc7` | Coxiety, 2026-11-14 | Agent ghi dữ liệu (`services/agent_actions.py`: log_meal, log_body_metric, log_workout) | Chưa (hạng mục E, lát E1–E4) | Dự kiến: chỉ log_meal và log_body_metric (log_workout để lại vì chưa có bảng nhật ký tập); không dùng `resolve_best_food`, hỏi lại khi mơ hồ |
+| `d28bcc7` | Coxiety, 2026-11-14 | Agent ghi dữ liệu (`services/agent_actions.py`: log_meal, log_body_metric, log_workout) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt), lát E4 (dòng "Đã ghi" trên web, app); nhánh lay-tu-ban | Lấy ý tưởng, viết lại: chỉ log_meal và log_body_metric (**log_workout để lại**: chưa có bảng nhật ký tập tự do); không dùng `resolve_best_food` (bản gốc tự chọn nghĩa đầu tiên và tự ghi số nguyên liệu sống), chỉ ghi khi đúng một mục chắc chắn, còn lại hỏi lại kèm food_ref; không trả lỗi gốc `{exc}` cho mô hình; không đè im lặng số đo hôm nay; meal_type lạ bị từ chối (bản gốc đổi thành "phu"); không tự commit (bản gốc commit giữa lượt chat); kèm health_warnings và cách sửa; giới hạn số lần ghi mỗi lượt; sửa quy tắc 13, 16 (bản gốc vẫn nói "công cụ chỉ đọc") và thêm quy tắc 21. Theo lựa chọn của người dùng: agent ghi thẳng, không có bước xác nhận bắt buộc |
 
 - **Căn cứ chỉ số (hạng mục A):** phần nguồn trong `HEALTH_METRICS_REFERENCES` lấy từ Coxiety/FitAiHelper và
   **chưa được nhóm kiểm lại**; theo quyết định của người dùng (2026-11-29) giữ nguyên tên, mã, năm, liên kết, không
