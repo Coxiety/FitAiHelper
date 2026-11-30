@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from api.schemas.profile import HealthWarningOut
 from models.meal_log import MAX_MEAL_GRAMS, MealType
@@ -170,3 +170,30 @@ class DailySummaryOut(BaseModel):
     remaining: Optional[MacroValues] = Field(None, description="Mục tiêu − đã ăn (có thể âm)")
     carb_note: str = Field(description="Carb đã ăn lấy từ cột glucid của nguồn, không gồm xơ")
     health_warnings: list[HealthWarningOut] = []
+
+
+class PhotoConsentIn(BaseModel):
+    """Đồng ý gửi ảnh bữa ăn tới nhà cung cấp mô hình. Chỉ nhận đúng `true`; rút lại dùng DELETE."""
+    model_config = ConfigDict(extra="forbid")
+
+    consent: StrictBool
+
+    @field_validator("consent")
+    @classmethod
+    def must_be_true(cls, v: bool) -> bool:
+        if v is not True:
+            raise ValueError("Gửi consent=true để đồng ý; rút lại đồng ý dùng DELETE.")
+        return v
+
+
+class PhotoScanStatusOut(BaseModel):
+    """Trạng thái quét ảnh của người dùng hiện tại (đồng ý, lượt còn lại, giới hạn) kèm câu thông báo hiển thị."""
+    consented: bool
+    consented_at: Optional[datetime] = None
+    provider: str = Field(description="Nhà cung cấp mô hình nhận ảnh")
+    notice: str = Field(description="Câu thông báo trước khi quét (web và app hiện nguyên văn)")
+    daily_limit: int = Field(description="Số lượt mỗi ngày (giờ Việt Nam); 0 = chức năng đang tắt")
+    used_today: int
+    remaining_today: int
+    max_bytes: int = Field(description="Kích thước ảnh tải lên tối đa (byte)")
+    accepted_types: list[str]

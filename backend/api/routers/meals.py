@@ -11,16 +11,36 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies.auth import get_current_user
-from api.schemas.meals import DailySummaryOut, DayMealsOut, MealCreate, MealOut, MealUpdate
+from api.schemas.meals import (
+    DailySummaryOut,
+    DayMealsOut,
+    MealCreate,
+    MealOut,
+    MealUpdate,
+    PhotoConsentIn,
+    PhotoScanStatusOut,
+)
+from core.config import settings
 from core.database import get_db
 from models.food import Food
 from models.meal_log import MealLog, MealType
 from models.user import User
 from services import meals as meal_service
+from services import photo_quota
+from services.meal_photo import ALLOWED_MIME
 
 router = APIRouter(prefix="/meals", tags=["Meals"])
 
 NOT_FOUND = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy mục nhật ký.")
+
+PHOTO_PROVIDER = "Google (mô hình Gemini)"
+PHOTO_NOTICE = (
+    "Khi quét, ảnh bạn chọn được gửi tới Google (mô hình Gemini) để nhận diện món ăn. Trước khi gửi, FitAI thu nhỏ "
+    "ảnh và xoá thông tin đi kèm (EXIF, gồm vị trí GPS). FitAI không lưu ảnh xuống đĩa hay cơ sở dữ liệu và không "
+    "ghi ảnh hay nội dung ảnh vào nhật ký hệ thống. Google xử lý ảnh theo điều khoản Gemini API; ở gói miễn phí, "
+    "Google có thể dùng nội dung gửi lên để cải thiện sản phẩm. Đừng chụp mặt người, giấy tờ hay thông tin riêng. "
+    "Kết quả chỉ là ước lượng: bạn xem và sửa trước khi lưu. Bạn có thể rút lại đồng ý bất cứ lúc nào."
+)
 
 
 def meal_out(meal: MealLog, food: Food) -> MealOut:
@@ -76,6 +96,44 @@ async def get_daily_summary(
     db: AsyncSession = Depends(get_db),
 ):
     return await meal_service.daily_summary(db, current_user.id, _day(day))
+
+
+# ── Quét ảnh: đồng ý gửi ảnh và lượt còn lại (khai báo TRƯỚC "/{meal_id}") ───
+async def _photo_status(db: AsyncSession, user: User) -> PhotoScanStatusOut:
+    consented_at = await photo_quota.get_photo_consent(db, user.id)
+    limit = settings.MEAL_PHOTO_DAILY_LIMIT
+    used = await photo_quota.used_today(db, user.id)
+    return PhotoScanStatusOut(
+        consented=consented_at is not None, consented_at=consented_at, provider=PHOTO_PROVIDER,
+        notice=PHOTO_NOTICE, daily_limit=limit, used_today=used, remaining_today=max(0, limit - used),
+        max_bytes=settings.MEAL_PHOTO_MAX_BYTES, accepted_types=list(ALLOWED_MIME),
+    )
+
+
+@router.get("/photo-consent", response_model=PhotoScanStatusOut)
+async def get_photo_consent(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Đã đồng ý gửi ảnh chưa, lượt quét còn lại hôm nay, giới hạn và câu thông báo."""
+    return await _photo_status(db, current_user)
+
+
+@router.put("/photo-consent", response_model=PhotoScanStatusOut)
+async def give_photo_consent(
+    body: PhotoConsentIn,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Ghi nhận đồng ý gửi ảnh tới nhà cung cấp mô hình (body phải là {"consent": true})."""
+    await photo_quota.give_photo_consent(db, current_user.id)
+    await db.commit()
+    return await _photo_status(db, current_user)
+
+
+@router.delete("/photo-consent", response_model=PhotoScanStatusOut)
+async def revoke_photo_consent(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """Rút lại đồng ý: các lần quét sau bị từ chối cho tới khi đồng ý lại."""
+    await photo_quota.revoke_photo_consent(db, current_user.id)
+    await db.commit()
+    return await _photo_status(db, current_user)
 
 
 @router.patch("/{meal_id}", response_model=MealOut)

@@ -1,6 +1,6 @@
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import AnyHttpUrl, field_validator
+from pydantic import AnyHttpUrl, Field, field_validator
 
 
 class Settings(BaseSettings):
@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     # Xem hội thoại ẩn danh (lát 8b-2) — dữ liệu sức khoẻ, mặc định TẮT
     ADMIN_CONVERSATION_VIEWER_ENABLED: bool = False
     ADMIN_CONVERSATION_VIEW_DAILY_LIMIT: int = 30
+
+    # Quét ảnh bữa ăn (lát G): số lượt mỗi người mỗi ngày (giờ VN; 0 = tắt quét) và kích thước ảnh tải lên tối đa
+    MEAL_PHOTO_DAILY_LIMIT: int = Field(10, ge=0, le=1000)
+    MEAL_PHOTO_MAX_BYTES: int = Field(5 * 1024 * 1024, ge=1024, le=20 * 1024 * 1024)
 
     # CORS
     BACKEND_CORS_ORIGINS: List[AnyHttpUrl] = []
