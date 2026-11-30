@@ -131,14 +131,20 @@ class MealUpdate(BaseModel):
 
 
 class MealOut(Nutrients):
+    """Một mục nhật ký. Món từ nhãn dinh dưỡng (source = label): food_id None, food_name là tên sản phẩm theo nhãn,
+    grams tính theo unit (g hoặc ml)."""
     id: uuid.UUID
-    food_id: int
+    food_id: Optional[int] = Field(None, description="None = món ghi từ nhãn dinh dưỡng (không thuộc bảng foods)")
     food_name: str
     refuse_pct: Optional[float] = None
     eaten_on: date
     meal_type: MealType
-    grams: float
+    grams: float = Field(description="Lượng ăn theo unit (g; món từ nhãn có thể là ml)")
     created_at: datetime
+    source: Literal["catalog", "label"] = Field("catalog", description="catalog = bảng foods; label = nhãn bao bì")
+    unit: Literal["g", "ml"] = "g"
+    serving_text: Optional[str] = Field(None, description="Khẩu phần in trên nhãn (chỉ món từ nhãn)")
+    carb_note: Optional[str] = Field(None, description="Chỉ món từ nhãn: carb theo nhãn, có thể gồm xơ")
 
 
 class DayMealsOut(BaseModel):
@@ -168,7 +174,8 @@ class DailySummaryOut(BaseModel):
     missing_fields: list[str]
     target: Optional[MacroValues] = None
     remaining: Optional[MacroValues] = Field(None, description="Mục tiêu − đã ăn (có thể âm)")
-    carb_note: str = Field(description="Carb đã ăn lấy từ cột glucid của nguồn, không gồm xơ")
+    carb_note: str = Field(description="Carb đã ăn lấy từ cột glucid của nguồn, không gồm xơ; có món từ nhãn thì "
+                                       "thêm câu carb theo nhãn có thể gồm xơ")
     health_warnings: list[HealthWarningOut] = []
 
 

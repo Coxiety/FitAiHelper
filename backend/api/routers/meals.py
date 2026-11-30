@@ -49,13 +49,18 @@ PHOTO_NOTICE = (
 )
 
 
-def meal_out(meal: MealLog, food: Food) -> MealOut:
-    return MealOut(
-        id=meal.id, food_id=meal.food_id, food_name=food.name_vi, refuse_pct=food.refuse_pct,
-        eaten_on=meal.eaten_on, meal_type=meal.meal_type, grams=meal.grams, created_at=meal.created_at,
-        energy_kcal=meal.energy_kcal, protein_g=meal.protein_g, fat_g=meal.fat_g,
+def meal_out(meal: MealLog, food: Optional[Food]) -> MealOut:
+    """food = None với món từ nhãn dinh dưỡng: tên, đơn vị, khẩu phần lấy từ chính dòng nhật ký."""
+    common = dict(
+        id=meal.id, food_id=meal.food_id, eaten_on=meal.eaten_on, meal_type=meal.meal_type, grams=meal.grams,
+        created_at=meal.created_at, energy_kcal=meal.energy_kcal, protein_g=meal.protein_g, fat_g=meal.fat_g,
         carb_g=meal.carb_g, fiber_g=meal.fiber_g,
     )
+    if meal.is_label:
+        return MealOut(**common, food_name=meal.label_name, refuse_pct=None, source=meal_service.SOURCE_LABEL,
+                       unit=meal.label_unit, serving_text=meal.label_serving_text,
+                       carb_note=meal_service.LABEL_CARB_NOTE)
+    return MealOut(**common, food_name=food.name_vi, refuse_pct=food.refuse_pct)
 
 
 def _day(value: Optional[date]) -> date:

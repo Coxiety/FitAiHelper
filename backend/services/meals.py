@@ -2,6 +2,8 @@
 
 - Ảnh chụp dinh dưỡng do code tính từ bảng foods theo grams lúc ghi/sửa; NULL (không có
   số liệu) giữ NULL, không bao giờ thành 0. LLM và client không gửi giá trị dinh dưỡng.
+- Món từ nhãn dinh dưỡng bao bì (lát H1): food_id NULL; ảnh chụp tính từ số liệu trên 100 g/ml
+  theo nhãn lưu trong chính dòng nhật ký (label_*_100), cùng cách làm tròn với món trong bảng.
 - Mọi truy vấn lọc theo user_id; bản ghi của user khác coi như không tồn tại.
 - Ngày theo giờ Việt Nam: giờ UTC hiện tại + 7 tiếng (Việt Nam không đổi giờ mùa hè),
   không dùng ngày/múi giờ của hệ thống.
@@ -17,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.food import Food
-from models.meal_log import MealLog, MealType
+from models.meal_log import LABEL_PER_100, MealLog, MealType
 from models.profile import UserProfile
 from services.foods.lookup import scale
 from services.metrics_service import profile_metrics_summary
@@ -30,6 +32,10 @@ TARGET_FIELDS = {"energy_kcal": "target_calories", "protein_g": "protein_g", "fa
 CARB_NOTE = ("Carb đã ăn là glucid không gồm xơ theo từng nguồn (Bảng thành phần thực phẩm Việt Nam 2007; "
              "USDA: carbohydrate trừ xơ). Xơ hai nguồn khác loại (celluloza / xơ thực phẩm tổng số) nên tổng xơ "
              "khi lẫn hai nguồn chỉ mang tính tham khảo.")
+# Món từ nhãn: carb là số in trên nhãn (nhãn kiểu Mỹ gồm xơ, nhiều nhãn khác không) — không trừ xơ
+LABEL_CARB_NOTE = "Carb theo nhãn, có thể gồm xơ."
+SOURCE_CATALOG = "catalog"
+SOURCE_LABEL = "label"
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -72,6 +78,11 @@ def check_eaten_on(day: date) -> date:
 
 def snapshot(food: Food, grams: float) -> dict[str, float | None]:
     return {f: scale(getattr(food, f), grams) for f in SNAPSHOT_FIELDS}
+
+
+def label_snapshot(meal: MealLog, grams: float) -> dict[str, float | None]:
+    """Món từ nhãn: số liệu phần ăn = số trên 100 g/ml theo nhãn × grams / 100 (NULL giữ NULL)."""
+    return {f: scale(getattr(meal, LABEL_PER_100[f]), grams) for f in SNAPSHOT_FIELDS}
 
 
 async def _get_food(db: AsyncSession, food_id: int) -> Food:
@@ -119,12 +130,13 @@ async def update_meal(
     grams: float | None = None,
     meal_type: MealType | None = None,
 ) -> MealLog:
-    """Chỉ sửa grams và meal_type. Đổi grams → tính lại ảnh chụp từ bảng foods hiện tại."""
+    """Chỉ sửa grams và meal_type. Đổi grams → tính lại ảnh chụp từ bảng foods hiện tại, hoặc (món từ nhãn) từ số
+    liệu trên 100 g/ml của nhãn đã lưu trong dòng (không nhân tỷ lệ số cũ, nên không dồn sai số làm tròn)."""
     meal = await _get_own_meal(db, user_id, meal_id)
     if grams is not None:
-        food = await _get_food(db, meal.food_id)
+        values = label_snapshot(meal, grams) if meal.is_label else snapshot(await _get_food(db, meal.food_id), grams)
         meal.grams = grams
-        for field_name, value in snapshot(food, grams).items():
+        for field_name, value in values.items():
             setattr(meal, field_name, value)
     if meal_type is not None:
         meal.meal_type = meal_type
@@ -138,19 +150,24 @@ async def delete_meal(db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID) 
     await db.flush()
 
 
-async def list_meals(db: AsyncSession, user_id: uuid.UUID, day: date) -> list[tuple[MealLog, Food]]:
+async def list_meals(db: AsyncSession, user_id: uuid.UUID, day: date) -> list[tuple[MealLog, Food | None]]:
+    """Mọi mục của ngày; Food = None với món từ nhãn (OUTER JOIN: inner join sẽ làm mất món từ nhãn khỏi danh sách
+    và khỏi tổng ngày mà không báo)."""
     stmt = (
         select(MealLog, Food)
-        .join(Food, Food.id == MealLog.food_id)
+        .outerjoin(Food, Food.id == MealLog.food_id)
         .where(MealLog.user_id == user_id, MealLog.eaten_on == day)
         .order_by(MealLog.created_at, MealLog.id)
     )
     return [(m, f) for m, f in (await db.execute(stmt)).all()]
 
 
-async def get_meal_with_food(db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID) -> tuple[MealLog, Food]:
+async def get_meal_with_food(
+    db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID
+) -> tuple[MealLog, Food | None]:
+    """(mục, thực phẩm); thực phẩm = None với món từ nhãn."""
     meal = await _get_own_meal(db, user_id, meal_id)
-    return meal, await _get_food(db, meal.food_id)
+    return meal, (None if meal.is_label else await _get_food(db, meal.food_id))
 
 
 def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:
@@ -176,7 +193,8 @@ def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:
         "missing_fields": list(metrics.get("missing_fields") or []),
         "target": None,
         "remaining": None,
-        "carb_note": CARB_NOTE,
+        "carb_note": CARB_NOTE + (f" Món từ nhãn bao bì: {LABEL_CARB_NOTE.lower()}"
+                                  if any(getattr(m, "label_name", None) is not None for m in meals) else ""),
         "health_warnings": list(metrics.get("health_warnings") or []),
     }
     if summary["is_complete"]:
