@@ -123,13 +123,21 @@ export interface FoodSearchResult {
 
 export interface MealEntry extends Nutrients {
   id: string;
-  food_id: number;
+  /** null = món ghi từ nhãn dinh dưỡng bao bì (không thuộc bảng thực phẩm) */
+  food_id: number | null;
   food_name: string;
   refuse_pct: number | null;
   eaten_on: string;
   meal_type: MealType;
+  /** Lượng ăn theo `unit` (món từ nhãn có thể là ml) */
   grams: number;
   created_at: string;
+  source: "catalog" | "label";
+  unit: "g" | "ml";
+  /** Khẩu phần in trên nhãn (chỉ món từ nhãn) */
+  serving_text: string | null;
+  /** Chỉ món từ nhãn: câu của server, hiện nguyên văn */
+  carb_note: string | null;
 }
 
 export interface DayMeals {
@@ -242,4 +250,45 @@ export interface PhotoAnalysis {
   portion_note: string;
   disclaimer: string;
   remaining_today: number;
+}
+
+// ── Quét nhãn dinh dưỡng (lát H5; giống frontend/src/lib/meals.ts) ───────────
+export type LabelBasis = "per_100" | "per_serving";
+export type LabelUnit = "g" | "ml";
+export const LABEL_NUTRIENT_KEYS = ["energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g"] as const;
+export type LabelNutrientKey = (typeof LABEL_NUTRIENT_KEYS)[number];
+export type LabelNutrients = Record<LabelNutrientKey, number | null>;
+
+/** Kết quả đọc nhãn (CHƯA ghi). Mọi câu (notes, warnings, disclaimer) do server trả: hiện nguyên văn. */
+export interface LabelAnalysis {
+  /** Tên sản phẩm thật; không thấy thì tiêu đề bảng (khi đó "name" trong uncertain_fields); null = không có */
+  product_name: string | null;
+  unit: LabelUnit;
+  serving_text: string | null;
+  /** Số g/ml của một khẩu phần theo nhãn */
+  serving_amount: number | null;
+  /** per_100: nutrients trên 100 g/ml; per_serving: theo khẩu phần, CHỈ khi thiếu serving_amount */
+  basis: LabelBasis;
+  nutrients: LabelNutrients;
+  energy_from_kj: boolean;
+  needs_serving_amount: boolean;
+  /** Trường đọc chưa chắc (tô vàng): khoá nutrients, serving_amount, unit, name */
+  uncertain_fields: string[];
+  warnings: string[];
+  notes: string[];
+  disclaimer: string;
+  remaining_today: number;
+}
+
+/** Body của POST /meals/from-label: số in trên nhãn; server quy đổi và TỰ TÍNH số liệu phần ăn. */
+export interface LabelMealCreate {
+  name: string;
+  unit: LabelUnit;
+  serving_text: string | null;
+  serving_amount: number | null;
+  basis: LabelBasis;
+  nutrients: LabelNutrients;
+  grams: number;
+  meal_type: MealType;
+  eaten_on: string;
 }

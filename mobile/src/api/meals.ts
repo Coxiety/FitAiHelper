@@ -5,6 +5,8 @@ import {
   type DayMeals,
   type FoodBrowsePage,
   type FoodSearchResult,
+  type LabelAnalysis,
+  type LabelMealCreate,
   type MealEntry,
   type MealType,
   type PhotoAnalysis,
@@ -48,4 +50,15 @@ export const photoApi = {
     form.append("file", { uri: photo.uri, name: photo.name, type: photo.mimeType } as unknown as Blob);
     return apiClient.postForm<PhotoAnalysis>("/meals/analyze-photo", form, PHOTO_TIMEOUT_MS);
   },
+};
+
+/** Quét nhãn dinh dưỡng (giống labelApi của frontend/src/lib/meals.ts). Đồng ý và lượt dùng chung với photoApi. */
+export const labelApi = {
+  /** Gửi ảnh qua XMLHttpRequest (postForm), như quét ảnh: expo/fetch không nhận phần tệp { uri, name, type }. */
+  analyze: (photo: { uri: string; mimeType: string; name: string }) => {
+    const form = new FormData();
+    form.append("file", { uri: photo.uri, name: photo.name, type: photo.mimeType } as unknown as Blob);
+    return apiClient.postForm<LabelAnalysis>("/meals/analyze-label", form, PHOTO_TIMEOUT_MS);
+  },
+  save: (data: LabelMealCreate) => apiClient.post<MealEntry>("/meals/from-label", data),
 };

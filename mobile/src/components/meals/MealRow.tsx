@@ -5,7 +5,7 @@ import { Alert, Text, TextInput, View } from "react-native";
 import { ApiError, friendlyError } from "@/api/client";
 import { mealsApi } from "@/api/meals";
 import { formatValue, MAX_GRAMS, type MealEntry } from "@/api/types/meals";
-import { colors, SmallButton, styles } from "@/components/ui";
+import { Badge, colors, SmallButton, styles } from "@/components/ui";
 import { parseGrams } from "@/lib/grams";
 
 
@@ -34,7 +34,7 @@ export function MealRow({ entry, onChanged }: { entry: MealEntry; onChanged: () 
   };
 
   const confirmDelete = () =>
-    Alert.alert("Xoá món này?", `${entry.food_name} · ${formatValue(entry.grams, "g")}`, [
+    Alert.alert("Xoá món này?", `${entry.food_name} · ${formatValue(entry.grams, entry.unit)}`, [
       { text: "Huỷ", style: "cancel" },
       {
         text: "Xoá",
@@ -48,15 +48,22 @@ export function MealRow({ entry, onChanged }: { entry: MealEntry; onChanged: () 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.text, { fontWeight: "500", color: colors.text }]}>{entry.food_name}</Text>
+          {entry.source === "label" ? (
+            <View style={{ flexDirection: "row", marginTop: 2 }}>
+              <Badge text="từ nhãn bao bì" bg="#f0f9ff" fg="#075985" />
+            </View>
+          ) : null}
           <Text style={styles.muted}>
-            {formatValue(entry.grams, "g")} · {formatValue(entry.energy_kcal, "kcal")}
+            {formatValue(entry.grams, entry.unit)} · {formatValue(entry.energy_kcal, "kcal")}
+            {entry.serving_text ? ` · khẩu phần trên nhãn: ${entry.serving_text}` : ""}
           </Text>
+          {entry.carb_note ? <Text style={[styles.muted, { fontSize: 12 }]}>{entry.carb_note}</Text> : null}
         </View>
         {!editing && (
           <>
             <SmallButton
               title="Sửa"
-              accessibilityLabel={`Sửa số gam ${entry.food_name}`}
+              accessibilityLabel={`Sửa lượng ăn ${entry.food_name}`}
               disabled={busy}
               onPress={() => {
                 setGramsText(String(entry.grams));
@@ -78,7 +85,7 @@ export function MealRow({ entry, onChanged }: { entry: MealEntry; onChanged: () 
       {editing && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <TextInput
-            accessibilityLabel="Số gam"
+            accessibilityLabel={entry.unit === "ml" ? "Số ml" : "Số gam"}
             value={gramsText}
             onChangeText={setGramsText}
             keyboardType="decimal-pad"
@@ -87,7 +94,7 @@ export function MealRow({ entry, onChanged }: { entry: MealEntry; onChanged: () 
             editable={!busy}
             style={[styles.input, { width: 110, paddingVertical: 6 }]}
           />
-          <Text style={styles.muted}>g</Text>
+          <Text style={styles.muted}>{entry.unit}</Text>
           <View style={{ flex: 1 }} />
           <SmallButton
             title={busy ? "Đang lưu…" : "Lưu"}
@@ -101,7 +108,9 @@ export function MealRow({ entry, onChanged }: { entry: MealEntry; onChanged: () 
         </View>
       )}
       {editing && grams === null && (
-        <Text style={{ color: colors.errorText, fontSize: 12 }}>Số gam phải lớn hơn 0 và tối đa {MAX_GRAMS} g.</Text>
+        <Text style={{ color: colors.errorText, fontSize: 12 }}>
+          Lượng ăn phải lớn hơn 0 và tối đa {MAX_GRAMS} {entry.unit}.
+        </Text>
       )}
       {error ? <Text style={{ color: colors.errorText, fontSize: 13 }}>{error}</Text> : null}
     </View>

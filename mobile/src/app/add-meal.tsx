@@ -23,21 +23,25 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { MEAL_TYPES, type FoodSearchItem, type MealType } from "@/api/types/meals";
 import { AddMealDetails } from "@/components/meals/AddMealDetails";
 import { FoodBrowser } from "@/components/meals/FoodBrowser";
+import { LabelScan } from "@/components/meals/LabelScan";
 import { PhotoScan } from "@/components/meals/PhotoScan";
+import { useScanStatus } from "@/components/meals/ScanAccess";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { colors, Notice, SmallButton, styles } from "@/components/ui";
 import { fullDate } from "@/lib/dates";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-type PickMode = "search" | "browse" | "photo";
+type PickMode = "search" | "browse" | "photo" | "label";
+// Bốn thẻ trên iPhone màn hẹp (320–375 pt): tên ngắn, hai dòng nếu cần, chữ 13 (giống thứ tự thẻ của web)
 const PICK_MODES: { value: PickMode; label: string }[] = [
-  { value: "search", label: "Tìm theo tên" },
-  { value: "browse", label: "Duyệt danh mục" },
+  { value: "search", label: "Tìm tên" },
+  { value: "browse", label: "Danh mục" },
   { value: "photo", label: "Quét ảnh" },
+  { value: "label", label: "Quét nhãn" },
 ];
 
-/** Hai thẻ chọn cách tìm món (giống web: AddMealForm). */
+/** Các thẻ chọn cách tìm món (giống web: AddMealForm). */
 function PickModeTabs({ mode, onChange }: { mode: PickMode; onChange: (mode: PickMode) => void }) {
   return (
     <View
@@ -55,12 +59,23 @@ function PickModeTabs({ mode, onChange }: { mode: PickMode; onChange: (mode: Pic
             style={{
               flex: 1,
               alignItems: "center",
-              paddingVertical: 8,
+              justifyContent: "center",
+              minHeight: 36,
+              paddingVertical: 6,
+              paddingHorizontal: 2,
               borderRadius: 8,
               backgroundColor: active ? colors.white : "transparent",
             }}
           >
-            <Text style={{ fontSize: 14, fontWeight: active ? "600" : "400", color: active ? colors.text : colors.muted }}>
+            <Text
+              numberOfLines={2}
+              style={{
+                fontSize: 13,
+                textAlign: "center",
+                fontWeight: active ? "600" : "400",
+                color: active ? colors.text : colors.muted,
+              }}
+            >
               {m.label}
             </Text>
           </Pressable>
@@ -120,12 +135,16 @@ export default function AddMealScreen() {
   const [browseOpened, setBrowseOpened] = useState(false);
   // Thẻ quét ảnh cũng chỉ tải trạng thái (đồng ý, lượt còn lại) khi mở lần đầu
   const [photoOpened, setPhotoOpened] = useState(false);
+  const [labelOpened, setLabelOpened] = useState(false);
+  // Đồng ý gửi ảnh + lượt còn lại: MỘT trạng thái cho "Quét ảnh" và "Quét nhãn" (10 lượt/ngày dùng chung)
+  const scan = useScanStatus(photoOpened || labelOpened);
 
   const changeMode = (next: PickMode) => {
     Keyboard.dismiss();
     setMode(next);
     if (next === "browse") setBrowseOpened(true);
     if (next === "photo") setPhotoOpened(true);
+    if (next === "label") setLabelOpened(true);
   };
 
   // Bước 1 chỉ bị ẩn khi sang bước 2: đóng bàn phím để ô tìm (vẫn còn trong cây) không giữ focus
@@ -138,7 +157,9 @@ export default function AddMealScreen() {
         ? "Danh mục thực phẩm"
         : mode === "photo"
           ? "Quét ảnh bữa ăn"
-          : "Tìm thực phẩm";
+          : mode === "label"
+            ? "Quét nhãn dinh dưỡng"
+            : "Tìm thực phẩm";
   const content = (
     <>
       {!date ? (
@@ -160,7 +181,12 @@ export default function AddMealScreen() {
             )}
             {photoOpened && (
               <View style={{ display: mode === "photo" ? "flex" : "none" }}>
-                <PhotoScan date={date} initialMealType={initialMealType} onSaved={close} />
+                <PhotoScan scan={scan} date={date} initialMealType={initialMealType} onSaved={close} />
+              </View>
+            )}
+            {labelOpened && (
+              <View style={{ display: mode === "label" ? "flex" : "none" }}>
+                <LabelScan scan={scan} date={date} initialMealType={initialMealType} onSaved={close} onCancel={close} />
               </View>
             )}
           </View>
