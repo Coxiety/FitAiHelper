@@ -3,9 +3,10 @@
 /**
  * Quét nhãn dinh dưỡng bao bì (lát H4): POST /meals/analyze-label → biểu mẫu xác nhận → POST /meals/from-label.
  * - Đồng ý gửi ảnh và lượt quét dùng chung với "Quét ảnh" (ScanAccess; 10 lượt/ngày cho cả hai).
- * - Biểu mẫu: tên (bắt buộc), dòng "Số liệu ghi trên [X] [g | ml]" (X = 100 khi nhãn có cột trên 100; thiếu thì
- *   trống, tô vàng, bắt nhập), năng lượng (kcal in trên nhãn, bắt buộc, không tính lại) + đạm, béo, carb; chất xơ trong
- *   mục thu gọn "Chất khác (nếu có)"; lượng ăn (×½ ×1 ×2 theo X, nút ±, ô nhập), bữa. Ô server báo chưa chắc tô vàng.
+ * - Biểu mẫu: tên (bắt buộc); dòng chữ "Nhãn ghi số liệu cho {X} {đơn vị}" + nút "Sửa" (mở ô X và g|ml; tự mở sẵn,
+ *   tô vàng khi X thiếu hoặc chưa chắc); năng lượng (kcal in trên nhãn, bắt buộc, không tính lại) + đạm, béo, carb;
+ *   chất xơ trong mục thu gọn "Chất khác (nếu có)"; MỘT ô nhập "Lượng ăn" điền sẵn bằng X (đi theo X cho tới khi
+ *   người dùng tự sửa), bữa. Ô server báo chưa chắc tô vàng. Không hiện disclaimer chung (cảnh báo cụ thể vẫn hiện).
  * - Xem trước kcal/macro chỉ để xem: server quy đổi và TỰ TÍNH lại khi lưu. Không có đường tự lưu.
  * - Mọi câu ghi chú, cảnh báo, lỗi lấy NGUYÊN VĂN từ server (web và app không lệch chữ).
  * - Ảnh không được hiện lại hay lưu ở trình duyệt.
@@ -16,18 +17,18 @@ import { Button } from "@/components/ui/Button";
 import { PhotoPicker, ScanGate, scanErrorText, type ScanStatusState } from "@/components/meals/ScanAccess";
 import { cn } from "@/lib/utils";
 import {
-  GRAM_STEPS,
   MEAL_TYPES,
   buildLabelDraft,
   formatValue,
   labelApi,
   labelBasisNeedsReview,
+  labelBasisStartsOpen,
   labelDraftProblems,
   labelNameNeedsReview,
   labelPreview,
   labelSavePayload,
-  servingMultiple,
-  stepGrams,
+  withAmount,
+  withBasisAmount,
   type LabelAnalysis,
   type LabelDraft,
   type LabelNutrientKey,
@@ -43,11 +44,6 @@ const NUTRIENT_LABELS: Record<LabelNutrientKey, { label: string; unit: string }>
 };
 const MAIN_KEYS: LabelNutrientKey[] = ["energy_kcal", "protein_g", "fat_g", "carb_g"];
 const OTHER_KEYS: LabelNutrientKey[] = ["fiber_g"];
-const MULTIPLES = [
-  [0.5, "×½"],
-  [1, "×1"],
-  [2, "×2"],
-] as const;
 
 const inputClass =
   "w-full rounded-lg border px-3 py-2 text-sm focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600";
@@ -179,11 +175,12 @@ function LabelForm({
   const problems = labelDraftProblems(draft);
   const preview = labelPreview(draft);
   const unit = draft.unit;
-  const hasServing = servingMultiple(draft, 1) !== null;
+  // Ô sửa X đóng sẵn ("Nhãn ghi số liệu cho …" + "Sửa"); mở sẵn khi X thiếu hoặc server báo chưa chắc
+  const [basisOpen, setBasisOpen] = useState(() => labelBasisStartsOpen(result));
+  const basisReview = labelBasisNeedsReview(result, draft);
 
   return (
     <div className="space-y-3">
-      <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{result.disclaimer}</p>
       {result.warnings.length > 0 && (
         <ul className="space-y-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-inset ring-red-200">
           {result.warnings.map((w) => (
@@ -210,37 +207,51 @@ function LabelForm({
         />
       </label>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
-        <span>Số liệu ghi trên</span>
-        <input
-          inputMode="decimal"
-          aria-label="Số g hoặc ml mà số liệu trên nhãn ghi theo"
-          value={draft.basisAmountText}
-          onChange={(e) => onChange({ basisAmountText: e.target.value })}
-          className={cn("w-24", fieldClass(labelBasisNeedsReview(result, draft)))}
-        />
-        <div
-          role="radiogroup"
-          aria-label="Đơn vị"
-          className={cn("flex gap-1 rounded-lg p-1", uncertain.has("unit") ? "bg-amber-100" : "bg-gray-100")}
-        >
-          {(["g", "ml"] as const).map((u) => (
-            <button
-              key={u}
-              type="button"
-              role="radio"
-              aria-checked={unit === u}
-              onClick={() => onChange({ unit: u })}
-              className={cn(
-                "rounded-md px-3 py-1 text-sm",
-                unit === u ? "bg-white font-medium text-gray-900 shadow-sm" : "text-gray-600"
-              )}
-            >
-              {u}
-            </button>
-          ))}
+      {basisOpen ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+          <span>Nhãn ghi số liệu cho</span>
+          <input
+            inputMode="decimal"
+            aria-label="Số g hoặc ml mà số liệu trên nhãn ghi theo"
+            value={draft.basisAmountText}
+            onChange={(e) => onChange(withBasisAmount(draft, e.target.value))}
+            className={cn("w-24", fieldClass(basisReview))}
+          />
+          <div
+            role="radiogroup"
+            aria-label="Đơn vị"
+            className={cn("flex gap-1 rounded-lg p-1", basisReview ? "bg-amber-100" : "bg-gray-100")}
+          >
+            {(["g", "ml"] as const).map((u) => (
+              <button
+                key={u}
+                type="button"
+                role="radio"
+                aria-checked={unit === u}
+                onClick={() => onChange({ unit: u })}
+                className={cn(
+                  "rounded-md px-3 py-1 text-sm",
+                  unit === u ? "bg-white font-medium text-gray-900 shadow-sm" : "text-gray-600"
+                )}
+              >
+                {u}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+          <span>
+            Nhãn ghi số liệu cho{" "}
+            <span className="font-medium underline underline-offset-2">
+              {draft.basisAmountText} {unit}
+            </span>
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => setBasisOpen(true)}>
+            Sửa
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {MAIN_KEYS.map((k) => (
@@ -256,36 +267,15 @@ function LabelForm({
         </div>
       </details>
 
-      <div className="space-y-1.5">
-        <label className="block text-sm text-gray-700">
-          Lượng ăn ({unit}) <span className="text-red-600">*</span>
-          <input
-            inputMode="decimal"
-            value={draft.amountText}
-            onChange={(e) => onChange({ amountText: e.target.value })}
-            className={cn("mt-1 max-w-40", fieldClass(false))}
-          />
-        </label>
-        <div className="flex flex-wrap gap-1.5">
-          {MULTIPLES.map(([factor, text]) => (
-            <Button
-              key={text}
-              size="sm"
-              variant="secondary"
-              disabled={!hasServing}
-              title={hasServing ? undefined : "Nhập số g/ml mà số liệu trên nhãn ghi theo trước"}
-              onClick={() => onChange({ amountText: servingMultiple(draft, factor)! })}
-            >
-              {text} ({servingMultiple(draft, factor) ?? "?"} {unit})
-            </Button>
-          ))}
-          {GRAM_STEPS.map((step) => (
-            <Button key={step} size="sm" variant="ghost" onClick={() => onChange({ amountText: stepGrams(draft.amountText, step) })}>
-              {step > 0 ? `+${step}` : step}
-            </Button>
-          ))}
-        </div>
-      </div>
+      <label className="block text-sm text-gray-700">
+        Lượng ăn ({unit}) <span className="text-red-600">*</span>
+        <input
+          inputMode="decimal"
+          value={draft.amountText}
+          onChange={(e) => onChange(withAmount(e.target.value))}
+          className={cn("mt-1 max-w-40", fieldClass(false))}
+        />
+      </label>
 
       <label className="block text-sm text-gray-700">
         Bữa

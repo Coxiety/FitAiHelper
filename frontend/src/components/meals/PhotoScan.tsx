@@ -8,7 +8,7 @@
  *      sạch lại ảnh (chốt chặn chính).
  *   3. Xem lại (G10): mỗi thành phần một dòng, mục đã CHỌN SẴN khi server chắc (đúng tên hoặc đứng đầu thứ tự ưu
  *      tiên); nút "Đổi" mở các mục khác (mục gần giống đóng sẵn) và ô tìm món khác; nút "Bỏ" / "Hoàn tác". Từ nhiều
- *      nghĩa, chỉ có dạng sống, chưa có trong dữ liệu: không chọn sẵn. Số gam ƯỚC LƯỢNG, sửa bằng ô nhập hoặc nút ±.
+ *      nghĩa, chỉ có dạng sống, chưa có trong dữ liệu: không chọn sẵn. Số gam ƯỚC LƯỢNG, sửa bằng ô nhập.
  *      Tổng kcal của bữa ở đầu; đồ ăn kèm (nước chấm, đồ chua...) chỉ ghi chú, chưa tính. Món gộp (vd. "Cơm tấm
  *      sườn") là lựa chọn "Ghi cả món" thay cho các thành phần. Không dòng nào được tự lưu.
  *   4. "Lưu N món" → POST /meals từng món (server tự tính số liệu từ bảng foods). Lỗi giữa chừng: dòng đã lưu
@@ -24,7 +24,6 @@ import { PreparationBadge, SourceBadge } from "@/components/meals/FoodBadges";
 import { PhotoPicker, ScanGate, scanErrorText as errorText, type ScanStatusState } from "@/components/meals/ScanAccess";
 import { cn } from "@/lib/utils";
 import {
-  GRAM_STEPS,
   MEAL_TYPES,
   PREPARATION_LABELS,
   buildDishRow,
@@ -38,7 +37,6 @@ import {
   rowReady,
   scalePreview,
   splitOptions,
-  stepGrams,
   type FoodSearchItem,
   type MealType,
   type PhotoAnalysis,
@@ -235,11 +233,6 @@ function DraftRow({
           <div className="text-xs text-gray-700">
             <span>Số gam (ước lượng{item?.grams_source === "default" ? ", khẩu phần mặc định của nhóm" : ""})</span>
             <div className="mt-1 flex items-center gap-1">
-              {GRAM_STEPS.filter((d) => d < 0).map((d) => (
-                <Button key={d} size="sm" variant="ghost" disabled={row.saved} onClick={() => onChange({ gramsText: stepGrams(row.gramsText, d) })}>
-                  {d}
-                </Button>
-              ))}
               <input
                 type="number"
                 inputMode="decimal"
@@ -250,11 +243,6 @@ function DraftRow({
                 aria-label={`Số gam ${row.label}`}
                 className="block w-20 rounded-lg border border-gray-300 px-2 py-1 text-center text-sm focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600"
               />
-              {GRAM_STEPS.filter((d) => d > 0).map((d) => (
-                <Button key={d} size="sm" variant="ghost" disabled={row.saved} onClick={() => onChange({ gramsText: stepGrams(row.gramsText, d) })}>
-                  +{d}
-                </Button>
-              ))}
             </div>
           </div>
           {grams !== null && (

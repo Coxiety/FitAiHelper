@@ -328,16 +328,6 @@ export function parseGrams(text: string): number | null {
   return text.trim() !== "" && Number.isFinite(g) && g > 0 && g <= MAX_GRAMS ? g : null;
 }
 
-/** Các bước của nút ± số gam. */
-export const GRAM_STEPS = [-25, -10, 10, 25] as const;
-
-/** Cộng bước vào số gam đang nhập; kẹp trong 1–5000; ô trống / sai coi như 0. */
-export function stepGrams(text: string, delta: number): string {
-  const current = parseGrams(text) ?? 0;
-  const next = Math.min(MAX_GRAMS, Math.max(1, Math.round((current + delta) * 10) / 10));
-  return String(next);
-}
-
 /** Dòng sẽ được lưu khi bấm "Lưu": không bị bỏ, đã chọn mục, số gam hợp lệ, chưa lưu trước đó. */
 export function rowReady(row: PhotoDraftRow): boolean {
   return row.include && !row.saved && row.chosen !== null && parseGrams(row.gramsText) !== null;
@@ -445,8 +435,10 @@ export interface LabelDraft {
   /** X: số g/ml mà các số liệu trên nhãn ghi theo */
   basisAmountText: string;
   values: Record<LabelNutrientKey, string>;
-  /** Lượng ăn (g/ml) */
+  /** Lượng ăn (g/ml); điền sẵn bằng X */
   amountText: string;
+  /** Người dùng đã tự sửa lượng ăn: đổi X không còn kéo lượng ăn theo */
+  amountEdited: boolean;
 }
 
 function numText(value: number | null): string {
@@ -463,9 +455,34 @@ export function buildLabelDraft(a: LabelAnalysis): LabelDraft {
     // thiếu số đó (needs_serving_amount) → để trống, bắt nhập
     basisAmountText: a.basis === "per_100" ? "100" : numText(a.serving_amount),
     values,
-    // Mặc định ăn đúng một khẩu phần nếu nhãn ghi; không thì để trống cho người dùng nhập
-    amountText: numText(a.serving_amount),
+    // Lượng ăn điền sẵn bằng X (cơ sở của nhãn); X thiếu thì trống
+    amountText: a.basis === "per_100" ? "100" : numText(a.serving_amount),
+    amountEdited: false,
   };
+}
+
+/** Đổi X: lượng ăn điền sẵn (chưa sửa tay) đổi theo X; đã sửa tay thì giữ nguyên. */
+export function withBasisAmount(d: LabelDraft, basisAmountText: string): Partial<LabelDraft> {
+  return d.amountEdited ? { basisAmountText } : { basisAmountText, amountText: basisAmountText };
+}
+
+/** Người dùng tự sửa lượng ăn (ô nhập). */
+export function withAmount(amountText: string): Partial<LabelDraft> {
+  return { amountText, amountEdited: true };
+}
+
+/** Dòng "Nhãn ghi số liệu cho X" chưa chắc: thiếu X, hoặc server báo đơn vị / khẩu phần (khi X là khẩu phần) chưa chắc. */
+function basisUncertain(a: LabelAnalysis): boolean {
+  return (
+    a.needs_serving_amount ||
+    a.uncertain_fields.includes("unit") ||
+    (a.basis === "per_serving" && a.uncertain_fields.includes("serving_amount"))
+  );
+}
+
+/** Mở sẵn ô sửa X (không cần bấm "Sửa") khi X thiếu hoặc chưa chắc. */
+export function labelBasisStartsOpen(a: LabelAnalysis): boolean {
+  return basisUncertain(a);
 }
 
 /** Ô số liệu: trống → null (không in trên nhãn); số ≥ 0 (nhận dấu phẩy) → số; còn lại → undefined (sai). */
@@ -499,13 +516,6 @@ export function labelPreview(d: LabelDraft): LabelNutrients | null {
   return out;
 }
 
-/** Lượng ăn = X × hệ số (×½, ×1, ×2); null khi X chưa hợp lệ. */
-export function servingMultiple(d: LabelDraft, factor: number): string | null {
-  const basis = parseGrams(d.basisAmountText);
-  if (basis === null) return null;
-  return String(Math.min(MAX_GRAMS, Math.round(basis * factor * 10) / 10));
-}
-
 /** Có ít nhất một chữ cái (chữ có hoa / thường khác nhau; không dùng \p{L} vì engine Hermes của app). */
 function hasLetter(text: string): boolean {
   return [...text].some((ch) => ch.toLowerCase() !== ch.toUpperCase());
@@ -532,9 +542,11 @@ export function labelNameNeedsReview(a: LabelAnalysis, d: LabelDraft): boolean {
   return a.uncertain_fields.includes("name") && d.name === (a.product_name ?? "");
 }
 
-/** Ô X tô vàng: thiếu số g/ml của khẩu phần (needs_serving_amount) và người dùng chưa nhập số hợp lệ. */
+/** Ô X tô vàng: thiếu X và chưa nhập số hợp lệ; hoặc server báo chưa chắc và người dùng chưa đổi X / đơn vị. */
 export function labelBasisNeedsReview(a: LabelAnalysis, d: LabelDraft): boolean {
-  return a.needs_serving_amount && parseGrams(d.basisAmountText) === null;
+  if (a.needs_serving_amount) return parseGrams(d.basisAmountText) === null;
+  const initialX = a.basis === "per_100" ? "100" : numText(a.serving_amount);
+  return basisUncertain(a) && d.basisAmountText === initialX && d.unit === a.unit;
 }
 
 /** Body POST /meals/from-label: X = 100 → per_100; X khác → per_serving với serving_amount = X. */
