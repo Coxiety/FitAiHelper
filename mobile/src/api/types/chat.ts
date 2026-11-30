@@ -24,12 +24,25 @@ export interface ChatSource {
   note?: string | null;
 }
 
+export interface ChatWrite {
+  kind: "meal" | "body_metric" | "workout";
+  summary: string;
+}
+
+export const WRITE_LINKS: Record<ChatWrite["kind"], { path: "/meals" | "/body-metrics" | "/training"; label: string }> = {
+  meal: { path: "/meals", label: "Mở Nhật ký" },
+  body_metric: { path: "/body-metrics", label: "Mở Cân nặng" },
+  workout: { path: "/training", label: "Mở Tập luyện" },
+};
+
 export interface ChatMessage {
   id: string;
   session_id: string;
   role: "user" | "assistant";
   content: string;
   sources?: ChatSource[];
+  /** Mục agent vừa ghi ở lượt vừa gửi (không có trong lịch sử nạp lại từ DB) */
+  writes?: ChatWrite[];
   created_at: string;
 }
 
@@ -42,6 +55,7 @@ export interface SendChatResponse {
   session_id: string;
   reply: string;
   sources: ChatSource[];
+  writes?: ChatWrite[];
 }
 
 /** Dòng nguồn như formatSource của frontend/src/components/chat/ChatBubble.tsx. */

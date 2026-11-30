@@ -35,12 +35,12 @@ async def send_chat_message(
     - Lưu tin nhắn (kèm sources) vào DB chỉ khi AI phản hồi thành công.
     """
     service = ChatService(db)
-    session_id, reply, sources = await service.handle_chat(
+    session_id, reply, sources, writes = await service.handle_chat(
         user_id=current_user.id,
         message=body.message,
         session_id=body.session_id,
     )
-    return ChatResponse(session_id=session_id, reply=reply, sources=sources)
+    return ChatResponse(session_id=session_id, reply=reply, sources=sources, writes=writes)
 
 
 @router.get("/sessions", response_model=list[ChatSessionOut])

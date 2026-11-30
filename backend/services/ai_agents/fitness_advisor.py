@@ -140,6 +140,7 @@ class AgentToolContext:
         self.log_body_metric_fn = log_body_metric
         self.log_workout_fn = log_workout
         self._sources: list[dict] = []
+        self.writes: list[dict[str, str]] = []
         self.tool_calls: list[str] = []
         self.knowledge_unavailable = False
 
@@ -189,6 +190,21 @@ class AgentToolContext:
             if len(out) >= MAX_SOURCES:
                 break
         return out
+
+
+_MEAL_LABELS = {
+    "sang": "Bữa sáng",
+    "trua": "Bữa trưa",
+    "toi": "Bữa tối",
+    "phu": "Bữa phụ",
+}
+
+
+def _fmt_vi(value: float, digits: int = 1) -> str:
+    rounded = round(float(value), digits)
+    if rounded == int(rounded):
+        return str(int(rounded))
+    return f"{rounded:.{digits}f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
 # ── Công cụ ──────────────────────────────────────────────────────────────────
@@ -513,6 +529,16 @@ def build_tools(ctx: AgentToolContext) -> list[BaseTool]:
             except Exception as exc:  # noqa: BLE001
                 logger.error("log_meal failed: %s", type(exc).__name__)
                 return f"Không ghi được bữa ăn: {exc}"
+            if isinstance(result, dict) and result.get("status") == "logged":
+                name = str(result.get("food_name") or food_query)
+                g_str = _fmt_vi(float(result.get("grams") or grams), 1)
+                mt_label = _MEAL_LABELS.get(str(result.get("meal_type") or ""), "")
+                kcal = result.get("energy_kcal")
+                extra = " · ".join(
+                    p for p in (mt_label, f"{_fmt_vi(float(kcal), 0)} kcal" if kcal is not None else "") if p
+                )
+                summary = f"Đã ghi {g_str} g {name}" + (f" ({extra})" if extra else "")
+                ctx.writes.append({"kind": "meal", "summary": summary})
             return json.dumps(result, ensure_ascii=False)
 
         tools.append(log_meal_tool)
@@ -528,6 +554,12 @@ def build_tools(ctx: AgentToolContext) -> list[BaseTool]:
             except Exception as exc:  # noqa: BLE001
                 logger.error("log_body_metric failed: %s", type(exc).__name__)
                 return f"Không ghi được số đo: {exc}"
+            if isinstance(result, dict) and result.get("weight_kg") is not None:
+                w_str = _fmt_vi(float(result["weight_kg"]), 2)
+                summary = f"Đã ghi cân nặng {w_str} kg"
+                if result.get("waist_cm") is not None:
+                    summary += f", vòng eo {_fmt_vi(float(result['waist_cm']), 1)} cm"
+                ctx.writes.append({"kind": "body_metric", "summary": summary})
             return json.dumps(result, ensure_ascii=False)
 
         tools.append(log_body_metric_tool)
@@ -556,6 +588,10 @@ def build_tools(ctx: AgentToolContext) -> list[BaseTool]:
             except Exception as exc:  # noqa: BLE001
                 logger.error("log_workout failed: %s", type(exc).__name__)
                 return f"Không ghi được buổi tập: {exc}"
+            if isinstance(result, dict) and result.get("status") == "logged":
+                act = str(result.get("activity_name") or activity_name)
+                mins = int(result.get("duration_min") or duration_min)
+                ctx.writes.append({"kind": "workout", "summary": f"Đã ghi buổi tập {act} ({mins} phút)"})
             return json.dumps(result, ensure_ascii=False)
 
         tools.append(log_workout_tool)

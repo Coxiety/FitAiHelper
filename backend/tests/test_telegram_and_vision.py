@@ -30,6 +30,36 @@ def test_build_tools_includes_write_tools_only_when_provided():
 
 
 @pytest.mark.asyncio
+async def test_write_tools_record_writes_for_chat_ui():
+    ctx = AgentToolContext(
+        log_meal=AsyncMock(
+            return_value={
+                "status": "logged",
+                "food_name": "Ức gà",
+                "grams": 150.5,
+                "meal_type": "trua",
+                "energy_kcal": 180.0,
+            }
+        ),
+        log_body_metric=AsyncMock(
+            return_value={"status": "created", "weight_kg": 64.5, "waist_cm": 76.2}
+        ),
+        log_workout=AsyncMock(
+            return_value={"status": "logged", "activity_name": "Chạy bộ", "duration_min": 30}
+        ),
+    )
+    tools_by_name = {t.name: t for t in build_tools(ctx)}
+    await tools_by_name["log_meal"].ainvoke({"food_query": "ức gà", "grams": 150.5, "meal_type": "trua"})
+    await tools_by_name["log_body_metric"].ainvoke({"weight_kg": 64.5, "waist_cm": 76.2})
+    await tools_by_name["log_workout"].ainvoke({"activity_name": "Chạy bộ", "duration_min": 30})
+
+    assert len(ctx.writes) == 3
+    assert ctx.writes[0] == {"kind": "meal", "summary": "Đã ghi 150,5 g Ức gà (Bữa trưa · 180 kcal)"}
+    assert ctx.writes[1] == {"kind": "body_metric", "summary": "Đã ghi cân nặng 64,5 kg, vòng eo 76,2 cm"}
+    assert ctx.writes[2] == {"kind": "workout", "summary": "Đã ghi buổi tập Chạy bộ (30 phút)"}
+
+
+@pytest.mark.asyncio
 async def test_analyze_meal_photo_resolves_db_macros():
     fake_food = SimpleNamespace(
         id=42,

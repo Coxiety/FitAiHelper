@@ -193,3 +193,57 @@ async def test_create_list_and_rescale_meal_from_nutrition_label(async_client, d
     assert patched["grams"] == 90.0
     assert patched["energy_kcal"] == 55.0
     assert patched["protein_g"] == 2.0
+
+
+@pytest.mark.asyncio
+async def test_analyze_photo_detects_weight_scale_and_converts_lb():
+    fake_llm_resp = SimpleNamespace(
+        content=(
+            '{"photo_type": "weight_scale", '
+            '"scale_reading": {"value": 140.0, "unit": "lb"}, '
+            '"nutrition_label": null, "items": [], '
+            '"notes": "Đọc màn hình cân: 140.0 lb."}'
+        )
+    )
+    with (
+        patch("services.meal_vision.settings.LLM_PROVIDER", "gemini"),
+        patch("services.meal_vision.settings.GOOGLE_API_KEY", "test-key"),
+        patch("services.meal_vision.ChatGoogleGenerativeAI") as mock_llm_cls,
+    ):
+        mock_llm = MagicMock()
+        mock_llm.ainvoke = AsyncMock(return_value=fake_llm_resp)
+        mock_llm_cls.return_value = mock_llm
+
+        result = await analyze_meal_photo(db=MagicMock(), image_bytes=b"img", mime_type="image/jpeg")
+
+    assert result.photo_type == "weight_scale"
+    assert result.scale_reading is not None
+    assert result.scale_reading.raw_value == 140.0
+    assert result.scale_reading.unit == "lb"
+    assert result.scale_reading.weight_kg == 63.5
+    assert "cân nặng" in result.disclaimer.lower()
+
+
+@pytest.mark.asyncio
+async def test_analyze_photo_endpoint_returns_weight_scale(async_client):
+    from services.meal_vision import ScaleReadingInfo
+
+    fake_user = SimpleNamespace(id=uuid.uuid4(), email="u@test.dev", is_active=True)
+    app.dependency_overrides[get_current_user] = lambda: fake_user
+    mocked = VisionMealResult(
+        photo_type="weight_scale",
+        meal_type=MealType.SANG,
+        items=[],
+        scale_reading=ScaleReadingInfo(weight_kg=64.2, raw_value=64.2, unit="kg"),
+        notes="Cân điện tử hiển thị 64.2 kg.",
+    )
+    with patch("api.routers.meals.analyze_meal_photo", AsyncMock(return_value=mocked)):
+        res = await async_client.post(
+            "/api/v1/meals/analyze-photo",
+            files={"file": ("scale.jpg", b"\xff\xd8\xff\xe0", "image/jpeg")},
+        )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["photo_type"] == "weight_scale"
+    assert body["scale_reading"]["weight_kg"] == 64.2
+    assert body["scale_reading"]["unit"] == "kg"

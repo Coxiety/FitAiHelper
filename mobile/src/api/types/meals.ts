@@ -171,7 +171,13 @@ export interface DetectedFoodItem {
   note: string | null;
 }
 
-export type PhotoType = "dish" | "nutrition_label" | "non_food";
+export type PhotoType = "dish" | "nutrition_label" | "weight_scale" | "non_food";
+
+export interface ScaleReadingInfo {
+  weight_kg: number;
+  raw_value: number;
+  unit: "kg" | "lb";
+}
 
 export interface NutritionLabelInfo {
   product_name: string;
@@ -201,6 +207,7 @@ export interface AnalyzeMealPhotoResult {
   meal_type: MealType;
   items: DetectedFoodItem[];
   nutrition_label: NutritionLabelInfo | null;
+  scale_reading: ScaleReadingInfo | null;
   notes: string;
   disclaimer: string;
   total_kcal: number;

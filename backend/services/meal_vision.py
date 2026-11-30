@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
 from services.ai_agents.llm_factory import OpenRouterChatModel
+from models.body_metric import MAX_WEIGHT_KG, MIN_WEIGHT_KG
 from models.food import Food
 from models.meal_log import MAX_MEAL_GRAMS, MealType
 from services.foods.lookup import (
@@ -39,10 +40,11 @@ logger = logging.getLogger(__name__)
 VN_OFFSET = timedelta(hours=7)
 _JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
 
-VISION_PROMPT = """Bạn là chuyên gia dinh dưỡng FitAI. Trước tiên, hãy TỰ PHÂN BIỆT bức ảnh này thuộc loại nào trong 3 loại sau:
+VISION_PROMPT = """Bạn là chuyên gia dinh dưỡng & theo dõi sức khoẻ FitAI. Trước tiên, hãy TỰ PHÂN BIỆT bức ảnh này thuộc loại nào trong 4 loại sau:
 1. `"nutrition_label"`: Ảnh chụp BẢNG THÀNH PHẦN DINH DƯỠNG (Nutrition Facts / Giá trị dinh dưỡng / Thông tin dinh dưỡng trên bao bì hộp sữa, gói snack, thanh protein, chai nước, túi thực phẩm...).
-2. `"dish"`: Ảnh chụp món ăn / thức ăn / đồ uống thực tế (bát cơm, phở, bún, thịt, cá, rau, hoa quả, ly đồ uống...).
-3. `"non_food"`: Ảnh không phải đồ ăn và cũng không phải bảng dinh dưỡng.
+2. `"weight_scale"`: Ảnh chụp CÁI CÂN sức khoẻ (màn hình LED cân điện tử hoặc mặt kim cân cơ học hiển thị số cân nặng kg hoặc lb).
+3. `"dish"`: Ảnh chụp món ăn / thức ăn / đồ uống thực tế (bát cơm, phở, bún, thịt, cá, rau, hoa quả, ly đồ uống...).
+4. `"non_food"`: Ảnh không thuộc 3 loại trên.
 
 Trả về DUY NHẤT một JSON hợp lệ (không thêm markdown hay giải thích ngoài JSON):
 
@@ -50,7 +52,7 @@ Trả về DUY NHẤT một JSON hợp lệ (không thêm markdown hay giải th
 {
   "photo_type": "nutrition_label",
   "nutrition_label": {
-    "product_name": "tên sản phẩm nhìn thấy trên bao bì/nhãn (vd: Sữa tươi ít đường, Bánh quy yến mạch) hoặc 'Sản phẩm từ nhãn dinh dưỡng'",
+    "product_name": "tên sản phẩm nhìn thấy trên bao bì/nhãn (vd: Sữa tươi ít đường) hoặc 'Sản phẩm từ nhãn dinh dưỡng'",
     "serving_size_text": "mô tả khẩu phần in trên bảng (vd: '100 ml', '1 hộp 180 ml', '1 gói 30 g')",
     "serving_grams": 100,
     "energy_kcal": 62.0,
@@ -59,14 +61,28 @@ Trả về DUY NHẤT một JSON hợp lệ (không thêm markdown hay giải th
     "carb_g": 4.8,
     "fiber_g": null
   },
+  "scale_reading": null,
   "items": [],
   "notes": "tóm tắt ngắn gọn 1 câu về nhãn dinh dưỡng đọc được"
+}
+
+- Nếu là `"weight_scale"`, trả về:
+{
+  "photo_type": "weight_scale",
+  "scale_reading": {
+    "value": 64.5,
+    "unit": "kg"
+  },
+  "nutrition_label": null,
+  "items": [],
+  "notes": "Đọc số hiển thị trên mặt cân (ghi rõ đơn vị kg hoặc lb)"
 }
 
 - Nếu là `"dish"`, trả về:
 {
   "photo_type": "dish",
   "nutrition_label": null,
+  "scale_reading": null,
   "items": [
     {
       "query_vi": "tên thực phẩm tiếng Việt ngắn gọn 1-4 từ để tra từ điển (vd: cơm trắng, ức gà, trứng gà, thịt bò, phở bò, rau muống, cá hồi, bánh mì)",
@@ -81,12 +97,14 @@ Trả về DUY NHẤT một JSON hợp lệ (không thêm markdown hay giải th
 {
   "photo_type": "non_food",
   "nutrition_label": null,
+  "scale_reading": null,
   "items": [],
-  "notes": "Giải thích ngắn gọn ảnh không chứa món ăn hoặc bảng dinh dưỡng."
+  "notes": "Giải thích ngắn gọn ảnh không chứa món ăn, bảng dinh dưỡng hay mặt cân."
 }
 
 Quy tắc quan trọng:
 - Với `"nutrition_label"`: đọc CHÍNH XÁC các số in trên bảng ứng với khẩu phần `serving_grams` (g hoặc ml). Nếu nhãn dùng kJ mà không có kcal thì đổi kJ / 4.184 sang kcal. Chỉ số nào không in trên nhãn thì để `null` (tuyệt đối không bịa).
+- Với `"weight_scale"`: chỉ đặt `"weight_scale"` khi thực sự nhìn thấy mặt cân hiển thị số rõ ràng; `unit` là `"kg"` hoặc `"lb"`. Nếu không đọc được số cân, trả `"non_food"`.
 - Với `"dish"`: tách các thành phần chính nếu là đĩa nhiều món; `estimated_grams` là số nguyên dương tối đa 3000.
 """
 
@@ -98,9 +116,21 @@ LABEL_ACCURACY_DISCLAIMER = (
     "Số liệu được trích xuất từ ảnh bảng Nutrition Facts trên bao bì. "
     "Xin bạn kiểm tra lại khẩu phần và các con số trước khi lưu vào nhật ký."
 )
+SCALE_ACCURACY_DISCLAIMER = (
+    "Số cân nặng được đọc tự động từ ảnh mặt cân. "
+    "Xin bạn kiểm tra lại đúng con số trước khi cập nhật."
+)
+
+LB_TO_KG = 0.45359237
+
+PhotoType = Literal["dish", "nutrition_label", "weight_scale", "non_food"]
 
 
-PhotoType = Literal["dish", "nutrition_label", "non_food"]
+@dataclass
+class ScaleReadingInfo:
+    weight_kg: float
+    raw_value: float
+    unit: Literal["kg", "lb"] = "kg"
 
 
 @dataclass
@@ -138,6 +168,7 @@ class VisionMealResult:
     disclaimer: str = PHOTO_ACCURACY_DISCLAIMER
     photo_type: PhotoType = "dish"
     nutrition_label: NutritionLabelInfo | None = None
+    scale_reading: ScaleReadingInfo | None = None
 
     @property
     def matched_items(self) -> list[DetectedFoodItem]:
@@ -220,6 +251,20 @@ def _parse_nutrition_label(raw_label: object) -> NutritionLabelInfo | None:
     )
 
 
+def _parse_scale_reading(raw_scale: object) -> ScaleReadingInfo | None:
+    if not isinstance(raw_scale, dict):
+        return None
+    raw_val = _safe_non_neg_float(raw_scale.get("value"), maximum=1000.0)
+    if raw_val is None or raw_val <= 0:
+        return None
+    raw_unit = str(raw_scale.get("unit") or "kg").strip().lower()
+    unit: Literal["kg", "lb"] = "lb" if raw_unit in ("lb", "lbs", "pound", "pounds") else "kg"
+    weight_kg = round(raw_val * LB_TO_KG, 1) if unit == "lb" else round(raw_val, 1)
+    if weight_kg < MIN_WEIGHT_KG or weight_kg > MAX_WEIGHT_KG:
+        return None
+    return ScaleReadingInfo(weight_kg=weight_kg, raw_value=raw_val, unit=unit)
+
+
 async def _resolve_food_match(db: AsyncSession, query_vi: str) -> tuple[Food | None, str | None]:
     """Tra cứu một món ăn trong bảng foods; xử lý trường hợp đa nghĩa hoặc nguyên liệu sống."""
     try:
@@ -267,6 +312,19 @@ async def analyze_meal_photo(
     notes = str(payload.get("notes") or "").strip()
     raw_type = str(payload.get("photo_type") or "").strip().lower()
     raw_label = payload.get("nutrition_label")
+    raw_scale = payload.get("scale_reading")
+
+    if raw_type == "weight_scale" or (raw_type == "" and isinstance(raw_scale, dict)):
+        scale_info = _parse_scale_reading(raw_scale)
+        if scale_info is not None:
+            return VisionMealResult(
+                meal_type=meal_type,
+                items=[],
+                notes=notes,
+                disclaimer=SCALE_ACCURACY_DISCLAIMER,
+                photo_type="weight_scale",
+                scale_reading=scale_info,
+            )
 
     if raw_type == "nutrition_label" or (raw_type == "" and isinstance(raw_label, dict)):
         label = _parse_nutrition_label(raw_label)

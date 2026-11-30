@@ -30,7 +30,7 @@ class ChatService:
         user_id: uuid.UUID,
         message: str,
         session_id: Optional[uuid.UUID] = None,
-    ) -> tuple[uuid.UUID, str, list[dict]]:
+    ) -> tuple[uuid.UUID, str, list[dict], list[dict[str, str]]]:
         """Xử lý luồng chat chuẩn:
 
         1. Kiểm tra quyền session (nếu có); nếu mới tạo UUID mới.
@@ -93,6 +93,7 @@ class ChatService:
             }
 
         # ── Bước 4: Intent Classifier Fast-Path (từ chối ngoài phạm vi & tra cứu thực phẩm không cần LLM) ──
+        writes: list[dict[str, str]] = []
         fast_result = await try_fast_route(self.db, message)
         if fast_result is not None:
             ai_reply, sources = fast_result
@@ -125,6 +126,7 @@ class ChatService:
             except ChatAgentException as e:
                 raise HTTPException(status_code=e.status_code, detail=e.message)
             sources = tool_context.sources
+            writes = tool_context.writes
 
         # ── Bước 5: Lưu cả tin user và tin AI trong 1 transaction an toàn ──────
         try:
@@ -165,7 +167,7 @@ class ChatService:
                 detail="Không thể lưu lịch sử cuộc trò chuyện. Vui lòng thử lại sau.",
             )
 
-        return target_session_id, ai_reply, sources
+        return target_session_id, ai_reply, sources, writes
 
     async def _load_daily_summary(self, user_id: uuid.UUID, day) -> dict:
         # SAVEPOINT: lỗi DB ở đây không làm hỏng transaction lưu tin nhắn của lượt chat

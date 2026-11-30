@@ -19,12 +19,25 @@ export interface ChatSource {
   note?: string | null;
 }
 
+export interface ChatWrite {
+  kind: "meal" | "body_metric" | "workout";
+  summary: string;
+}
+
+export const WRITE_LINKS: Record<ChatWrite["kind"], { href: string; label: string }> = {
+  meal: { href: "/meals", label: "Mở Nhật ký" },
+  body_metric: { href: "/dashboard", label: "Mở Tổng quan" },
+  workout: { href: "/training", label: "Mở Tập luyện" },
+};
+
 export interface ChatMessage {
   id: string;
   session_id: string;
   role: "user" | "assistant";
   content: string;
   sources?: ChatSource[];
+  /** Mục agent vừa ghi ở lượt vừa gửi (không có trong lịch sử nạp lại từ DB) */
+  writes?: ChatWrite[];
   created_at: string;
 }
 
@@ -37,6 +50,7 @@ export interface SendChatResponse {
   session_id: string;
   reply: string;
   sources: ChatSource[];
+  writes?: ChatWrite[];
 }
 
 export const chatApi = {

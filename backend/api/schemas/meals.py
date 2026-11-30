@@ -202,11 +202,18 @@ class NutritionLabelOut(BaseModel):
     fiber_g: Optional[float] = None
 
 
+class ScaleReadingOut(BaseModel):
+    weight_kg: float
+    raw_value: float
+    unit: Literal["kg", "lb"] = "kg"
+
+
 class AnalyzeMealPhotoOut(BaseModel):
-    photo_type: Literal["dish", "nutrition_label", "non_food"] = "dish"
+    photo_type: Literal["dish", "nutrition_label", "weight_scale", "non_food"] = "dish"
     meal_type: MealType
     items: list[DetectedFoodItemOut]
     nutrition_label: Optional[NutritionLabelOut] = None
+    scale_reading: Optional[ScaleReadingOut] = None
     notes: str = ""
     disclaimer: str
     total_kcal: float

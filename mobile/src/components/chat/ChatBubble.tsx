@@ -1,11 +1,13 @@
 /**
  * Một tin nhắn (bản native của frontend/src/components/chat/ChatBubble.tsx).
  * Tin người dùng: chữ thuần. Tin AI: Markdown an toàn + "Tài liệu tham khảo" khi có nguồn (ghi chú nguồn là chữ
- * thuần) + cảnh báo khi câu trả lời trông như trích dẫn mà lượt đó không có nguồn.
+ * thuần) + cảnh báo khi câu trả lời trông như trích dẫn mà lượt đó không có nguồn + dòng "Đã ghi … · Mở Nhật ký"
+ * cho mục agent vừa ghi (màn đích tự tải lại khi được mở/quay lại).
  */
+import { router } from "expo-router";
 import { ActivityIndicator, Text, View } from "react-native";
 
-import { formatSource, type ChatSource } from "@/api/types/chat";
+import { formatSource, WRITE_LINKS, type ChatSource, type ChatWrite } from "@/api/types/chat";
 import { shouldWarnUnsourcedCitation } from "@/api/types/citations";
 import { ChatMarkdown } from "@/components/chat/ChatMarkdown";
 import { colors, styles } from "@/components/ui";
@@ -38,11 +40,13 @@ export function ChatBubble({
   role,
   content,
   sources,
+  writes,
   createdAt,
 }: {
   role: "user" | "assistant";
   content: string;
   sources?: ChatSource[];
+  writes?: ChatWrite[];
   createdAt?: string;
 }) {
   const isUser = role === "user";
@@ -86,6 +90,39 @@ export function ChatBubble({
             </View>
           ) : null}
         </View>
+        {!isUser && writes && writes.length > 0
+          ? writes.map((w, i) => {
+              const link = WRITE_LINKS[w.kind];
+              return (
+                <View
+                  key={`${w.kind}-${i}`}
+                  style={{
+                    borderRadius: 10,
+                    backgroundColor: colors.brandSoft,
+                    borderWidth: 1,
+                    borderColor: "#a7f3d0",
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                  }}
+                >
+                  <Text style={{ fontSize: 12, color: colors.brandDark }}>
+                    ✓ {w.summary} ·{" "}
+                    <Text
+                      accessibilityRole="link"
+                      onPress={() =>
+                        w.kind === "meal" || w.kind === "workout"
+                          ? router.navigate(link.path)
+                          : router.push(link.path)
+                      }
+                      style={[styles.link, { fontSize: 12, textDecorationLine: "underline" }]}
+                    >
+                      {link.label}
+                    </Text>
+                  </Text>
+                </View>
+              );
+            })
+          : null}
         {warnUnsourced ? (
           <View
             style={{

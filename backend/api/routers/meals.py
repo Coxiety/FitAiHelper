@@ -21,6 +21,7 @@ from api.schemas.meals import (
     MealOut,
     MealUpdate,
     NutritionLabelOut,
+    ScaleReadingOut,
 )
 from core.database import get_db
 from models.food import Food
@@ -204,6 +205,15 @@ async def analyze_meal_photo_endpoint(
                 fiber_g=result.nutrition_label.fiber_g,
             )
             if result.nutrition_label is not None
+            else None
+        ),
+        scale_reading=(
+            ScaleReadingOut(
+                weight_kg=result.scale_reading.weight_kg,
+                raw_value=result.scale_reading.raw_value,
+                unit=result.scale_reading.unit,
+            )
+            if result.scale_reading is not None
             else None
         ),
         notes=result.notes,

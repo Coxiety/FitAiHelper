@@ -23,6 +23,7 @@ import {
 
 import { friendlyError } from "@/api/client";
 import { mealsApi } from "@/api/meals";
+import { bodyMetricsApi } from "@/api/progress";
 import {
   MEAL_TYPES,
   todayVN,
@@ -35,6 +36,8 @@ import {
 import { AddMealDetails } from "@/components/meals/AddMealDetails";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { Badge, Button, colors, Notice, SmallButton, styles } from "@/components/ui";
+import { parseMeasure, weightValid, WEIGHT_ERROR } from "@/lib/bodyMetrics";
+import { fullDate } from "@/lib/dates";
 import { parseGrams } from "@/lib/grams";
 
 interface EditableDetected extends DetectedFoodItem {
@@ -104,6 +107,7 @@ export default function ScanMealScreen() {
   const [items, setItems] = useState<EditableDetected[]>([]);
   const [baseLabel, setBaseLabel] = useState<NutritionLabelInfo | null>(null);
   const [labelForm, setLabelForm] = useState<LabelFormState | null>(null);
+  const [scaleWeightText, setScaleWeightText] = useState("");
   const [mealType, setMealType] = useState<MealType>(() => fromParam ?? defaultMealType());
   const [selectedFood, setSelectedFood] = useState<FoodSearchItem | null>(null);
 
@@ -114,11 +118,14 @@ export default function ScanMealScreen() {
     setItems([]);
     setBaseLabel(null);
     setLabelForm(null);
+    setScaleWeightText("");
     try {
       const res = await mealsApi.analyzePhoto(asset.uri, asset.mimeType, asset.fileName, note);
       setResult(res);
       setMealType(fromParam ?? res.meal_type);
-      if (res.photo_type === "nutrition_label" && res.nutrition_label) {
+      if (res.photo_type === "weight_scale" && res.scale_reading) {
+        setScaleWeightText(String(res.scale_reading.weight_kg).replace(".", ","));
+      } else if (res.photo_type === "nutrition_label" && res.nutrition_label) {
         const lbl = res.nutrition_label;
         setBaseLabel(lbl);
         setLabelForm({
@@ -241,6 +248,29 @@ export default function ScanMealScreen() {
     !!labelForm &&
     labelForm.productName.trim().length > 0 &&
     labelGramsValid !== null;
+  const scaleWeightOk = result?.photo_type === "weight_scale" && weightValid(scaleWeightText);
+
+  const handleSaveScale = async () => {
+    if (!scaleWeightOk || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const kg = parseMeasure(scaleWeightText);
+      await bodyMetricsApi.upsert({ measured_on: targetDate, weight_kg: kg });
+      Alert.alert(
+        "Đã cập nhật cân nặng",
+        `Đã ghi ${kg.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} kg cho ngày ${fullDate(targetDate)}.`,
+        [
+          { text: "Xem cân nặng", onPress: () => router.replace("/body-metrics") },
+          { text: "Đóng", onPress: finishAndReturn },
+        ],
+      );
+    } catch (err) {
+      setError(friendlyError(err, "Không lưu được cân nặng. Vui lòng thử lại."));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleSaveDish = async () => {
     if (validSelected.length === 0 || saving) return;
@@ -312,9 +342,9 @@ export default function ScanMealScreen() {
               <Ionicons name="restaurant" size={18} color={colors.brand} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Ghi bữa ăn bằng hình ảnh</Text>
+              <Text style={styles.title}>Ghi bữa ăn &amp; Nhận diện ảnh</Text>
               <Text style={[styles.muted, { fontSize: 12 }]}>
-                Hệ thống tự nhận biết ảnh món ăn thật hoặc bảng Nutrition Facts trên bao bì để tính chuẩn xác.
+                Tự nhận biết ảnh món ăn thật, bảng Nutrition Facts hoặc ảnh mặt cân để ghi cân nặng.
               </Text>
             </View>
           </View>
@@ -340,7 +370,7 @@ export default function ScanMealScreen() {
             >
               <Ionicons name="camera" size={24} color="#ffffff" />
               <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 14 }}>Chụp hình</Text>
-              <Text style={{ color: "#c0d6c7", fontSize: 11 }}>Món ăn / Nhãn</Text>
+              <Text style={{ color: "#c0d6c7", fontSize: 11 }}>Món · Nhãn · Cân</Text>
             </Pressable>
 
             <Pressable
@@ -418,22 +448,55 @@ export default function ScanMealScreen() {
           <View style={styles.card}>
             {/* Huy hiệu cho biết AI phân loại ảnh thuộc dạng nào */}
             <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-              {result.photo_type === "nutrition_label" ? (
+              {result.photo_type === "weight_scale" ? (
+                <Badge text="⚖️ Nhận diện: Ảnh mặt cân" bg="#e8f6fb" fg={colors.carb} />
+              ) : result.photo_type === "nutrition_label" ? (
                 <Badge text="🏷️ Nhận diện: Bảng Nutrition Facts" bg="#f2eeff" fg={colors.calo} />
               ) : result.photo_type === "dish" ? (
                 <Badge text="🍽️ Nhận diện: Ảnh món ăn" bg={colors.brandSoft} fg={colors.brand} />
               ) : (
-                <Badge text="Không phải đồ ăn / nhãn dinh dưỡng" bg={colors.warnBg} fg={colors.warnText} />
+                <Badge text="Không phải đồ ăn / nhãn / cân" bg={colors.warnBg} fg={colors.warnText} />
               )}
             </View>
 
             {result.disclaimer ? <Notice kind="warn">{result.disclaimer}</Notice> : null}
             {result.notes ? <Text style={[styles.muted, { fontSize: 13 }]}>{result.notes}</Text> : null}
 
-            {/* Nếu là non_food */}
-            {result.photo_type === "non_food" ? (
+            {/* Nếu là weight_scale: Cập nhật cân nặng trực tiếp */}
+            {result.photo_type === "weight_scale" && result.scale_reading ? (
+              <View style={{ gap: 12 }}>
+                {result.scale_reading.unit === "lb" ? (
+                  <Notice kind="info">
+                    Trên cân đang hiện {result.scale_reading.raw_value} lb — đã tự quy đổi sang{" "}
+                    {result.scale_reading.weight_kg} kg.
+                  </Notice>
+                ) : null}
+                <View style={styles.field}>
+                  <Text style={styles.label}>
+                    Cân nặng đọc được (kg) · Ngày {fullDate(targetDate)}
+                  </Text>
+                  <TextInput
+                    value={scaleWeightText}
+                    onChangeText={setScaleWeightText}
+                    keyboardType="decimal-pad"
+                    editable={!saving}
+                    style={[styles.input, { fontSize: 20, fontWeight: "700", color: colors.brand }]}
+                  />
+                  {scaleWeightText.trim() !== "" && !scaleWeightOk ? (
+                    <Text style={{ fontSize: 12, color: colors.errorText }}>{WEIGHT_ERROR}</Text>
+                  ) : null}
+                </View>
+                <Button
+                  title={saving ? "Đang cập nhật…" : `Cập nhật cân nặng (${fullDate(targetDate)})`}
+                  loading={saving}
+                  disabled={!scaleWeightOk}
+                  onPress={() => void handleSaveScale()}
+                />
+              </View>
+            ) : result.photo_type === "non_food" ? (
               <Notice kind="info">
-                Vui lòng chụp rõ món ăn hoặc bảng Nutrition Facts trên bao bì, hoặc bấm “Tìm &amp; duyệt danh sách đồ ăn” ở trên.
+                Vui lòng chụp rõ món ăn, bảng Nutrition Facts hoặc màn hình cái cân, hoặc chọn trực tiếp từ danh sách bên
+                dưới.
               </Notice>
             ) : (
               <>

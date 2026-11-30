@@ -73,6 +73,16 @@ async def _get_linked_user(chat_id: int) -> User | None:
 
 
 def _format_vision_reply(result: VisionMealResult) -> str:
+    if result.photo_type == "weight_scale" and result.scale_reading is not None:
+        sr = result.scale_reading
+        unit_hint = f" (từ {sr.raw_value:g} lb)" if sr.unit == "lb" else ""
+        parts = [f"⚖️ **Nhận diện Cân nặng:** **{sr.weight_kg:g} kg**{unit_hint}"]
+        if result.notes:
+            parts.append(f"\n💡 _{result.notes}_")
+        if result.disclaimer:
+            parts.append(f"\n⚠️ {result.disclaimer}")
+        return "\n".join(parts)
+
     if result.photo_type == "nutrition_label" and result.nutrition_label is not None:
         lbl = result.nutrition_label
         meal_label = MEAL_TYPE_LABELS.get(result.meal_type, result.meal_type.value)

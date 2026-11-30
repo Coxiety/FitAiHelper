@@ -168,6 +168,7 @@ export function ChatView() {
         role: "assistant",
         content: res.reply,
         sources: res.sources ?? [],
+        writes: res.writes ?? [],
         created_at: new Date().toISOString(),
       };
 
@@ -326,6 +327,7 @@ export function ChatView() {
                   role={msg.role}
                   content={msg.content}
                   sources={msg.sources}
+                  writes={msg.writes}
                   createdAt={msg.created_at}
                 />
               ))}

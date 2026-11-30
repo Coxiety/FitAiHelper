@@ -1,13 +1,16 @@
+import Link from "next/link";
 import { cn } from "@/lib/utils";
-import type { ChatSource } from "@/lib/chat";
+import { WRITE_LINKS, type ChatSource, type ChatWrite } from "@/lib/chat";
 import { ChatMarkdown } from "@/components/chat/ChatMarkdown";
 import { shouldWarnUnsourcedCitation } from "@/lib/citations";
-import { TriangleAlert } from "lucide-react";
+import { CircleCheck, TriangleAlert } from "lucide-react";
 
 interface ChatBubbleProps {
   role: "user" | "assistant";
   content: string;
   sources?: ChatSource[];
+  /** Mục agent vừa ghi trong lượt này: hiện "Đã ghi … · Mở Nhật ký" dưới bong bóng */
+  writes?: ChatWrite[];
   createdAt?: string;
 }
 
@@ -19,7 +22,7 @@ function formatSource(source: ChatSource): string {
   return parts.join(", ");
 }
 
-export function ChatBubble({ role, content, sources, createdAt }: ChatBubbleProps) {
+export function ChatBubble({ role, content, sources, writes, createdAt }: ChatBubbleProps) {
   const isUser = role === "user";
   const showSources = !isUser && !!sources && sources.length > 0;
   const warnUnsourced = shouldWarnUnsourcedCitation(role, content, sources);
@@ -66,6 +69,27 @@ export function ChatBubble({ role, content, sources, createdAt }: ChatBubbleProp
             </div>
           )}
         </div>
+
+        {!isUser && writes && writes.length > 0 && (
+          <ul className="space-y-1" aria-label="Đã ghi trong lượt này">
+            {writes.map((w, i) => {
+              const link = WRITE_LINKS[w.kind];
+              return (
+                <li
+                  key={`${w.kind}-${i}`}
+                  className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-control bg-brand-50 px-3 py-1.5 text-xs text-brand-900 ring-1 ring-inset ring-brand-200"
+                >
+                  <CircleCheck aria-hidden className="h-3.5 w-3.5 shrink-0 text-brand-700" />
+                  <span>{w.summary}</span>
+                  <span aria-hidden>·</span>
+                  <Link href={link.href} className="font-semibold text-brand-700 underline hover:text-brand-800">
+                    {link.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
         {warnUnsourced && (
           <p className="flex items-start gap-1.5 rounded-control bg-accent-50 px-3 py-2 text-xs text-accent-900 ring-1 ring-inset ring-accent-200">
