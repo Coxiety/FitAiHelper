@@ -7,7 +7,7 @@
  *      và thu nhỏ lại (chốt chặn chính). Ảnh tạm của bộ chọn nằm trong bộ nhớ đệm của app; app không lưu ảnh ở đâu khác.
  *   3. Xem lại (G11, giống web G10): mục CHỌN SẴN khi server chắc; "Đổi" mở các mục khác (mục gần giống đóng sẵn) và ô
  *      tìm món khác; nút "Bỏ" / "Hoàn tác" (không dùng vuốt: chưa có react-native-gesture-handler). Từ nhiều nghĩa, chỉ
- *      có dạng sống, chưa có trong dữ liệu: không chọn sẵn. Số gam ƯỚC LƯỢNG, sửa bằng ô nhập hoặc nút ±. Tổng kcal ở
+ *      có dạng sống, chưa có trong dữ liệu: không chọn sẵn. Số gam ƯỚC LƯỢNG, sửa bằng ô nhập. Tổng kcal ở
  *      đầu; đồ ăn kèm chỉ ghi chú, chưa tính. Món gộp là lựa chọn "Ghi cả món". Không dòng nào được tự lưu.
  *   4. "Lưu N món" → POST /meals từng món (server tính số liệu). Lỗi giữa chừng: dòng đã lưu được đánh dấu.
  *
@@ -35,11 +35,9 @@ import { parseGrams } from "@/lib/grams";
 import {
   buildDishRow,
   buildPhotoDraft,
-  GRAM_STEPS,
   photoMealTotal,
   rowReady,
   splitOptions,
-  stepGrams,
   type PhotoDraftRow,
 } from "@/lib/photoDraft";
 import { PreparationBadge, SourceBadge } from "./FoodSearch";
@@ -150,30 +148,6 @@ function ChangePanel({ row, onPick }: { row: PhotoDraftRow; onPick: (food: FoodS
   );
 }
 
-function StepButton({ delta, disabled, onPress }: { delta: number; disabled: boolean; onPress: () => void }) {
-  const title = delta > 0 ? `+${delta}` : String(delta);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${delta > 0 ? "Thêm" : "Bớt"} ${Math.abs(delta)} gam`}
-      disabled={disabled}
-      onPress={onPress}
-      hitSlop={4}
-      style={({ pressed }) => ({
-        borderRadius: 6,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: pressed ? "#f3f4f6" : colors.white,
-        paddingHorizontal: 8,
-        paddingVertical: 6,
-        opacity: disabled ? 0.5 : 1,
-      })}
-    >
-      <Text style={{ fontSize: 13, color: colors.text }}>{title}</Text>
-    </Pressable>
-  );
-}
-
 function DraftRow({ row, onChange }: { row: PhotoDraftRow; onChange: (patch: Partial<PhotoDraftRow>) => void }) {
   const { item, chosen } = row;
   const grams = parseGrams(row.gramsText);
@@ -245,9 +219,6 @@ function DraftRow({ row, onChange }: { row: PhotoDraftRow; onChange: (patch: Par
             Số gam (ước lượng{item?.grams_source === "default" ? ", khẩu phần mặc định của nhóm" : ""})
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            {GRAM_STEPS.filter((d) => d < 0).map((d) => (
-              <StepButton key={d} delta={d} disabled={row.saved} onPress={() => onChange({ gramsText: stepGrams(row.gramsText, d) })} />
-            ))}
             <TextInput
               accessibilityLabel={`Số gam ${row.label}`}
               value={row.gramsText}
@@ -257,9 +228,6 @@ function DraftRow({ row, onChange }: { row: PhotoDraftRow; onChange: (patch: Par
               editable={!row.saved}
               style={[styles.input, { width: 72, paddingVertical: 6, textAlign: "center" }]}
             />
-            {GRAM_STEPS.filter((d) => d > 0).map((d) => (
-              <StepButton key={d} delta={d} disabled={row.saved} onPress={() => onChange({ gramsText: stepGrams(row.gramsText, d) })} />
-            ))}
           </View>
           {grams !== null ? (
             <Text style={{ color: colors.brandDark, fontSize: 12 }}>

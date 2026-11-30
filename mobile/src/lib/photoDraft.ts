@@ -3,7 +3,6 @@
  * Chỉ là trạng thái giao diện: không dòng nào được lưu cho tới khi người dùng bấm "Lưu".
  */
 import {
-  MAX_GRAMS,
   scalePreview,
   type FoodSearchItem,
   type PhotoDishOption,
@@ -47,16 +46,6 @@ export function buildDishRow(dish: PhotoDishOption): PhotoDraftRow {
     include: true,
     saved: false,
   };
-}
-
-/** Các bước của nút ± số gam. */
-export const GRAM_STEPS = [-25, -10, 10, 25] as const;
-
-/** Cộng bước vào số gam đang nhập; kẹp trong 1–5000; ô trống / sai coi như 0. */
-export function stepGrams(text: string, delta: number): string {
-  const current = parseGrams(text) ?? 0;
-  const next = Math.min(MAX_GRAMS, Math.max(1, Math.round((current + delta) * 10) / 10));
-  return String(next);
 }
 
 /** Dòng sẽ được lưu khi bấm "Lưu": không bị bỏ, đã chọn mục, số gam hợp lệ, chưa lưu trước đó. */

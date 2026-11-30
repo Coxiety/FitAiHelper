@@ -2,10 +2,11 @@
  * Quét nhãn dinh dưỡng bao bì (lát H5) — giống frontend/src/components/meals/LabelScan.tsx:
  * POST /meals/analyze-label → biểu mẫu xác nhận → POST /meals/from-label.
  * - Đồng ý gửi ảnh và lượt dùng chung với "Quét ảnh" (ScanAccess; 10 lượt/ngày cho cả hai).
- * - Biểu mẫu: tên (bắt buộc; tô vàng khi server báo "name" và chưa sửa), dòng "Số liệu ghi trên [X] [g | ml]" (X = 100
- *   khi nhãn có cột trên 100; thiếu thì trống, tô vàng, bắt nhập), năng lượng (kcal in trên nhãn, bắt buộc, không tính
- *   lại) + đạm, béo, carb; chất xơ trong mục thu gọn "Chất khác (nếu có)"; lượng ăn (×½ ×1 ×2 theo X, nút ±, ô nhập);
- *   bữa. Ô server báo chưa chắc tô vàng.
+ * - Biểu mẫu: tên (bắt buộc; tô vàng khi server báo "name" và chưa sửa); dòng chữ "Nhãn ghi số liệu cho {X} {đơn vị}"
+ *   + nút "Sửa" (mở ô X và g|ml; tự mở sẵn, tô vàng khi X thiếu hoặc chưa chắc); năng lượng (kcal in trên nhãn, bắt
+ *   buộc, không tính lại) + đạm, béo, carb; chất xơ trong mục thu gọn "Chất khác (nếu có)"; MỘT ô nhập "Lượng ăn"
+ *   (bàn phím số) điền sẵn bằng X (đi theo X cho tới khi người dùng tự sửa); bữa. Ô chưa chắc tô vàng. Không hiện
+ *   disclaimer chung (cảnh báo cụ thể vẫn hiện).
  * - Xem trước chỉ để xem: server quy đổi và TỰ TÍNH lại khi lưu. Không có đường tự lưu.
  * - Ghi chú, cảnh báo, lỗi lấy NGUYÊN VĂN từ server; câu nhắc của biểu mẫu giống hệt web (lib/labelDraft.ts).
  * - Ảnh không được hiện lại hay lưu trên máy.
@@ -27,14 +28,15 @@ import { Button, colors, Notice, SmallButton, styles } from "@/components/ui";
 import {
   buildLabelDraft,
   labelBasisNeedsReview,
+  labelBasisStartsOpen,
   labelDraftProblems,
   labelNameNeedsReview,
   labelPreview,
   labelSavePayload,
-  servingMultiple,
+  withAmount,
+  withBasisAmount,
   type LabelDraft,
 } from "@/lib/labelDraft";
-import { GRAM_STEPS, stepGrams } from "@/lib/photoDraft";
 import { isUnauthorized, PhotoPicker, ScanGate, scanErrorText, type PickedPhoto, type ScanStatusState } from "./ScanAccess";
 
 const NUTRIENT_LABELS: Record<LabelNutrientKey, { label: string; unit: string }> = {
@@ -46,11 +48,6 @@ const NUTRIENT_LABELS: Record<LabelNutrientKey, { label: string; unit: string }>
 };
 const MAIN_KEYS: LabelNutrientKey[] = ["energy_kcal", "protein_g", "fat_g", "carb_g"];
 const OTHER_KEYS: LabelNutrientKey[] = ["fiber_g"];
-const MULTIPLES = [
-  [0.5, "×½"],
-  [1, "×1"],
-  [2, "×2"],
-] as const;
 
 /** Ô tô vàng: số đọc chưa chắc / cần nhập. */
 const HIGHLIGHT = { borderColor: colors.warnBorder, backgroundColor: colors.warnBg };
@@ -238,12 +235,13 @@ function LabelForm({
   const problems = labelDraftProblems(draft);
   const preview = labelPreview(draft);
   const unit = draft.unit;
-  const hasBasis = servingMultiple(draft, 1) !== null;
+  // Ô sửa X đóng sẵn ("Nhãn ghi số liệu cho …" + "Sửa"); mở sẵn khi X thiếu hoặc server báo chưa chắc
+  const [basisOpen, setBasisOpen] = useState(() => labelBasisStartsOpen(result));
+  const basisReview = labelBasisNeedsReview(result, draft);
   const [otherOpen, setOtherOpen] = useState(() => OTHER_KEYS.some((k) => draft.values[k] !== ""));
 
   return (
     <View style={{ gap: 12 }}>
-      <Notice kind="warn">{result.disclaimer}</Notice>
       {result.warnings.map((w) => (
         <Notice key={w} kind="error">
           {w}
@@ -274,27 +272,39 @@ function LabelForm({
         />
       </View>
 
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-        <Text style={styles.text}>Số liệu ghi trên</Text>
-        <TextInput
-          accessibilityLabel="Số g hoặc ml mà số liệu trên nhãn ghi theo"
-          value={draft.basisAmountText}
-          onChangeText={(basisAmountText) => onChange({ basisAmountText })}
-          keyboardType="decimal-pad"
-          style={[styles.input, { width: 84, paddingVertical: 6 }, labelBasisNeedsReview(result, draft) && HIGHLIGHT]}
-        />
-        <View
-          accessibilityRole="radiogroup"
-          style={[
-            { flexDirection: "row", gap: 4, padding: 3, borderRadius: 10, backgroundColor: "#f3f4f6" },
-            uncertain.has("unit") && { backgroundColor: colors.warnBg },
-          ]}
-        >
-          {(["g", "ml"] as const).map((u) => (
-            <Pill key={u} title={u} active={unit === u} onPress={() => onChange({ unit: u })} />
-          ))}
+      {basisOpen ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <Text style={styles.text}>Nhãn ghi số liệu cho</Text>
+          <TextInput
+            accessibilityLabel="Số g hoặc ml mà số liệu trên nhãn ghi theo"
+            value={draft.basisAmountText}
+            onChangeText={(text) => onChange(withBasisAmount(draft, text))}
+            keyboardType="decimal-pad"
+            style={[styles.input, { width: 84, paddingVertical: 6 }, basisReview && HIGHLIGHT]}
+          />
+          <View
+            accessibilityRole="radiogroup"
+            style={[
+              { flexDirection: "row", gap: 4, padding: 3, borderRadius: 10, backgroundColor: "#f3f4f6" },
+              basisReview && { backgroundColor: colors.warnBg },
+            ]}
+          >
+            {(["g", "ml"] as const).map((u) => (
+              <Pill key={u} title={u} active={unit === u} onPress={() => onChange({ unit: u })} />
+            ))}
+          </View>
         </View>
-      </View>
+      ) : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+          <Text style={styles.text}>
+            Nhãn ghi số liệu cho{" "}
+            <Text style={{ fontWeight: "600", textDecorationLine: "underline" }}>
+              {draft.basisAmountText} {unit}
+            </Text>
+          </Text>
+          <SmallButton title="Sửa" accessibilityLabel="Sửa số g hoặc ml mà nhãn ghi số liệu" onPress={() => setBasisOpen(true)} />
+        </View>
+      )}
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8 }}>
         {MAIN_KEYS.map((k) => (
@@ -326,31 +336,10 @@ function LabelForm({
         <TextInput
           accessibilityLabel={`Lượng ăn (${unit})`}
           value={draft.amountText}
-          onChangeText={(amountText) => onChange({ amountText })}
+          onChangeText={(text) => onChange(withAmount(text))}
           keyboardType="decimal-pad"
           style={[styles.input, { width: 140 }]}
         />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {MULTIPLES.map(([factor, text]) => (
-            <Pill
-              key={text}
-              title={`${text} (${servingMultiple(draft, factor) ?? "?"} ${unit})`}
-              active={false}
-              disabled={!hasBasis}
-              onPress={() => onChange({ amountText: servingMultiple(draft, factor)! })}
-            />
-          ))}
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {GRAM_STEPS.map((step) => (
-            <Pill
-              key={step}
-              title={step > 0 ? `+${step}` : String(step)}
-              active={false}
-              onPress={() => onChange({ amountText: stepGrams(draft.amountText, step) })}
-            />
-          ))}
-        </View>
       </View>
 
       <View style={{ gap: 6 }}>
