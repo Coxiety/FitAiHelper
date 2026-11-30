@@ -92,6 +92,7 @@ APPROVED_SYNONYMS = [
     ("bông cải trắng", "súp lơ trắng", False), ("nấm đông cô", "nấm hương", False), ("khoai mì", "sắn", False),
     ("hột gà", "trứng gà", False), ("hột vịt", "trứng vịt", False), ("quýt", "quít", True),
     ("trái", "quả", False), ("bí đỏ", "bí ngô", False),
+    ("chả lụa", "giò lụa", False),                                  # G7
 ]
 
 
@@ -180,7 +181,7 @@ async def test_synonym_rule_target_exists_and_source_is_not_an_item(db_session):
     ("nấm đông cô", "Nấm hương tươi"), ("khoai mì", "Củ sắn"), ("hột gà", "Trứng gà"), ("hột vịt", "Trứng vịt"),
     ("quýt", "Quít"), ("trái kiwi", "Quả kiwi"), ("bí đỏ", "Bí ngô"),
     ("thịt heo nạc", "Thịt lợn nạc"), ("đậu hũ", "Đậu phụ"), ("bánh mì", "Bánh mỳ"),
-    ("dầu ô liu", "Dầu oliu"),
+    ("dầu ô liu", "Dầu oliu"), ("chả lụa", "Giò lụa"),
 ])
 async def test_each_synonym_on_real_data(db_session, query, expected):
     await _real_names(db_session)
@@ -279,10 +280,13 @@ async def test_specific_names_are_not_ambiguous(foods_session):
 
 async def test_accent_match_ranks_first(foods_session):
     await seed(foods_session, foods=ALIAS_FOODS)
+    # G7: truy vấn có dấu không còn khớp mục khác dấu ("bò" ≠ "bở", "bồ"); không dấu vẫn ra cả hai
     got = [n for n, _ in await names(foods_session, "bò")]
-    assert got[0] == "Thịt bò loại I" and got.index("Thịt bò loại I") < got.index("Dưa bở")
+    assert got[0] == "Thịt bò loại I" and "Dưa bở" not in got
     got = [n for n, _ in await names(foods_session, "thịt bò")]
-    assert got[0] == "Thịt bò loại I" and got[-1] == "Thịt bồ câu ra ràng"
+    assert got[0] == "Thịt bò loại I" and "Thịt bồ câu ra ràng" not in got
+    got = [n for n, _ in await names(foods_session, "thit bo")]
+    assert {"Thịt bò loại I", "Thịt bồ câu ra ràng"} <= set(got)
 
 
 # ── Món đã nấu, từ chỉ màu ───────────────────────────────────────────────────

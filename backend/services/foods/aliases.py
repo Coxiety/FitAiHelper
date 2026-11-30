@@ -63,6 +63,8 @@ SYNONYMS: tuple[Synonym, ...] = (
     Synonym("quýt", "quít", bidirectional=True),
     Synonym("trái", "quả"),
     Synonym("bí đỏ", "bí ngô"),                    # chỉ khi bảng không có mục "Bí đỏ" riêng (có test)
+    # G7: cách gọi miền Nam của giò lụa (VN 7069)
+    Synonym("chả lụa", "giò lụa"),
 )
 
 
@@ -183,6 +185,8 @@ FOOD_ALIASES: dict[str, Alias] = {
     "bong cai xanh": Alias(usda(170379, 169967)),
     "hạnh nhân": Alias(usda(170567)),
     "hanh nhan": Alias(usda(170567)),
+    # G7: "bì" trong bữa ăn (cơm tấm bì, bì cuốn) là bì lợn; trước đây ra cả "Hồng bì", "Bí ngô"
+    "bì": Alias(vn(7031)),
 }
 
 # Tên mong đợi của từng tham chiếu (test đối chiếu trực tiếp với DB)
@@ -198,7 +202,7 @@ _VN_NAMES: dict[int, str] = {
     4111: "Dưa cải bắp", 4112: "Dưa cải bẹ", 4113: "Dưa cải sen", 4114: "Dưa chuột muối",
     4115: "Dưa giá (đậu xanh)",
     1004: "Gạo tẻ máy", 1003: "Gạo tẻ giã", 1001: "Gạo nếp cái", 1002: "Gạo nếp máy (Loại thường)",
-    1021: "Cốm", 8011: "Cá hồi", 1005: "Gạo lứt",
+    1021: "Cốm", 8011: "Cá hồi", 1005: "Gạo lứt", 7031: "Bì lợn",
 }
 EXPECTED_NAMES: dict[FoodRef, str] = {
     **{(VN2007, str(c)): n for c, n in _VN_NAMES.items()},

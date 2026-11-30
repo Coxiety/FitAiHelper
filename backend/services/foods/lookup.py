@@ -16,6 +16,10 @@
   nhiều trạng thái) được coi là khớp đúng, đứng trước; kết quả tìm trực tiếp vẫn được thêm sau.
 - Nhiều nguồn: mục tham chiếu theo (mã nguồn, source_ref); code chỉ có nghĩa với VN2007.
 - Cùng mức khớp: ưu tiên mục khớp đúng cả dấu ("bò" → thịt bò trước "Dưa bở").
+- Truy vấn CÓ DẤU (ít nhất một từ có dấu): mỗi từ gõ phải khớp đúng dấu với từ tương ứng trong tên
+  (accent_mismatch): "thịt kho" không khớp "Thịt bò khô", "bì" không khớp "Bí ngô". Mục sai dấu bị loại
+  khỏi kết quả khớp và xếp CUỐI trong gợi ý. Truy vấn không dấu hoàn toàn ("thit kho") vẫn so bỏ dấu.
+  Gõ dấu nửa chừng ("gạo te may") vì vậy chỉ còn ra gợi ý.
 - Không mục nào khớp: thử lại với từng từ riêng lẻ, trả tối đa SUGGESTION_LIMIT
   mục GỢI Ý (is_suggestion=True) — là thực phẩm khác, chỉ để hỏi lại người dùng. Từ chỉ màu
   ("trắng", "xanh"...) bị bỏ khi còn từ khác, để không kéo các mục chỉ trùng màu.
@@ -137,6 +141,24 @@ def accent_conflict(name_vi: str, accented: list[str]) -> bool:
     if len(name_words) != len(accented):
         return False
     return any(q != n and normalize_search(q) != q for q, n in zip(accented, name_words))
+
+
+def accent_mismatch(name_vi: str, accented: list[str]) -> bool:
+    """Truy vấn có dấu mà một từ gõ chỉ khớp (bỏ dấu) với từ KHÁC dấu trong tên: "kho" ↔ "khô",
+    "bì" ↔ "bí", "bò" ↔ "bở". Khớp đầu từ vẫn hợp lệ khi đúng dấu ("kho" → "khoai", "gà" → "gà").
+    Truy vấn không có dấu nào → không bao giờ mâu thuẫn (người dùng gõ không dấu)."""
+    if not accented or all(normalize_search(q) == q for q in accented):
+        return False
+    name_words = accent_words(name_vi)
+    folded = [normalize_search(w) for w in name_words]
+    for q in accented:
+        token = normalize_search(q)
+        if not token:
+            continue
+        hits = [n for n, f in zip(name_words, folded) if f.startswith(token)]
+        if hits and not any(n.startswith(q) for n in hits):
+            return True
+    return False
 
 
 # Phần ngoặc KHẨU PHẦN ở cuối tên món do quản trị viên nhập: bắt đầu bằng số, vd. "(1 tô ≈ 500 g)",
@@ -272,7 +294,7 @@ async def search_foods(db: AsyncSession, query: str, limit: int = 5) -> list[Foo
                 alias_matches.append(FoodMatch(food=found[ref], level=MATCH_EXACT,
                                                matched_via=f"từ khoá đã duyệt '{key}'", note=target.note))
     for food in await _candidates(db, tokens):
-        if food.id in seen:
+        if food.id in seen or accent_mismatch(food.name_vi, accented):
             continue
         r = rank(food, tokens, accented)
         seen.add(food.id)
@@ -286,16 +308,16 @@ async def search_foods(db: AsyncSession, query: str, limit: int = 5) -> list[Foo
             seen.add(food.id)
             keyed.append((r, 1, FoodMatch(food=food, level=r[0], matched_via=label)))
     if not keyed and not alias_matches:
-        return await _suggestions(db, tokens)
+        return await _suggestions(db, tokens, accented)
     # Cùng mức khớp: kết quả trực tiếp trước kết quả qua từ đồng nghĩa (không bị ghi đè)
     keyed.sort(key=lambda k: (k[0][0], k[1], k[0][1:]))
     # Mục của từ khoá đã duyệt luôn được trả đủ (mọi trạng thái/nguồn), không bị cắt bởi `limit`
     return alias_matches + [m for _, _, m in keyed[:max(limit - len(alias_matches), 0)]]
 
 
-async def _suggestions(db: AsyncSession, tokens: list[str]) -> list[FoodMatch]:
-    """Tìm lại với từng từ riêng lẻ; mục khớp nhiều từ hơn xếp trước. Rỗng nếu truy vấn chỉ
-    có một từ (đã tìm rồi) hoặc không từ nào khớp."""
+async def _suggestions(db: AsyncSession, tokens: list[str], accented: list[str] | None = None) -> list[FoodMatch]:
+    """Tìm lại với từng từ riêng lẻ; mục khớp nhiều từ hơn xếp trước, mục sai dấu (accent_mismatch)
+    xếp cuối. Rỗng nếu truy vấn chỉ có một từ (đã tìm rồi) hoặc không từ nào khớp."""
     singles = [t for t in dict.fromkeys(tokens) if len(t) >= MIN_SUGGESTION_TOKEN_LENGTH and not t.isdigit()]
     if any(t not in COLOR_TOKENS for t in singles):
         singles = [t for t in singles if t not in COLOR_TOKENS]   # "cơm trắng" không kéo "Củ cải trắng"
@@ -308,7 +330,7 @@ async def _suggestions(db: AsyncSession, tokens: list[str]) -> list[FoodMatch]:
 
     def key(item: tuple[Food, list[str]]) -> tuple:
         food, matched = item
-        return (-len(matched), min(rank(food, [t]) for t in matched))
+        return (accent_mismatch(food.name_vi, accented or []), -len(matched), min(rank(food, [t]) for t in matched))
 
     ranked = sorted(found.values(), key=key)[:SUGGESTION_LIMIT]
     return [FoodMatch(food=f, level=rank(f, tokens)[0], is_suggestion=True) for f, _ in ranked]
