@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FoodBrowser } from "@/components/meals/FoodBrowser";
+import { PhotoScan } from "@/components/meals/PhotoScan";
 import { PreparationBadge, SourceBadge } from "@/components/meals/FoodBadges";
 import { cn } from "@/lib/utils";
 import {
@@ -32,7 +33,7 @@ const MATCH_LABELS: Record<FoodSearchItem["match"], { text: string; className: s
   browse: { text: "từ danh mục", className: "bg-gray-50 text-gray-600 ring-gray-200" },
 };
 
-type PickMode = "search" | "browse";
+type PickMode = "search" | "browse" | "photo";
 
 function carbText(item: FoodSearchItem, grams = 100): string {
   const carb = scalePreview(item.per_100g.carb_g, grams);
@@ -71,6 +72,8 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
   const [mode, setMode] = useState<PickMode>("search");
   // Chỉ tải danh mục khi người dùng mở thẻ lần đầu; sau đó giữ nguyên (nhóm, các trang đã tải) khi đổi thẻ
   const [browseOpened, setBrowseOpened] = useState(false);
+  // Thẻ quét ảnh cũng chỉ tải trạng thái (đồng ý, lượt còn lại) khi mở lần đầu
+  const [photoOpened, setPhotoOpened] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<FoodSearchItem[]>([]);
   const [ambiguity, setAmbiguity] = useState<Ambiguity | null>(null);
@@ -155,6 +158,7 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
             [
               ["search", "Tìm theo tên"],
               ["browse", "Duyệt danh mục"],
+              ["photo", "Quét ảnh"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -165,6 +169,7 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
               onClick={() => {
                 setMode(value);
                 if (value === "browse") setBrowseOpened(true);
+                if (value === "photo") setPhotoOpened(true);
               }}
               className={cn(
                 "flex-1 rounded-md px-3 py-1.5 text-sm",
@@ -177,6 +182,12 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
         </div>
         <div className={mode === "browse" ? undefined : "hidden"}>
           {browseOpened && <FoodBrowser onSelect={setSelected} onUnauthorized={onUnauthorized} />}
+        </div>
+        {/* Quét ảnh tự lưu qua POST /meals (nhiều món một lần), không đi qua bước số gam bên dưới */}
+        <div className={mode === "photo" ? undefined : "hidden"}>
+          {photoOpened && (
+            <PhotoScan date={date} initialMealType={mealType} onSaved={onSaved} onUnauthorized={onUnauthorized} />
+          )}
         </div>
         <div className={mode === "search" ? undefined : "hidden"}>
           <input

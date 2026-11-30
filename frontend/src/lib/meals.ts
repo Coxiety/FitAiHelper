@@ -199,3 +199,91 @@ export const mealsApi = {
     apiClient.patch<MealEntry>(`/meals/${id}`, data),
   remove: (id: string) => apiClient.delete<void>(`/meals/${id}`),
 };
+
+// ── Quét ảnh bữa ăn (lát G4; API ở backend/api/routers/meals.py) ──────────────
+/** Trạng thái quét ảnh: đã đồng ý gửi ảnh chưa, lượt còn lại, câu thông báo (hiện nguyên văn). */
+export interface PhotoScanStatus {
+  consented: boolean;
+  consented_at: string | null;
+  provider: string;
+  notice: string;
+  /** 0 = chức năng đang tắt */
+  daily_limit: number;
+  used_today: number;
+  remaining_today: number;
+  max_bytes: number;
+  accepted_types: string[];
+}
+
+export type PhotoItemStatus = "match" | "choose" | "raw_only" | "not_found";
+
+/** Một món mô hình thấy trong ảnh, đã ghép với bảng thực phẩm. CHƯA ghi vào nhật ký. */
+export interface PhotoItem {
+  display_name: string;
+  query: string;
+  /** Ước lượng từ ảnh 2D: người dùng phải xem và sửa */
+  estimated_grams: number;
+  status: PhotoItemStatus;
+  food: FoodSearchItem | null;
+  options: FoodSearchItem[];
+  note: string | null;
+}
+
+export interface PhotoAnalysis {
+  photo_type: "dish";
+  items: PhotoItem[];
+  disclaimer: string;
+  remaining_today: number;
+}
+
+/** Cạnh dài tối đa khi thu nhỏ ở trình duyệt (server cũng thu nhỏ về 1280 px). */
+export const PHOTO_MAX_SIDE = 1280;
+
+/** Kích thước sau khi thu nhỏ, giữ tỉ lệ, không phóng to ảnh nhỏ. */
+export function photoTargetSize(width: number, height: number, maxSide = PHOTO_MAX_SIDE): { width: number; height: number } {
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** Một dòng trong danh sách xem lại sau khi quét (trạng thái giao diện, chưa lưu). */
+export interface PhotoDraftRow {
+  key: string;
+  item: PhotoItem;
+  /** Mục người dùng sẽ lưu: có sẵn khi status = match; các trạng thái khác phải tự chọn trong options */
+  chosen: FoodSearchItem | null;
+  gramsText: string;
+  include: boolean;
+  saved: boolean;
+}
+
+export function buildPhotoDraft(items: PhotoItem[]): PhotoDraftRow[] {
+  return items.map((item, i) => ({
+    key: `${i}-${item.query}`,
+    item,
+    chosen: item.status === "match" ? item.food : null,
+    gramsText: String(item.estimated_grams),
+    include: item.status === "match",
+    saved: false,
+  }));
+}
+
+export function parseGrams(text: string): number | null {
+  const g = Number(text.replace(",", ".").trim());
+  return text.trim() !== "" && Number.isFinite(g) && g > 0 && g <= MAX_GRAMS ? g : null;
+}
+
+/** Dòng sẽ được lưu khi bấm "Lưu": được tick, đã chọn mục, số gam hợp lệ, chưa lưu trước đó. */
+export function rowReady(row: PhotoDraftRow): boolean {
+  return row.include && !row.saved && row.chosen !== null && parseGrams(row.gramsText) !== null;
+}
+
+export const photoApi = {
+  status: () => apiClient.get<PhotoScanStatus>("/meals/photo-consent"),
+  consent: () => apiClient.put<PhotoScanStatus>("/meals/photo-consent", { consent: true }),
+  revoke: () => apiClient.delete<PhotoScanStatus>("/meals/photo-consent"),
+  analyze: (photo: Blob, filename = "bua-an.jpg") => {
+    const form = new FormData();
+    form.append("file", photo, filename);
+    return apiClient.postForm<PhotoAnalysis>("/meals/analyze-photo", form);
+  },
+};
