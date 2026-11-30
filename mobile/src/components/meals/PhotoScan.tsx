@@ -284,7 +284,8 @@ function DraftRow({ row, onChange }: { row: PhotoDraftRow; onChange: (patch: Par
             <PreparationBadge value={chosen.preparation} />
             <SourceBadge label={chosen.source.label} />
             {autoPicked ? <Badge text="chọn sẵn" bg="#ecfdf5" fg={colors.brandDark} /> : null}
-            {autoPicked && item?.approximate ? <Badge text="gần đúng: loài khác" bg={colors.warnBg} fg={colors.warnText} /> : null}
+            {item?.side ? <Badge text="đồ ăn kèm" bg="#f3f4f6" fg={colors.text} /> : null}
+            {autoPicked && item?.approx_label ? <Badge text={item.approx_label} bg={colors.warnBg} fg={colors.warnText} /> : null}
           </View>
         </View>
       ) : null}
@@ -303,7 +304,7 @@ function DraftRow({ row, onChange }: { row: PhotoDraftRow; onChange: (patch: Par
       {chosen ? (
         <View style={{ gap: 6 }}>
           <Text style={styles.label}>
-            Số gam (ước lượng{item?.grams_source === "default" ? ", khẩu phần mặc định" : ""})
+            Số gam (ước lượng{item?.grams_source === "default" ? ", khẩu phần mặc định của nhóm" : ""})
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
             {GRAM_STEPS.filter((d) => d < 0).map((d) => (

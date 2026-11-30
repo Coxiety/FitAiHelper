@@ -211,8 +211,12 @@ export interface PhotoItem {
   status: PhotoItemStatus;
   /** exact = đúng tên / từ khoá đã duyệt; ranked = đứng đầu theo thứ tự ưu tiên */
   pick_reason: "exact" | "ranked" | null;
-  /** Mục đã chọn chỉ gần đúng (loài khác) */
+  /** Mục đã chọn chỉ gần đúng (xem approx_label) */
   approximate: boolean;
+  /** Nhãn gần đúng do backend đặt: "gần đúng: loài khác" (USDA khác loài), "gần đúng: chưa ngâm" (đồ chua) */
+  approx_label: string | null;
+  /** Đồ ăn kèm được TÍNH vào tổng (đồ chua / mỡ hành / hành lá); khẩu phần mặc định là ước lượng của nhóm */
+  side: boolean;
   /** Mục đã chọn sẵn (chỉ khi status = match) */
   food: FoodSearchItem | null;
   /** Mục khác cho nút "Đổi"; is_suggestion = thực phẩm KHÁC (gần giống), không hiện mặc định */
@@ -232,7 +236,7 @@ export interface PhotoAnalysis {
   dish_name: string | null;
   items: PhotoItem[];
   dish_options: PhotoDishOption[];
-  /** Đồ ăn kèm nhìn thấy: chỉ ghi chú, chưa tính kcal */
+  /** Đồ ăn kèm nhìn thấy CHƯA tính kcal (nước chấm, gia vị...); đồ chua / mỡ hành / hành lá là dòng riêng (side) */
   extras: string[];
   extras_note: string;
   portion_note: string;
