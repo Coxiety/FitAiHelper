@@ -273,8 +273,9 @@ function DraftRow({
         <p className="flex flex-wrap items-center gap-1.5 text-sm text-gray-800">
           {chosen.name_vi} <PreparationBadge value={chosen.preparation} /> <SourceBadge label={chosen.source.label} />
           {autoPicked && <span className="rounded bg-brand-50 px-1.5 py-0.5 text-xs text-brand-800">chọn sẵn</span>}
-          {item?.approximate && autoPicked && (
-            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">gần đúng: loài khác</span>
+          {item?.side && <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700">đồ ăn kèm</span>}
+          {item?.approx_label && autoPicked && (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">{item.approx_label}</span>
           )}
         </p>
       )}
@@ -296,7 +297,7 @@ function DraftRow({
       {chosen && (
         <div className="flex flex-wrap items-end gap-3">
           <div className="text-xs text-gray-700">
-            <span>Số gam (ước lượng{item?.grams_source === "default" ? ", khẩu phần mặc định" : ""})</span>
+            <span>Số gam (ước lượng{item?.grams_source === "default" ? ", khẩu phần mặc định của nhóm" : ""})</span>
             <div className="mt-1 flex items-center gap-1">
               {GRAM_STEPS.filter((d) => d < 0).map((d) => (
                 <Button key={d} size="sm" variant="ghost" disabled={row.saved} onClick={() => onChange({ gramsText: stepGrams(row.gramsText, d) })}>
