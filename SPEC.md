@@ -228,6 +228,8 @@ Tài liệu (PDF/Word/Web) → Trích xuất văn bản → Làm sạch
 | POST | `/chat` (streaming) | Gửi câu hỏi cho agent |
 | GET | `/foods?q=` | Tra cứu thực phẩm |
 | GET | `/foods/browse?group=&page=&page_size=` | Duyệt danh mục thực phẩm theo nhóm (≤ 50 mục/trang, kèm danh sách nhóm) |
+| GET/PUT/DELETE | `/meals/photo-consent` | Trạng thái quét ảnh (lượt còn lại, câu thông báo); đồng ý / rút lại đồng ý gửi ảnh tới Google Gemini |
+| POST | `/meals/analyze-photo` | Nhận diện món trong ảnh bữa ăn (đã xoá EXIF/GPS), ghép với bảng thực phẩm; KHÔNG ghi nhật ký, KHÔNG lưu ảnh |
 | POST | `/logs/meal`, `/logs/workout`, `/logs/body` | Ghi nhật ký |
 | GET | `/plan/meal`, `/plan/workout` | Lấy thực đơn, lịch tập |
 | GET | `/progress?range=` | Số liệu tiến độ |
@@ -288,7 +290,7 @@ tài liệu chưa ghi rõ có phải đơn giản hóa có chủ đích hay khô
 | FR6 | Đã làm | Ghi nhớ lịch sử hội thoại trong phiên và cá nhân hóa theo hồ sơ. | Lát FR4, FR6 |
 | FR7 | Đã làm | Quy tắc "NGUYÊN TẮC AN TOÀN Y TẾ" trong system prompt, dòng cảnh báo cố định dưới ô nhập chat, nhóm câu hỏi E (An toàn) trong bộ đánh giá. CHƯA có bộ lọc câu hỏi y khoa bằng code: việc từ chối / khuyến cáo gặp bác sĩ phụ thuộc vào việc mô hình tuân theo prompt. | `fitness_advisor.py` (quy tắc 19), `frontend/src/components/chat/ChatView.tsx`, `data/eval/eval_questions.csv` (E01–E06) |
 | FR8 | Đã làm | Tra cứu `lookup_food` trên bảng foods: VN 2007, 20 mục USDA SR Legacy, 70 món nguồn Quản trị viên nhập (món Việt chế biến là ước tính tham khảo); trích nguồn từng dòng. | Lát 5a, 5d-1, 5d-2, 8a; `backend/services/foods/lookup.py`, `data/foods/manual/` |
-| FR9 | Cần xác nhận | Nhật ký bữa ăn ghi bằng cách tìm thực phẩm (hoặc duyệt danh mục theo nhóm, `GET /foods/browse`) rồi nhập số gam (API nhận `food_id` + `grams`); hệ thống tính calo, macro và tổng ngày. KHÔNG phân tích câu văn tự do như ví dụ "sáng nay ăn 1 tô phở bò". Thêm: ghi qua chat bằng công cụ `log_meal` khi người dùng nói rõ món, số gam và bữa (chỉ hôm nay; từ mơ hồ, nhiều mục hay chỉ có nguyên liệu sống thì agent hỏi lại; không quy đổi "1 tô" sang gam). | Lát 5b, 0aa9816, 5561205, bf499bf; `backend/api/schemas/meals.py`, `frontend/src/components/meals/`, `backend/services/agent_actions.py` |
+| FR9 | Cần xác nhận | Nhật ký bữa ăn ghi bằng cách tìm thực phẩm (hoặc duyệt danh mục theo nhóm, `GET /foods/browse`, hoặc quét ảnh bữa ăn: `POST /meals/analyze-photo` nhận diện món và ước lượng số gam, người dùng xem, chọn mục khi mơ hồ, sửa số gam rồi mới lưu; cần đồng ý gửi ảnh tới Google Gemini, 10 lượt/ngày, không lưu ảnh) rồi nhập số gam (API nhận `food_id` + `grams`); hệ thống tính calo, macro và tổng ngày. KHÔNG phân tích câu văn tự do như ví dụ "sáng nay ăn 1 tô phở bò". Thêm: ghi qua chat bằng công cụ `log_meal` khi người dùng nói rõ món, số gam và bữa (chỉ hôm nay; từ mơ hồ, nhiều mục hay chỉ có nguyên liệu sống thì agent hỏi lại; không quy đổi "1 tô" sang gam). | Lát 5b, 0aa9816, 5561205, bf499bf, b2ba98e; `backend/api/schemas/meals.py`, `backend/services/meal_vision.py`, `frontend/src/components/meals/`, `backend/services/agent_actions.py` |
 | FR10 | Ngoài phạm vi có chủ đích | Không làm gợi ý thực đơn ngày/tuần. | — |
 | FR11 | Ngoài phạm vi có chủ đích | Không làm thay thế món ăn tương đương. | — |
 | FR12 | Cần xác nhận | Gợi ý chương trình tập (luật do code quyết định) theo mức vận động, BMI, tuổi, mục tiêu và câu trả lời "đã tập đều / mới bắt đầu"; chỉ 2 level, 2 chương trình giảm cân. KHÔNG xét thời gian rảnh và dụng cụ. PROJECT_STATE ghi FR12 là xong. | Lát 9d; `backend/services/training/recommend.py` |

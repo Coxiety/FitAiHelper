@@ -32,11 +32,15 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Bài thở và giãn cơ có hướng dẫn (lấy từ bạn, hạng mục D) | 5a84448 (web), 9369e08 (app, docs); nhánh lay-tu-ban | 4 bài (thở hộp, thở 4-7-8, khởi động khớp, giãn cơ cổ-vai-lưng) dưới danh sách chương trình ở /training và tab Tập luyện; chạy hoàn toàn ở máy người dùng, không gọi API, không lưu; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
 | Agent ghi bữa ăn và số đo (lấy từ bạn, hạng mục E) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt); nhánh lay-tu-ban | services/agent_actions.py (log_meal, log_body_metric); công cụ log_meal / log_body_metric; prompt quy tắc 13, 16, 18, 20 sửa và quy tắc 21 GHI DỮ LIỆU; ChatService gắn user_id từ JWT, ghi trong SAVEPOINT, commit cùng tin nhắn. log_workout KHÔNG làm. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
 | Duyệt danh mục thực phẩm (lấy từ bạn, hạng mục F) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | GET /foods/browse (cần đăng nhập; lọc theo nhóm, page_size 1–50, trả total, has_more, danh sách nhóm kèm số mục; không có q); thẻ "Duyệt danh mục" cạnh "Tìm theo tên" trong form thêm món web và màn thêm món app, chọn mục thì vào đúng bước nhập số gam cũ. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
+| Quét ảnh món ăn (lấy từ bạn, hạng mục G) | d0a6585 (tách resolve.py), 1569786 (đồng ý, lượt quét, làm sạch ảnh, migration 7b2e9c4d1f30), b2ba98e (POST /meals/analyze-photo), lát G4 (web), G5 (app); nhánh lay-tu-ban-2 | Quét ảnh bữa ăn trên web và app: đồng ý gửi ảnh tới Google Gemini (rút lại được), ảnh xoá EXIF/GPS và thu nhỏ ở server, 10 lượt/ngày và 5 MB, mỗi món chọn qua services/foods/resolve.py (mơ hồ / chỉ có dạng sống thì người dùng chọn), số gam ước lượng sửa được, lưu qua POST /meals. Không lưu ảnh. Ý tưởng và prompt từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 1169 passed, 0 failed, 0 skipped (sau lát F1 duyệt danh mục, 2026-11-30: +12 test ở
+- pytest hiện tại: 1263 passed, 0 failed, 0 skipped (sau lát G3 POST /meals/analyze-photo, 2026-11-30: +35 test ở
+  tests/test_meal_vision.py, tests/test_meal_photo.py; trước đó 1228 sau lát G2: +41 test ở tests/test_meal_photo.py,
+  tests/test_photo_consent.py, tests/test_photo_migration.py; trước đó 1187 sau lát G1: +18 test ở
+  tests/test_foods_resolve.py; trước đó 1169 sau lát F1 duyệt danh mục, 2026-11-30: +12 test ở
   tests/test_foods_browse.py; trước đó 1157 sau lát E4 dòng "Đã ghi" trong chat, 2026-11-30: +2 test ở
   tests/test_agent_write_tools.py; trước đó 1155 sau lát E2 công cụ ghi của agent: +19 test ở
   tests/test_agent_write_tools.py, tests/test_agent_actions.py; trước đó 1136 sau lát E1: +45 test ở
@@ -148,8 +152,15 @@ tiêu đề ("TẬP LUYỆN:", "NGUYÊN TẮC AN TOÀN Y TẾ:", "21. GHI DỮ L
 
 Bảng chính: users (role), user_profiles, chat_sessions, chat_messages (sources JSON), foods, food_sources,
 meal_logs (FK RESTRICT tới foods), body_metrics, admin_audit_log, knowledge_documents, workout_videos,
-training_programs, program_days, program_day_items, program_enrollments, program_day_completions.
-Migration head: e4c1a8f2d905 (xem mục 1 về chuỗi migration bệnh lý).
+training_programs, program_days, program_day_items, program_enrollments, program_day_completions,
+meal_photo_scans (chỉ đếm lượt quét ảnh).
+Migration head: 7b2e9c4d1f30 (lát G2, nối sau e4c1a8f2d905; xem mục 1 về chuỗi migration bệnh lý). Thử migration
+7b2e9c4d1f30 (2026-11-30): upgrade → downgrade → upgrade lại trên DB thử riêng `fitai_migtest` tạo trong container
+Postgres (đã xoá sau khi thử), `alembic heads` một dòng; `alembic check` chỉ báo 4 chỗ lệch comment cột cũ của foods
+(có từ trước). DB dev fitai_db: sao lưu pg_dump (định dạng custom, 17 bảng có dữ liệu, ở scratchpad của phiên, ngoài
+git) rồi CHỈ upgrade; md5 trước/sau trùng nhau: user_profiles 84 dòng (không tính cột mới)
+`48f9304484aad0c3cfee92253db66f21`, meal_logs 33 dòng `1668a08ecf6d79a341d31795fbce9f21`, users 84 dòng
+`6a40a0a417ae5e8aac55d013322ac277`. Không đụng Neon.
 
 Duyệt danh mục thực phẩm (hạng mục F, api/routers/foods.py, schema FoodBrowseOut):
 - GET /foods/browse?group=&page=&page_size= (cần đăng nhập): page 1–10 000, page_size 1–50 (mặc định 20), group
@@ -163,6 +174,33 @@ Duyệt danh mục thực phẩm (hạng mục F, api/routers/foods.py, schema F
   FoodBrowser.tsx; app/add-meal.tsx có hai thẻ, chip nhóm cuộn ngang, giữ header iOS tự vẽ): chọn nhóm, "Xem
   thêm" theo trang, huỷ yêu cầu cũ khi đổi nhóm, Thử lại khi lỗi; danh mục chỉ tải khi mở thẻ lần đầu; bước chọn
   món chỉ bị ẩn khi sang bước số gam nên "Đổi" quay lại đúng chỗ. Lưu vẫn qua POST /meals (server tính số liệu).
+
+Quét ảnh món ăn (hạng mục G):
+- Chọn món: services/foods/resolve.py (tách từ agent_actions ở lát G1, agent gọi lại; hành vi agent không đổi):
+  match (đúng MỘT mục khớp chắc chắn) / choose (từ nhiều nghĩa, nhiều mục, chỉ gợi ý) / raw_only (bảng chỉ có dạng
+  sống, hoặc tên nói đã nấu mà mục không phải dạng nấu chín) / not_found. KHÔNG dùng resolve_best_food.
+- Đồng ý gửi ảnh: user_profiles.photo_consent_at; GET/PUT/DELETE /meals/photo-consent (PUT chỉ nhận
+  {"consent": true}); trả trạng thái kèm câu thông báo PHOTO_NOTICE (web và app hiện nguyên văn: ảnh gửi tới Google
+  Gemini, xoá EXIF/GPS, không lưu ảnh, Google có thể dùng nội dung để cải thiện sản phẩm tùy gói dịch vụ, đừng chụp
+  mặt người / giấy tờ, kết quả là ước lượng, rút lại được).
+- Lượt quét: bảng meal_photo_scans (user_id, ngày giờ VN, count; chỉ là con số), trừ nguyên tử bằng INSERT … ON
+  CONFLICT … WHERE count < limit; MEAL_PHOTO_DAILY_LIMIT mặc định 10 (0 = tắt), MEAL_PHOTO_MAX_BYTES mặc định 5 MB.
+- POST /meals/analyze-photo (multipart, chỉ trường file; không có ô ghi chú): chưa đồng ý 403 → đọc theo khúc, quá
+  cỡ 413 → services/meal_photo.py (Pillow 11.3.0): chỉ JPEG/PNG/WebP, chặn > 40 triệu điểm ảnh và bom giải nén,
+  xoay theo EXIF rồi DỰNG LẠI ảnh JPEG mới không EXIF/GPS/XMP/ICC/comment, cạnh dài 1280 px (415/413) → trừ lượt
+  (429; ảnh lỗi trước đó không tốn lượt; lượt commit trước khi gọi mô hình) → services/meal_vision.py: Gemini
+  (GOOGLE_API_KEY, GEMINI_MODEL; VisionModel thay được bằng mô hình giả khi test), tối đa 45 giây, mọi lỗi → 503 câu
+  chung; JSON đọc chặt (≤ 8 món, tên có chữ ≤ 60 ký tự, số gam kẹp 10–5000), sai dạng 422; ảnh không phải đồ ăn
+  422 "Không nhận diện được…" → mỗi món qua resolve.py. Trả món (food khi match, options có id, note), câu "ảnh 2D
+  chỉ tương đối", lượt còn lại. KHÔNG ghi nhật ký, KHÔNG lưu ảnh xuống đĩa / DB, KHÔNG log ảnh, tên món hay lỗi gốc.
+  Logger "PIL" luôn ở mức INFO vì Pillow ghi thẻ EXIF (kể cả GPS) ở mức DEBUG.
+- Web (components/meals/PhotoScan.tsx, thẻ thứ ba "Quét ảnh" trong AddMealForm) và app (components/meals/
+  PhotoScan.tsx, thẻ thứ ba trong app/add-meal.tsx, giữ header iOS tự vẽ; lib/photoDraft.ts): hộp đồng ý (ô đánh dấu
+  + Đồng ý), "Rút lại đồng ý", lượt còn lại; web thu nhỏ bằng canvas (cạnh dài 1280 px, JPEG 0,85, không mang EXIF),
+  app dùng expo-image-picker (chụp: xin quyền camera; thư viện: bộ chọn hệ thống; quality 0,7, exif false, iOS bản
+  JPEG tương thích; tên tệp cố định bua-an.jpg). Danh sách xem lại: số gam ước lượng sửa được, món choose / raw_only
+  phải tự chọn mục, not_found bị bỏ, chọn bữa, "Lưu N món" → POST /meals từng món (server tính số liệu, giữ
+  health_warnings ở tổng ngày); lỗi giữa chừng thì dòng đã lưu được đánh dấu để không lưu trùng.
 
 Tập luyện (lát 9a, models/training.py, services/training/{youtube,seed,catalog}.py, api/routers/training.py):
 - Bảng: `workout_videos` (youtube_id 11 ký tự UNIQUE, url chuẩn `https://www.youtube.com/watch?v=<id>`; title bắt
@@ -672,6 +710,11 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
   không chứng minh DB đúng như PDF.
 
 ## 6. Hạn chế đã biết
+- Quét ảnh (hạng mục G): CHƯA thử với Gemini thật; prompt chưa được đo độ đúng (nhận diện món, số gam). Số gam chỉ
+  là ước lượng từ ảnh 2D. Ảnh vẫn rời hệ thống tới Google khi người dùng đồng ý (xoá EXIF/GPS không loại được nội
+  dung ảnh, vd. mặt người). Lượt quét tính cả khi mô hình lỗi. Hạn mức gói miễn phí Gemini dùng chung với chatbot
+  (hết hạn mức → 503). App: ảnh tạm của expo-image-picker nằm trong bộ nhớ đệm của app (hệ điều hành dọn); ảnh nén
+  vẫn > 5 MB thì bị 413. Câu xin quyền trong app.json chỉ có hiệu lực ở bản build riêng, không ở Expo Go.
 - Agent ghi dữ liệu (hạng mục E): CHƯA thử với Gemini thật ngoài các lượt người dùng tự thử khi duyệt lát E2. Mô
   hình vẫn có thể truyền food_ref mà không hỏi (chỉ prompt chặn); gửi lại cùng tin thì món bị ghi trùng; 3 vòng gọi
   công cụ có thể không đủ khi vừa tra vừa ghi nhiều món. Gõ đúng tên một mục thì ghi theo trạng thái của mục đó
@@ -803,10 +846,11 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
     Còn lại: lỗi ESLint "nextVitals is not iterable" có từ trước (cấu hình ESLint, chưa sửa; next build vẫn
     xong, kiểm frontend bằng tsc và next build).
 12. Lấy từ bạn, đợt 2 (nhánh lay-tu-ban-2, kế hoạch đã duyệt 2026-11-30): F duyệt danh mục ĐÃ XONG (F1–F4).
-    Đang làm G quét ảnh món ăn (POST /meals/analyze-photo; chỉ Gemini, không OpenRouter; bỏ ô ghi chú gửi kèm ảnh;
-    chọn món theo resolve_food của main, không dùng resolve_best_food; xoá EXIF/GPS và thu nhỏ ở server bằng
-    Pillow, web thu nhỏ bằng canvas; đồng ý gửi ảnh lưu ở photo_consent_at, rút lại được; 10 lượt/ngày và 5 MB,
-    chỉnh bằng biến môi trường; lỗi chỉ trả câu chung). Sau G6 dừng để người dùng thử, commit và gộp vào main.
+    G quét ảnh món ăn ĐÃ XONG phần code (G1–G6, xem mục 2): chỉ Gemini, không OpenRouter; không ô ghi chú; chọn món
+    qua resolve.py; xoá EXIF/GPS và thu nhỏ ở server, web thu nhỏ bằng canvas; đồng ý ở photo_consent_at, rút lại
+    được; 10 lượt/ngày và 5 MB; lỗi chỉ trả câu chung. CHƯA thử với Gemini thật (mọi test dùng mô hình giả): người
+    dùng thử tay trên web và app, commit rồi gộp lay-tu-ban-2 vào main. Khi gộp: build lại image backend (Pillow) và
+    `alembic upgrade head` trên DB của máy chạy (migration 7b2e9c4d1f30).
     H nhận diện nhãn dinh dưỡng + POST /meals/from-label (migration mới cho food_id NULL; downgrade dừng và báo lỗi
     khi còn dòng ghi từ nhãn) chỉ bắt đầu khi người dùng nhắn "làm H". Không lấy: flower water fill, thanh tab và
     đăng nhập mới, nhật ký tập tự do, hình tư thế hoạt ảnh, mọi migration của bạn (kể cả migration gộp
@@ -827,6 +871,7 @@ nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong b�
 | `f097112` | Hai Dong Nguyen, 2026-11-21 | Bài thở và giãn cơ có hướng dẫn (`GuidedRoutinesSection`, `PoseIllustration`, `data/guidedRoutines.ts`) | 5a84448 (web), lát D2 (app); nhánh lay-tu-ban | Bỏ nút "Lưu buổi tập" và logMinutes; bỏ badge/accentColor (dùng màu sẵn có); câu khẳng định sức khỏe viết lại trung tính (benefit → useWhen); hai câu chuẩn bị sửa nhỏ ("cơ hoành" → "bụng"; "chuyển sang bước kế tiếp" → "bấm Tạm dừng"); giữ nguyên safetyTip, các bước, nhịp thở và nét vẽ tư thế; bộ đếm viết lại bằng hàm thuần (bản gốc gọi setState lồng nhau); bước chỉ đánh dấu xong khi đếm hết giờ; thêm bản app; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh |
 | `d28bcc7` | Coxiety, 2026-11-14 | Agent ghi dữ liệu (`services/agent_actions.py`: log_meal, log_body_metric, log_workout) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt), lát E4 (dòng "Đã ghi" trên web, app); nhánh lay-tu-ban | Lấy ý tưởng, viết lại: chỉ log_meal và log_body_metric (**log_workout để lại**: chưa có bảng nhật ký tập tự do); không dùng `resolve_best_food` (bản gốc tự chọn nghĩa đầu tiên và tự ghi số nguyên liệu sống), chỉ ghi khi đúng một mục chắc chắn, còn lại hỏi lại kèm food_ref; không trả lỗi gốc `{exc}` cho mô hình; không đè im lặng số đo hôm nay; meal_type lạ bị từ chối (bản gốc đổi thành "phu"); không tự commit (bản gốc commit giữa lượt chat); kèm health_warnings và cách sửa; giới hạn số lần ghi mỗi lượt; sửa quy tắc 13, 16 (bản gốc vẫn nói "công cụ chỉ đọc") và thêm quy tắc 21. Theo lựa chọn của người dùng: agent ghi thẳng, không có bước xác nhận bắt buộc |
 | `4e8dafb` | Hai Dong Nguyen, 2026-11-29 | Duyệt danh mục thực phẩm (`GET /foods/browse` trong api/routers/foods.py; duyệt trong `FoodSearch` của app và `AddMealForm` của web) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | Lấy ý tưởng và tham số (group, page, page_size ≤ 50, danh sách nhóm), viết lại: bỏ tham số q (tìm theo tên vẫn qua search_foods, giữ xử lý từ nhiều nghĩa và nguyên liệu sống); danh sách nhóm có số mục; mỗi mục kèm nguồn và ghi chú nguồn qua `_item()`, match="browse" thay cho "exact" (bản gốc gắn mọi mục duyệt là "đúng tên"); lỗi DB trả câu chung; giao diện dựng trên AddMealForm và add-meal.tsx hiện có (giữ các sửa lỗi nhỏ và header iOS tự vẽ), không lấy luồng ghi bữa ăn gộp của bản gốc |
+| `6bd9281`, `4e8dafb` | Hai Dong Nguyen, 2026-11-28 / 2026-11-29 | Quét ảnh món ăn (`services/meal_vision.py`: prompt nhận diện món, giới hạn số gam, câu "ảnh 2D"; `POST /meals/analyze-photo`; màn `mobile/src/app/scan-meal.tsx` với expo-image-picker, danh sách sửa được) | d0a6585, 1569786, b2ba98e (backend), lát G4 (web), G5 (app), G6 (docs); nhánh lay-tu-ban-2 | Chép prompt nhận diện món (rút gọn, bỏ phần nhãn dinh dưỡng để làm ở hạng mục H, thêm câu bỏ qua chữ trong ảnh), cách kẹp số gam và câu "ảnh 2D chỉ tương đối". Viết lại: chọn món qua services/foods/resolve.py thay cho `resolve_best_food` (bản gốc tự chọn nghĩa đầu / tự lấy số nguyên liệu sống); chỉ Gemini, bỏ OpenRouter; bỏ ô ghi chú người dùng ghép vào prompt; thêm đồng ý gửi ảnh (photo_consent_at), đếm lượt mỗi ngày (meal_photo_scans), làm sạch ảnh bằng Pillow (xoá EXIF/GPS, thu nhỏ; bản gốc gửi nguyên ảnh), chặn log DEBUG của Pillow; lỗi chỉ trả câu chung (bản gốc trả `str(exc)` của RuntimeError); mô hình thay được bằng mô hình giả để test; quét là thẻ thứ ba trong màn thêm món (web và app) thay cho màn scan-meal riêng; không lấy migration nào của bạn |
 
 - **Căn cứ chỉ số (hạng mục A):** phần nguồn trong `HEALTH_METRICS_REFERENCES` lấy từ Coxiety/FitAiHelper và
   **chưa được nhóm kiểm lại**; theo quyết định của người dùng (2026-11-29) giữ nguyên tên, mã, năm, liên kết, không
