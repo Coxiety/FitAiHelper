@@ -1,6 +1,7 @@
 /**
  * Thêm món (modal): bước 1 tìm thực phẩm theo tên HOẶC duyệt danh mục theo nhóm (FoodBrowser), bước 2 số gam + bữa
- * → POST /meals (eaten_on = ngày đang xem). Bước 1 chỉ bị ẨN (display none, không gỡ) khi sang bước 2, để "Đổi" quay
+ * → POST /meals (eaten_on = ngày đang xem). Thẻ thứ ba "Quét ảnh" (PhotoScan) tự lưu nhiều món qua POST /meals, không
+ * đi qua bước 2. Bước 1 chỉ bị ẨN (display none, không gỡ) khi sang bước 2, để "Đổi" quay
  * lại đúng chỗ đang tìm / đang duyệt.
  * Tham số: date=YYYY-MM-DD (bắt buộc), meal=sang|trua|toi|phu (không có thì chọn theo giờ Việt Nam).
  * Lưu xong quay lại; tab Ăn uống tự tải lại khi được focus.
@@ -22,16 +23,18 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { MEAL_TYPES, type FoodSearchItem, type MealType } from "@/api/types/meals";
 import { AddMealDetails } from "@/components/meals/AddMealDetails";
 import { FoodBrowser } from "@/components/meals/FoodBrowser";
+import { PhotoScan } from "@/components/meals/PhotoScan";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { colors, Notice, SmallButton, styles } from "@/components/ui";
 import { fullDate } from "@/lib/dates";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-type PickMode = "search" | "browse";
+type PickMode = "search" | "browse" | "photo";
 const PICK_MODES: { value: PickMode; label: string }[] = [
   { value: "search", label: "Tìm theo tên" },
   { value: "browse", label: "Duyệt danh mục" },
+  { value: "photo", label: "Quét ảnh" },
 ];
 
 /** Hai thẻ chọn cách tìm món (giống web: AddMealForm). */
@@ -115,11 +118,14 @@ export default function AddMealScreen() {
   const [mode, setMode] = useState<PickMode>("search");
   // Chỉ tải danh mục khi mở thẻ lần đầu; sau đó giữ nguyên (nhóm, các trang đã tải) khi đổi thẻ
   const [browseOpened, setBrowseOpened] = useState(false);
+  // Thẻ quét ảnh cũng chỉ tải trạng thái (đồng ý, lượt còn lại) khi mở lần đầu
+  const [photoOpened, setPhotoOpened] = useState(false);
 
   const changeMode = (next: PickMode) => {
     Keyboard.dismiss();
     setMode(next);
     if (next === "browse") setBrowseOpened(true);
+    if (next === "photo") setPhotoOpened(true);
   };
 
   // Bước 1 chỉ bị ẩn khi sang bước 2: đóng bàn phím để ô tìm (vẫn còn trong cây) không giữ focus
@@ -128,7 +134,11 @@ export default function AddMealScreen() {
     setSelected(item);
   };
 
-  const title = selected ? "Số gam và bữa" : mode === "browse" ? "Danh mục thực phẩm" : "Tìm thực phẩm";
+  const title = selected ? "Số gam và bữa" : mode === "browse"
+        ? "Danh mục thực phẩm"
+        : mode === "photo"
+          ? "Quét ảnh bữa ăn"
+          : "Tìm thực phẩm";
   const content = (
     <>
       {!date ? (
@@ -146,6 +156,11 @@ export default function AddMealScreen() {
             {browseOpened && (
               <View style={{ display: mode === "browse" ? "flex" : "none" }}>
                 <FoodBrowser onSelect={pick} />
+              </View>
+            )}
+            {photoOpened && (
+              <View style={{ display: mode === "photo" ? "flex" : "none" }}>
+                <PhotoScan date={date} initialMealType={initialMealType} onSaved={close} />
               </View>
             )}
           </View>

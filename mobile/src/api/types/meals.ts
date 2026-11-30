@@ -176,3 +176,39 @@ export function formatValue(value: number | null | undefined, unit: string): str
   if (value === null || value === undefined) return "không có số liệu";
   return `${value.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ${unit}`;
 }
+
+// ── Quét ảnh bữa ăn (giống frontend/src/lib/meals.ts; API ở backend/api/routers/meals.py) ──────────────
+/** Trạng thái quét ảnh: đã đồng ý gửi ảnh chưa, lượt còn lại, câu thông báo (hiện nguyên văn). */
+export interface PhotoScanStatus {
+  consented: boolean;
+  consented_at: string | null;
+  provider: string;
+  notice: string;
+  /** 0 = chức năng đang tắt */
+  daily_limit: number;
+  used_today: number;
+  remaining_today: number;
+  max_bytes: number;
+  accepted_types: string[];
+}
+
+export type PhotoItemStatus = "match" | "choose" | "raw_only" | "not_found";
+
+/** Một món mô hình thấy trong ảnh, đã ghép với bảng thực phẩm. CHƯA ghi vào nhật ký. */
+export interface PhotoItem {
+  display_name: string;
+  query: string;
+  /** Ước lượng từ ảnh 2D: người dùng phải xem và sửa */
+  estimated_grams: number;
+  status: PhotoItemStatus;
+  food: FoodSearchItem | null;
+  options: FoodSearchItem[];
+  note: string | null;
+}
+
+export interface PhotoAnalysis {
+  photo_type: "dish";
+  items: PhotoItem[];
+  disclaimer: string;
+  remaining_today: number;
+}

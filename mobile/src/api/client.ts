@@ -42,7 +42,7 @@ function messageFromBody(status: number, body: unknown): string {
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** Đối tượng JSON, hoặc URLSearchParams cho form-urlencoded (đăng nhập) */
+  /** Đối tượng JSON, URLSearchParams cho form-urlencoded (đăng nhập), hoặc FormData (tải ảnh lên) */
   body?: unknown;
   signal?: AbortSignal;
   /** Thời gian chờ riêng (ms); mặc định REQUEST_TIMEOUT_MS. Chỉ /chat dùng lâu hơn (AI có thể mất tới ~30 giây). */
@@ -54,9 +54,11 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
 
   const { method = "GET", body, signal, timeoutMs = REQUEST_TIMEOUT_MS } = options;
   const isForm = body instanceof URLSearchParams;
+  // FormData: để fetch tự đặt Content-Type multipart kèm boundary
+  const isMultipart = typeof FormData !== "undefined" && body instanceof FormData;
   const sentToken = accessToken;
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) {
+  if (body !== undefined && !isMultipart) {
     headers["Content-Type"] = isForm ? "application/x-www-form-urlencoded" : "application/json";
   }
   if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
@@ -75,7 +77,8 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
     response = await fetch(`${apiConfig.apiUrl}${endpoint}`, {
       method,
       headers,
-      body: body === undefined ? undefined : isForm ? body.toString() : JSON.stringify(body),
+      body:
+        body === undefined ? undefined : isMultipart ? (body as FormData) : isForm ? body.toString() : JSON.stringify(body),
       signal: controller.signal,
     });
   } catch (err) {
@@ -103,6 +106,9 @@ export const apiClient = {
   put: <T>(endpoint: string, body: unknown) => request<T>(endpoint, { method: "PUT", body }),
   patch: <T>(endpoint: string, body: unknown) => request<T>(endpoint, { method: "PATCH", body }),
   delete: <T>(endpoint: string) => request<T>(endpoint, { method: "DELETE" }),
+  /** Gửi multipart (tải ảnh); timeoutMs riêng vì máy chủ còn gọi mô hình. */
+  postForm: <T>(endpoint: string, form: FormData, timeoutMs?: number) =>
+    request<T>(endpoint, { method: "POST", body: form, timeoutMs }),
 };
 
 /** Câu lỗi để hiện cho người dùng. */

@@ -7,7 +7,12 @@ import {
   type FoodSearchResult,
   type MealEntry,
   type MealType,
+  type PhotoAnalysis,
+  type PhotoScanStatus,
 } from "./types/meals";
+
+/** Máy chủ còn gọi mô hình (tối đa 45 giây) sau khi nhận ảnh. */
+const PHOTO_TIMEOUT_MS = 70_000;
 
 /** Tương đương foodsApi/mealsApi của frontend/src/lib/meals.ts. */
 export const foodsApi = {
@@ -29,4 +34,18 @@ export const mealsApi = {
   update: (id: string, data: { grams?: number; meal_type?: MealType }) =>
     apiClient.patch<MealEntry>(`/meals/${encodeURIComponent(id)}`, data),
   remove: (id: string) => apiClient.delete<void>(`/meals/${encodeURIComponent(id)}`),
+};
+
+/** Quét ảnh bữa ăn: đồng ý gửi ảnh, lượt còn lại, nhận diện (giống photoApi của frontend/src/lib/meals.ts). */
+export const photoApi = {
+  status: (signal?: AbortSignal) => apiClient.get<PhotoScanStatus>("/meals/photo-consent", signal),
+  consent: () => apiClient.put<PhotoScanStatus>("/meals/photo-consent", { consent: true }),
+  revoke: () => apiClient.delete<PhotoScanStatus>("/meals/photo-consent"),
+  /** `uri` là tệp ảnh tạm do expo-image-picker trả (app không tự lưu ảnh ở đâu khác). */
+  analyze: (photo: { uri: string; mimeType: string; name: string }) => {
+    const form = new FormData();
+    // React Native: phần tệp là { uri, name, type }
+    form.append("file", { uri: photo.uri, name: photo.name, type: photo.mimeType } as unknown as Blob);
+    return apiClient.postForm<PhotoAnalysis>("/meals/analyze-photo", form, PHOTO_TIMEOUT_MS);
+  },
 };

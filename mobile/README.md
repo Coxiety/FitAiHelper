@@ -69,8 +69,15 @@ Gói đã thêm sau bộ khung ban đầu (đều cài bằng lệnh trên):
 | `@react-native-community/datetimepicker` | Lịch chọn ngày ở tab Ăn uống |
 | `@expo/vector-icons` | Icon cho các tab |
 | `expo-font` | Phụ thuộc bắt buộc của `@expo/vector-icons` (thiếu thì expo-doctor báo lỗi) |
+| `expo-image-picker` (~58.0.10) | Chụp hoặc chọn ảnh bữa ăn để quét (thẻ "Quét ảnh" ở màn thêm món) |
 
-`datetimepicker` và `expo-font` có thêm plugin trong `app.json`. Cả bốn gói đều có sẵn trong Expo Go SDK 58, không cần bản build riêng.
+`datetimepicker`, `expo-font` và `expo-image-picker` có thêm plugin trong `app.json`. Cả năm gói đều có sẵn trong Expo Go SDK 58, không cần bản build riêng.
+
+**Quyền camera và thư viện ảnh** (plugin `expo-image-picker` trong `app.json`): câu xin quyền tiếng Việt cho camera
+(`cameraPermission`) và thư viện ảnh (`photosPermission`); quyền micro tắt (`microphonePermission: false`, app không
+quay video). App chỉ xin quyền camera khi bấm "Chụp ảnh"; "Chọn từ thư viện" dùng bộ chọn ảnh của hệ thống nên thường
+không cần quyền thư viện. Câu xin quyền trong `app.json` chỉ có hiệu lực ở bản build riêng (development build / EAS);
+trong Expo Go, hộp xin quyền là của Expo Go.
 
 ## Đã có
 
@@ -98,7 +105,14 @@ Gói đã thêm sau bộ khung ban đầu (đều cài bằng lệnh trên):
   - Xem theo ngày: ‹ ›, "Về hôm nay", hoặc chạm vào ngày để mở lịch. **Lịch không cho chọn sau hôm nay** (giờ Việt Nam), giống nút ›.
   - Sửa số gam (từ 1 đến 5000, chấp nhận dấu phẩy).
   - Xoá món, có hỏi xác nhận.
-  - Thêm món: tìm thực phẩm, chọn bữa, nhập số gam.
+  - Thêm món, ba thẻ:
+    - "Tìm theo tên": tìm thực phẩm, chọn bữa, nhập số gam.
+    - "Duyệt danh mục": chọn nhóm thực phẩm (chip cuộn ngang), "Xem thêm" theo trang, chọn món rồi nhập số gam như trên.
+    - "Quét ảnh": lần đầu hiện câu thông báo của server (ảnh gửi tới Google Gemini để nhận diện, FitAI không lưu ảnh,
+      xoá EXIF/GPS trước khi gửi) và chỉ quét sau khi bấm Đồng ý (rút lại được). Chụp ảnh hoặc chọn từ thư viện; mỗi
+      món hiện số gam ước lượng (sửa được) kèm câu "ảnh 2D chỉ tương đối"; món mơ hồ hoặc chỉ có dạng sống phải tự chọn
+      mục; món không có trong bảng thì bỏ. Không món nào tự lưu: bấm "Lưu N món" mới ghi (qua `POST /meals`, server
+      tính số liệu). Có số lượt còn lại trong ngày (mặc định 10) và câu báo khi hết lượt.
 - **Tập luyện:**
   - Cảnh báo bệnh lý về tập luyện và cảnh báo chung trên mọi màn tập luyện, kèm dòng nhắc tập cùng người lớn khi tuổi 13–17. Người có bệnh không bị chặn. (Không có hộp lưu ý an toàn chung: đã bỏ cả ở web.)
   - Gợi ý chương trình theo kinh nghiệm tập.
@@ -127,6 +141,11 @@ Mỗi khối dữ liệu tải riêng và có nút Thử lại. Kéo xuống đ�
 - **Chat không có dòng chảy (streaming), giống web.** Câu trả lời chỉ hiện khi AI trả lời xong; app chờ tối đa 60 giây cho `POST /chat` (các request khác 10 giây). Rời màn Chat trong lúc chờ thì mất câu trả lời đang chờ (web cũng vậy); server vẫn lưu nếu AI trả lời xong, mở lại phiên là thấy.
 - **Markdown chỉ hỗ trợ phần hay gặp:** đoạn văn, xuống dòng, đậm, nghiêng, danh sách, tiêu đề, trích dẫn, code, liên kết. Bảng và Markdown lạ hiện thành chữ thường; HTML và ảnh bị bỏ.
 - **Hết lượt Gemini** (gói miễn phí khoảng 20 lượt mỗi ngày, một câu hỏi có thể tốn nhiều lượt khi AI gọi công cụ): server trả 503, app hiện câu "Dịch vụ AI tạm thời không khả dụng…". Lượt dùng chung với web.
+- **Quét ảnh gửi ảnh tới Google.** Ảnh chỉ rời máy khi người dùng đã đồng ý và bấm quét. App chọn ảnh với `quality: 0.7`,
+  `exif: false` (iOS trả bản JPEG tương thích thay cho HEIC); server mới là nơi xoá EXIF/GPS và thu nhỏ ảnh (cạnh dài
+  1280 px) trước khi gửi mô hình. Ảnh tạm do bộ chọn tạo nằm trong bộ nhớ đệm của app (hệ điều hành tự dọn); app
+  không lưu ảnh ở nơi khác. Ảnh lớn hơn 5 MB sau khi nén bị từ chối (server trả 413, app hiện câu "Ảnh quá lớn…").
+  Mỗi lần quét chờ tối đa 70 giây. Lượt quét (mặc định 10 mỗi ngày) dùng chung với web.
 - **Kiểu dữ liệu có thể lệch với web và backend.** Các kiểu và hàm thuần trong `src/api/types/` (auth, medical, meals, progress, training, chat, citations) và các quy tắc chép theo component của web (onboarding, số đo, biểu đồ trong `src/lib/`) đều được chép tay, đầu mỗi file ghi rõ nguồn. Khi web hoặc backend đổi, phải chép lại bằng tay.
 
 ## Cấu trúc
@@ -135,12 +154,13 @@ Mỗi khối dữ liệu tải riêng và có nút Thử lại. Kéo xuống đ�
 src/
   app/              # màn hình (expo-router): login, register, connection, onboarding, add-meal, body-metrics,
                     #   (tabs)/{index,meals,chat,training}, program/[slug], program/[slug]/day/[n]
-  api/              # client.ts (fetch + Bearer + ApiError + 401, thời gian chờ riêng từng request), các hàm gọi API
+  api/              # client.ts (fetch + Bearer + ApiError + 401, thời gian chờ riêng từng request, FormData cho
+                    #   tải ảnh), các hàm gọi API
   api/types/        # kiểu và hàm thuần chép tay từ frontend/src/lib/ (kể cả chat, citations)
   auth/             # AuthContext, lưu token
-  components/       # dùng chung (ui), ăn uống (kèm lịch chọn ngày), tổng quan (kèm biểu đồ), tập luyện, hồ sơ,
+  components/       # dùng chung (ui), ăn uống (kèm lịch chọn ngày, FoodBrowser, PhotoScan), tổng quan (kèm biểu đồ), tập luyện, hồ sơ,
                     #   chat (ChatBubble, ChatMarkdown, SessionsModal), HealthNotice
-  lib/              # hàm thuần (ngày, số gam, onboarding, số đo, biểu đồ, markdown, chat), useLoader,
+  lib/              # hàm thuần (ngày, số gam, danh sách xem lại sau khi quét ảnh, onboarding, số đo, biểu đồ, markdown, chat), useLoader,
                     #   useWriteAction, useScreenReload
-  config.ts         # đọc EXPO_PUBLIC_API_URL, thời gian chờ (10 giây; /chat 60 giây)
+  config.ts         # đọc EXPO_PUBLIC_API_URL, thời gian chờ (10 giây; /chat 60 giây; quét ảnh 70 giây ở api/meals.ts)
 ```
