@@ -15,7 +15,9 @@ from api.dependencies.auth import get_current_user
 from api.schemas.meals import (
     DailySummaryOut,
     DayMealsOut,
+    LabelAnalysisOut,
     LabelMealCreate,
+    LabelNutrientsOut,
     MealCreate,
     MealOut,
     MealUpdate,
@@ -32,9 +34,9 @@ from models.food import Food
 from models.meal_log import MealLog, MealType
 from models.user import User
 from services import meals as meal_service
-from services import meal_vision, photo_quota
+from services import label_vision, meal_vision, photo_quota
 from services.foods.lookup import FoodLookupError
-from services.meal_photo import ALLOWED_MIME, PhotoError, PhotoTooLarge, read_limited, sanitize_photo
+from services.meal_photo import ALLOWED_MIME, CleanPhoto, PhotoError, PhotoTooLarge, read_limited, sanitize_photo
 
 router = APIRouter(prefix="/meals", tags=["Meals"])
 
@@ -42,7 +44,8 @@ NOT_FOUND = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không 
 
 PHOTO_PROVIDER = "Google (mô hình Gemini)"
 PHOTO_NOTICE = (
-    "Khi quét, ảnh bạn chọn được gửi tới Google (mô hình Gemini) để nhận diện món ăn. Trước khi gửi, FitAI thu nhỏ "
+    "Khi quét, ảnh bữa ăn hoặc nhãn dinh dưỡng bạn chọn được gửi tới Google (mô hình Gemini) để nhận diện món ăn "
+    "hoặc đọc số trên nhãn. Trước khi gửi, FitAI thu nhỏ "
     "ảnh và xoá thông tin đi kèm (EXIF, gồm vị trí GPS). FitAI không lưu ảnh xuống đĩa hay cơ sở dữ liệu và không "
     "ghi ảnh hay nội dung ảnh vào nhật ký hệ thống. Google xử lý ảnh theo điều khoản Gemini API và có thể dùng "
     "nội dung gửi lên để cải thiện sản phẩm (tùy gói dịch vụ bạn đang dùng). Đừng chụp mặt người, giấy tờ hay "
@@ -172,6 +175,31 @@ NO_CONSENT_TEXT = ("Bạn cần đọc thông báo và đồng ý gửi ảnh t�
                    "Bạn vẫn có thể tìm hoặc duyệt danh mục để ghi món.")
 
 
+async def _accept_photo(file: UploadFile, user: User, db: AsyncSession) -> tuple[CleanPhoto, int]:
+    """Bước chung của quét ảnh món và quét nhãn: đồng ý (403) → đọc ảnh ≤ MEAL_PHOTO_MAX_BYTES (413) → làm sạch:
+    chỉ JPEG/PNG/WebP, xoá EXIF/GPS, thu nhỏ (415/413) → trừ một lượt hôm nay, DÙNG CHUNG cho hai loại quét (429;
+    ảnh lỗi ở bước trước KHÔNG tốn lượt). Trả (ảnh đã làm sạch, số lượt còn lại). Không lưu ảnh."""
+    if await photo_quota.get_photo_consent(db, user.id) is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_CONSENT_TEXT)
+    try:
+        raw = await read_limited(file, settings.MEAL_PHOTO_MAX_BYTES)
+        photo = await run_in_threadpool(sanitize_photo, raw)
+    except PhotoError as exc:
+        code = (status.HTTP_413_REQUEST_ENTITY_TOO_LARGE if isinstance(exc, PhotoTooLarge)
+                else status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+        raise HTTPException(status_code=code, detail=str(exc))
+    finally:
+        await file.close()
+    del raw
+
+    try:
+        remaining = await photo_quota.reserve_scan(db, user.id, settings.MEAL_PHOTO_DAILY_LIMIT)
+    except photo_quota.PhotoQuotaExceeded as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+    await db.commit()   # lượt tính ngay cả khi gọi mô hình lỗi (không cho gọi lặp vô hạn)
+    return photo, remaining
+
+
 def _photo_item(item: meal_vision.AnalyzedItem) -> PhotoItemOut:
     d = item.detected
     return PhotoItemOut(
@@ -198,25 +226,7 @@ async def analyze_photo(
     Thứ tự: đồng ý (403) → đọc ảnh ≤ MEAL_PHOTO_MAX_BYTES (413) → làm sạch: chỉ JPEG/PNG/WebP, xoá EXIF/GPS, thu
     nhỏ (415/413) → trừ một lượt hôm nay (429; ảnh lỗi ở bước trước KHÔNG tốn lượt) → gửi ảnh ĐÃ làm sạch cho mô
     hình (503 câu chung; trả lời sai dạng → 422) → mỗi thành phần tự chọn mục (meal_vision.pick_for_photo) → không có món nào (422)."""
-    if await photo_quota.get_photo_consent(db, current_user.id) is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_CONSENT_TEXT)
-    try:
-        raw = await read_limited(file, settings.MEAL_PHOTO_MAX_BYTES)
-        photo = await run_in_threadpool(sanitize_photo, raw)
-    except PhotoError as exc:
-        code = (status.HTTP_413_REQUEST_ENTITY_TOO_LARGE if isinstance(exc, PhotoTooLarge)
-                else status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
-        raise HTTPException(status_code=code, detail=str(exc))
-    finally:
-        await file.close()
-    del raw
-
-    try:
-        remaining = await photo_quota.reserve_scan(db, current_user.id, settings.MEAL_PHOTO_DAILY_LIMIT)
-    except photo_quota.PhotoQuotaExceeded as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
-    await db.commit()   # lượt tính ngay cả khi gọi mô hình lỗi (không cho gọi lặp vô hạn)
-
+    photo, remaining = await _accept_photo(file, current_user, db)
     try:
         parsed = await meal_vision.call_model(model, photo)
     except (meal_vision.VisionUnavailable, meal_vision.VisionUnreadable) as exc:
@@ -237,6 +247,35 @@ async def analyze_photo(
                                       serving_grams=d.serving_grams) for d in dishes],
         extras=extras, extras_note=meal_vision.EXTRAS_NOTE, portion_note=meal_vision.PORTION_NOTE,
         disclaimer=meal_vision.PHOTO_ACCURACY_DISCLAIMER, remaining_today=remaining)
+
+
+@router.post("/analyze-label", response_model=LabelAnalysisOut)
+async def analyze_label(
+    file: UploadFile = File(..., description="Ảnh JPEG / PNG / WebP của bảng thông tin dinh dưỡng trên bao bì"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    model: meal_vision.VisionModel = Depends(meal_vision.get_vision_model),
+):
+    """Đọc nhãn dinh dưỡng bao bì. KHÔNG ghi nhật ký và KHÔNG lưu ảnh: người dùng xem, sửa rồi tự lưu qua
+    POST /meals/from-label.
+
+    Thứ tự lỗi giống /analyze-photo (đồng ý 403 → 413 → 415 → lượt 429, dùng chung 10 lượt/ngày) → mô hình (503 câu
+    chung) → không đọc được nhãn / trả lời sai dạng (422) hoặc không phải nhãn (422, câu khác); hai trường hợp 422 VẪN
+    tính lượt. Quy đổi kJ, cột trên 100, kẹp giới hạn và cảnh báo do server làm (services/label_vision.py)."""
+    photo, remaining = await _accept_photo(file, current_user, db)
+    try:
+        reading = await label_vision.call_model(model, photo)
+    except meal_vision.VisionUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except (label_vision.LabelUnreadable, label_vision.NotALabel) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    return LabelAnalysisOut(
+        product_name=reading.product_name, unit=reading.unit, serving_text=reading.serving_text,
+        serving_amount=reading.serving_amount, basis=reading.basis,
+        nutrients=LabelNutrientsOut(**reading.nutrients), energy_from_kj=reading.energy_from_kj,
+        needs_serving_amount=reading.needs_serving_amount, uncertain_fields=reading.uncertain_fields,
+        warnings=reading.warnings, notes=reading.notes, disclaimer=label_vision.DISCLAIMER,
+        remaining_today=remaining)
 
 
 @router.patch("/{meal_id}", response_model=MealOut)

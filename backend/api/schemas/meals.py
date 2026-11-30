@@ -287,6 +287,36 @@ class PhotoDishOption(BaseModel):
     serving_grams: Optional[float] = Field(None, description="Số gam của khẩu phần đó (giả định của người nhập)")
 
 
+class LabelNutrientsOut(BaseModel):
+    """Số liệu đọc từ nhãn theo `basis`; None = không in / không đọc được / vượt mức (đã bỏ trống)."""
+    energy_kcal: Optional[float] = None
+    protein_g: Optional[float] = None
+    fat_g: Optional[float] = None
+    carb_g: Optional[float] = Field(None, description="Carb theo nhãn, có thể gồm xơ")
+    fiber_g: Optional[float] = None
+
+
+class LabelAnalysisOut(BaseModel):
+    """Kết quả đọc nhãn cho biểu mẫu xác nhận (CHƯA ghi). Lưu qua POST /meals/from-label sau khi người dùng xem và
+    sửa. Mọi câu hiển thị (notes, warnings, disclaimer) do backend trả để web và app giống nhau."""
+    product_name: Optional[str] = None
+    unit: Literal["g", "ml"]
+    serving_text: Optional[str] = None
+    serving_amount: Optional[float] = Field(None, description="Số g/ml của một khẩu phần theo nhãn")
+    basis: Literal["per_100", "per_serving"] = Field(
+        description="per_100 = nutrients trên 100 g/ml; per_serving = theo khẩu phần, CHỈ khi thiếu serving_amount")
+    nutrients: LabelNutrientsOut
+    energy_from_kj: bool = Field(description="Năng lượng đã đổi từ kJ (chia 4,184)")
+    needs_serving_amount: bool = Field(description="Phải nhập số g/ml của một khẩu phần trước khi lưu")
+    uncertain_fields: list[str] = Field(default_factory=list,
+                                        description="Trường đọc chưa chắc (tô vàng): energy_kcal, protein_g, fat_g, "
+                                                    "carb_g, fiber_g, serving_amount, unit, product_name")
+    warnings: list[str] = Field(default_factory=list, description="Cảnh báo kiểm tra (không chặn việc lưu)")
+    notes: list[str] = Field(default_factory=list, description="Ghi chú: carb theo nhãn, ml, đổi từ kJ...")
+    disclaimer: str
+    remaining_today: int
+
+
 class PhotoAnalysisOut(BaseModel):
     photo_type: Literal["dish"] = "dish"
     dish_name: Optional[str] = Field(None, description="Tên món mô hình nhận ra (vd. 'cơm tấm sườn')")

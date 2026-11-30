@@ -117,7 +117,7 @@ async def test_status_defaults_and_notice(client):
     assert body["max_bytes"] == settings.MEAL_PHOTO_MAX_BYTES
     assert body["accepted_types"] == ["image/jpeg", "image/png", "image/webp"]
     assert body["provider"] == "Google (mô hình Gemini)"
-    for phrase in ("gửi tới Google", "EXIF", "GPS", "không lưu ảnh", "rút lại"):
+    for phrase in ("ảnh bữa ăn hoặc nhãn dinh dưỡng", "gửi tới Google", "EXIF", "GPS", "không lưu ảnh", "rút lại"):
         assert phrase in body["notice"]
 
 
