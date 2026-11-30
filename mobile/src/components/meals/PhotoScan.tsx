@@ -5,8 +5,10 @@
  *   2. Chụp (camera, xin quyền khi cần) hoặc chọn từ thư viện (bộ chọn của hệ thống, không cần quyền thư viện) bằng
  *      expo-image-picker: chỉ ảnh, quality 0.7, exif: false, iOS trả bản JPEG tương thích. Server vẫn tự xoá EXIF/GPS
  *      và thu nhỏ lại (chốt chặn chính). Ảnh tạm của bộ chọn nằm trong bộ nhớ đệm của app; app không lưu ảnh ở đâu khác.
- *   3. Xem lại: số gam là ƯỚC LƯỢNG (sửa được); món mơ hồ / chỉ có dạng sống phải tự chọn mục; món không có trong bảng
- *      bị bỏ. Không dòng nào được tự lưu.
+ *   3. Xem lại (G11, giống web G10): mục CHỌN SẴN khi server chắc; "Đổi" mở các mục khác (mục gần giống đóng sẵn) và ô
+ *      tìm món khác; nút "Bỏ" / "Hoàn tác" (không dùng vuốt: chưa có react-native-gesture-handler). Từ nhiều nghĩa, chỉ
+ *      có dạng sống, chưa có trong dữ liệu: không chọn sẵn. Số gam ƯỚC LƯỢNG, sửa bằng ô nhập hoặc nút ±. Tổng kcal ở
+ *      đầu; đồ ăn kèm chỉ ghi chú, chưa tính. Món gộp là lựa chọn "Ghi cả món". Không dòng nào được tự lưu.
  *   4. "Lưu N món" → POST /meals từng món (server tính số liệu). Lỗi giữa chừng: dòng đã lưu được đánh dấu.
  *
  * Phỏng theo Coxiety/FitAiHelper@6bd9281, 4e8dafb (Hai Dong Nguyen): mobile/src/app/scan-meal.tsx (chụp/chọn ảnh,
@@ -15,10 +17,10 @@
  */
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Keyboard, Pressable, Text, TextInput, View } from "react-native";
 
 import { ApiError } from "@/api/client";
-import { mealsApi, photoApi } from "@/api/meals";
+import { foodsApi, mealsApi, photoApi } from "@/api/meals";
 import {
   formatValue,
   MEAL_TYPES,
@@ -27,11 +29,21 @@ import {
   type FoodSearchItem,
   type MealType,
   type PhotoAnalysis,
+  type PhotoDishOption,
   type PhotoScanStatus,
 } from "@/api/types/meals";
-import { Button, colors, ErrorRetry, Notice, SmallButton, styles } from "@/components/ui";
+import { Badge, Button, colors, ErrorRetry, Notice, SmallButton, styles } from "@/components/ui";
 import { parseGrams } from "@/lib/grams";
-import { buildPhotoDraft, rowReady, type PhotoDraftRow } from "@/lib/photoDraft";
+import {
+  buildDishRow,
+  buildPhotoDraft,
+  GRAM_STEPS,
+  photoMealTotal,
+  rowReady,
+  splitOptions,
+  stepGrams,
+  type PhotoDraftRow,
+} from "@/lib/photoDraft";
 import { PreparationBadge, SourceBadge } from "./FoodSearch";
 
 /** Câu lỗi của server cho các mã đã biết (đều là câu chung, không chứa chi tiết nội bộ); lỗi mạng giữ câu của client. */
@@ -111,8 +123,8 @@ function OptionChip({ food, active, onPick }: { food: FoodSearchItem; active: bo
       style={({ pressed }) => ({
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: active ? colors.brand : colors.warnBorder,
-        backgroundColor: active ? colors.brand : pressed ? "#fef3c7" : colors.white,
+        borderColor: active ? colors.brand : colors.border,
+        backgroundColor: active ? colors.brand : pressed ? "#f3f4f6" : colors.white,
         paddingHorizontal: 10,
         paddingVertical: 6,
       })}
@@ -124,58 +136,195 @@ function OptionChip({ food, active, onPick }: { food: FoodSearchItem; active: bo
   );
 }
 
+function Chips({ foods, chosenId, onPick }: { foods: FoodSearchItem[]; chosenId?: number; onPick: (f: FoodSearchItem) => void }) {
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {foods.map((o) => (
+        <OptionChip key={o.id} food={o} active={chosenId === o.id} onPick={() => onPick(o)} />
+      ))}
+    </View>
+  );
+}
+
+/** Bảng "Đổi": mục khác của thành phần (mục gần giống để riêng, đóng sẵn) + ô tìm món khác (GET /foods). */
+function ChangePanel({ row, onPick }: { row: PhotoDraftRow; onPick: (food: FoodSearchItem) => void }) {
+  const { matches, similar } = splitOptions(row.item?.options ?? []);
+  const [showSimilar, setShowSimilar] = useState(false);
+  const [q, setQ] = useState(row.item?.name ?? "");
+  const [found, setFound] = useState<FoodSearchItem[] | null>(null);
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const search = async () => {
+    const text = q.trim();
+    if (!text || loading) return;
+    Keyboard.dismiss();
+    setLoading(true);
+    setMessage("");
+    try {
+      const res = await foodsApi.search(text);
+      if (res.status === "ambiguous" && res.ambiguity) {
+        setFound([]);
+        setMessage(
+          `“${res.ambiguity.term}” có nhiều nghĩa: ${res.ambiguity.meanings.map((m) => m.label).join("; ")}. Hãy gõ cụ thể hơn.`,
+        );
+      } else {
+        setFound(res.items);
+        if (res.raw_only) setMessage(res.raw_only.note);
+        else if (res.items.length === 0) setMessage("Không tìm thấy mục nào.");
+        else if (res.items.every((i) => i.is_suggestion)) setMessage("Không có mục đúng tên; các mục dưới chỉ gần giống (thực phẩm khác).");
+      }
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 401)) setMessage("Không tìm được lúc này. Vui lòng thử lại.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <View style={{ gap: 8, borderRadius: 8, backgroundColor: "#f9fafb", padding: 8 }}>
+      {matches.length > 0 ? <Chips foods={matches} chosenId={row.chosen?.id} onPick={onPick} /> : null}
+      {similar.length > 0 ? (
+        <View style={{ gap: 6 }}>
+          <SmallButton
+            title={`${showSimilar ? "Ẩn" : "Xem"} mục gần giống (thực phẩm khác) · ${similar.length}`}
+            tone="muted"
+            onPress={() => setShowSimilar((v) => !v)}
+          />
+          {showSimilar ? <Chips foods={similar} chosenId={row.chosen?.id} onPick={onPick} /> : null}
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+        <TextInput
+          accessibilityLabel="Tìm món khác theo tên"
+          placeholder="Tìm món khác theo tên"
+          value={q}
+          onChangeText={setQ}
+          onSubmitEditing={() => void search()}
+          returnKeyType="search"
+          style={[styles.input, { flex: 1, paddingVertical: 6 }]}
+        />
+        <SmallButton title={loading ? "Đang tìm…" : "Tìm"} onPress={() => void search()} disabled={loading} />
+      </View>
+      {message ? <Text style={{ color: colors.warnText, fontSize: 12 }}>{message}</Text> : null}
+      {found && found.length > 0 ? <Chips foods={found} chosenId={row.chosen?.id} onPick={onPick} /> : null}
+    </View>
+  );
+}
+
+function StepButton({ delta, disabled, onPress }: { delta: number; disabled: boolean; onPress: () => void }) {
+  const title = delta > 0 ? `+${delta}` : String(delta);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${delta > 0 ? "Thêm" : "Bớt"} ${Math.abs(delta)} gam`}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => ({
+        borderRadius: 6,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: pressed ? "#f3f4f6" : colors.white,
+        paddingHorizontal: 8,
+        paddingVertical: 6,
+        opacity: disabled ? 0.5 : 1,
+      })}
+    >
+      <Text style={{ fontSize: 13, color: colors.text }}>{title}</Text>
+    </Pressable>
+  );
+}
+
 function DraftRow({ row, onChange }: { row: PhotoDraftRow; onChange: (patch: Partial<PhotoDraftRow>) => void }) {
   const { item, chosen } = row;
   const grams = parseGrams(row.gramsText);
-  const canInclude = chosen !== null && !row.saved;
+  const autoPicked = item?.status === "match" && chosen?.id === item.food?.id;
+  // Chưa có mục nào được chọn thì mở sẵn bảng "Đổi" để người dùng chọn / tìm
+  const [changing, setChanging] = useState(chosen === null);
+
+  if (!row.include) {
+    return (
+      <View style={[styles.card, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderStyle: "dashed" }]}>
+        <Text style={[styles.muted, { textDecorationLine: "line-through", flex: 1 }]}>{row.label}</Text>
+        <SmallButton title="Hoàn tác" onPress={() => onChange({ include: true })} />
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.card, { gap: 8 }, row.saved && { borderColor: "#bbf7d0", backgroundColor: "#f0fdf4" }]}>
       <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
-        <Checkbox
-          checked={row.include && canInclude}
-          disabled={!canInclude}
-          label={`Lưu ${item.display_name}`}
-          onToggle={() => onChange({ include: !row.include })}
-        />
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[styles.text, { fontWeight: "600", color: colors.text }]}>{item.display_name}</Text>
-          <Text style={styles.muted}>Tên dùng để tra: {item.query}</Text>
+          <Text style={[styles.text, { fontWeight: "600", color: colors.text }]}>{row.label}</Text>
+          {item ? (
+            <Text style={styles.muted}>
+              Trong ảnh: {item.display_name}
+              {item.cooking && item.cooking !== "không rõ" ? ` · ${item.cooking}` : ""}
+            </Text>
+          ) : null}
         </View>
-        {row.saved ? <Text style={{ color: colors.brand, fontSize: 12, fontWeight: "600" }}>Đã lưu</Text> : null}
+        {row.saved ? (
+          <Text style={{ color: colors.brand, fontSize: 12, fontWeight: "600" }}>Đã lưu</Text>
+        ) : (
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <SmallButton
+              title={chosen ? "Đổi" : item?.status === "choose" ? "Chọn mục" : "Tìm món khác"}
+              onPress={() => setChanging((v) => !v)}
+            />
+            <SmallButton title="Bỏ" tone="muted" accessibilityLabel={`Bỏ ${row.label}`} onPress={() => onChange({ include: false })} />
+          </View>
+        )}
       </View>
 
-      {item.note ? <Notice kind="warn">{item.note}</Notice> : null}
-
-      {item.options.length > 0 && !row.saved ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {item.options.map((o) => (
-            <OptionChip key={o.id} food={o} active={chosen?.id === o.id} onPick={() => onChange({ chosen: o, include: true })} />
-          ))}
-        </View>
-      ) : null}
-
       {chosen ? (
-        <View style={{ gap: 6 }}>
+        <View style={{ gap: 4 }}>
           <Text style={[styles.text, { color: colors.text }]}>{chosen.name_vi}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
             <PreparationBadge value={chosen.preparation} />
             <SourceBadge label={chosen.source.label} />
+            {autoPicked ? <Badge text="chọn sẵn" bg="#ecfdf5" fg={colors.brandDark} /> : null}
+            {autoPicked && item?.approximate ? <Badge text="gần đúng: loài khác" bg={colors.warnBg} fg={colors.warnText} /> : null}
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={styles.label}>Số gam (ước lượng)</Text>
+        </View>
+      ) : null}
+      {item?.note && (!chosen || autoPicked) ? <Notice kind="warn">{item.note}</Notice> : null}
+
+      {changing && !row.saved ? (
+        <ChangePanel
+          row={row}
+          onPick={(food) => {
+            onChange({ chosen: food });
+            setChanging(false);
+          }}
+        />
+      ) : null}
+
+      {chosen ? (
+        <View style={{ gap: 6 }}>
+          <Text style={styles.label}>
+            Số gam (ước lượng{item?.grams_source === "default" ? ", khẩu phần mặc định" : ""})
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            {GRAM_STEPS.filter((d) => d < 0).map((d) => (
+              <StepButton key={d} delta={d} disabled={row.saved} onPress={() => onChange({ gramsText: stepGrams(row.gramsText, d) })} />
+            ))}
             <TextInput
-              accessibilityLabel={`Số gam ${item.display_name}`}
+              accessibilityLabel={`Số gam ${row.label}`}
               value={row.gramsText}
               onChangeText={(t) => onChange({ gramsText: t })}
               keyboardType="decimal-pad"
               selectTextOnFocus
               editable={!row.saved}
-              style={[styles.input, { width: 100, paddingVertical: 6 }]}
+              style={[styles.input, { width: 72, paddingVertical: 6, textAlign: "center" }]}
             />
+            {GRAM_STEPS.filter((d) => d > 0).map((d) => (
+              <StepButton key={d} delta={d} disabled={row.saved} onPress={() => onChange({ gramsText: stepGrams(row.gramsText, d) })} />
+            ))}
           </View>
           {grams !== null ? (
             <Text style={{ color: colors.brandDark, fontSize: 12 }}>
-              Sẽ ghi: {formatValue(scalePreview(chosen.per_100g.energy_kcal, grams), "kcal")} · protein{" "}
+              ≈ {formatValue(scalePreview(chosen.per_100g.energy_kcal, grams), "kcal")} · protein{" "}
               {formatValue(scalePreview(chosen.per_100g.protein_g, grams), "g")} · chất béo{" "}
               {formatValue(scalePreview(chosen.per_100g.fat_g, grams), "g")} · carb{" "}
               {formatValue(scalePreview(chosen.per_100g.carb_g, grams), "g")}
@@ -185,6 +334,29 @@ function DraftRow({ row, onChange }: { row: PhotoDraftRow; onChange: (patch: Par
           ) : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** Tổng kcal của bữa (ước lượng), đồ ăn kèm chưa tính, ghi chú về số gam. */
+function MealTotal({ result, rows }: { result: PhotoAnalysis; rows: PhotoDraftRow[] }) {
+  const total = photoMealTotal(rows);
+  return (
+    <View style={[styles.card, { gap: 4, backgroundColor: "#ecfdf5", borderColor: "#a7f3d0" }]}>
+      {result.dish_name ? <Text style={styles.muted}>Món nhận ra: {result.dish_name}</Text> : null}
+      <Text style={{ fontSize: 17, fontWeight: "700", color: colors.text }}>
+        Tổng bữa (ước lượng): {total.kcal.toLocaleString("vi-VN")} kcal
+      </Text>
+      <Text style={styles.muted}>
+        Tính từ {total.counted} món đã chọn
+        {total.pending > 0 ? ` · ${total.pending} món chưa chọn mục hoặc số gam chưa hợp lệ (chưa tính)` : ""}
+        {total.missing > 0 ? ` · ${total.missing} món không có số liệu năng lượng` : ""}.
+      </Text>
+      <Text style={[styles.text, { fontSize: 13, fontWeight: "600" }]}>
+        {result.extras_note}
+        {result.extras.length > 0 ? ` Trong ảnh có: ${result.extras.join(", ")}.` : ""}
+      </Text>
+      <Text style={styles.muted}>{result.portion_note}</Text>
     </View>
   );
 }
@@ -205,6 +377,9 @@ export function PhotoScan({
   const [error, setError] = useState("");
   const [result, setResult] = useState<PhotoAnalysis | null>(null);
   const [rows, setRows] = useState<PhotoDraftRow[]>([]);
+  // Món gộp đang dùng thay cho các thành phần; componentRows giữ các dòng thành phần để quay lại
+  const [dish, setDish] = useState<PhotoDishOption | null>(null);
+  const [componentRows, setComponentRows] = useState<PhotoDraftRow[]>([]);
   const [mealType, setMealType] = useState<MealType>(initialMealType);
   const [saving, setSaving] = useState(false);
 
@@ -239,6 +414,7 @@ export function PhotoScan({
       setStatus(await photoApi.revoke());
       setResult(null);
       setRows([]);
+      setDish(null);
     } catch (err) {
       if (!isUnauthorized(err)) setStatusError(errorText(err, "Không rút lại được đồng ý lúc này. Vui lòng thử lại."));
     } finally {
@@ -279,6 +455,7 @@ export function PhotoScan({
     }
     setResult(null);
     setRows([]);
+    setDish(null);
     setScanning(true);
     try {
       const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
@@ -300,6 +477,17 @@ export function PhotoScan({
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   const ready = rows.filter(rowReady);
+  const anySaved = rows.some((r) => r.saved);
+
+  const chooseDish = (option: PhotoDishOption) => {
+    setComponentRows(rows);
+    setRows([buildDishRow(option)]);
+    setDish(option);
+  };
+  const chooseComponents = () => {
+    setRows(componentRows);
+    setDish(null);
+  };
 
   const save = async () => {
     if (ready.length === 0 || saving) return;
@@ -312,7 +500,7 @@ export function PhotoScan({
       } catch (err) {
         if (isUnauthorized(err)) return;
         setError(
-          errorText(err, `Không lưu được "${row.item.display_name}". Các món đã lưu được đánh dấu; bấm Lưu để thử lại.`),
+          errorText(err, `Không lưu được "${row.label}". Các món đã lưu được đánh dấu; bấm Lưu để thử lại.`),
         );
         setSaving(false);
         return;
@@ -373,6 +561,28 @@ export function PhotoScan({
       {result ? (
         <View style={{ gap: 10 }}>
           <Notice kind="warn">{result.disclaimer}</Notice>
+          <MealTotal result={result} rows={rows} />
+          {result.dish_options.length > 0 && !anySaved ? (
+            <View style={[styles.card, { gap: 6 }]}>
+              {dish ? (
+                <>
+                  <Text style={styles.text}>
+                    Đang ghi cả món: {dish.food.name_vi} ({dish.food.source.label})
+                  </Text>
+                  <Button title="Tách thành phần" variant="secondary" onPress={chooseComponents} />
+                </>
+              ) : (
+                <>
+                  <Text style={styles.muted}>
+                    Bảng có món gộp do quản trị viên nhập; có thể ghi cả món thay cho các thành phần:
+                  </Text>
+                  {result.dish_options.map((d) => (
+                    <Button key={d.food.id} title={`Ghi cả món: ${d.food.name_vi}`} variant="secondary" onPress={() => chooseDish(d)} />
+                  ))}
+                </>
+              )}
+            </View>
+          ) : null}
           {rows.map((row) => (
             <DraftRow key={row.key} row={row} onChange={(patch) => updateRow(row.key, patch)} />
           ))}

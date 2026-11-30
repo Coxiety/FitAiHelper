@@ -194,21 +194,48 @@ export interface PhotoScanStatus {
 
 export type PhotoItemStatus = "match" | "choose" | "raw_only" | "not_found";
 
-/** Một món mô hình thấy trong ảnh, đã ghép với bảng thực phẩm. CHƯA ghi vào nhật ký. */
+/** Một thành phần mô hình thấy trong ảnh, đã ghép với bảng thực phẩm. CHƯA ghi vào nhật ký. */
 export interface PhotoItem {
+  /** Tên chung mô hình đọc (vd. "sườn") */
+  name: string;
+  /** Cách nấu mô hình NHÌN THẤY; "không rõ" / null = không chắc */
+  cooking: string | null;
+  /** Phần ăn nhìn thấy (vd. "1 miếng") hoặc khẩu phần mặc định */
   display_name: string;
+  /** Tên dùng để tra bảng (vd. "sườn nướng") */
   query: string;
-  /** Ước lượng từ ảnh 2D: người dùng phải xem và sửa */
+  /** Ước lượng: người dùng phải xem và sửa */
   estimated_grams: number;
+  /** model = mô hình ước từ ảnh 2D; default = khẩu phần mặc định của FitAI (ước lượng của nhóm) */
+  grams_source: "model" | "default";
   status: PhotoItemStatus;
+  /** exact = đúng tên / từ khoá đã duyệt; ranked = đứng đầu theo thứ tự ưu tiên */
+  pick_reason: "exact" | "ranked" | null;
+  /** Mục đã chọn chỉ gần đúng (loài khác) */
+  approximate: boolean;
+  /** Mục đã chọn sẵn (chỉ khi status = match) */
   food: FoodSearchItem | null;
+  /** Mục khác cho nút "Đổi"; is_suggestion = thực phẩm KHÁC (gần giống), không hiện mặc định */
   options: FoodSearchItem[];
   note: string | null;
 }
 
+/** Món gộp quản trị viên đã nhập khớp tên món: ghi cả món thay cho các thành phần. */
+export interface PhotoDishOption {
+  food: FoodSearchItem;
+  serving_label: string | null;
+  serving_grams: number | null;
+}
+
 export interface PhotoAnalysis {
   photo_type: "dish";
+  dish_name: string | null;
   items: PhotoItem[];
+  dish_options: PhotoDishOption[];
+  /** Đồ ăn kèm nhìn thấy: chỉ ghi chú, chưa tính kcal */
+  extras: string[];
+  extras_note: string;
+  portion_note: string;
   disclaimer: string;
   remaining_today: number;
 }

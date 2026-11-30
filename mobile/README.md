@@ -109,10 +109,14 @@ trong Expo Go, hộp xin quyền là của Expo Go.
     - "Tìm theo tên": tìm thực phẩm, chọn bữa, nhập số gam.
     - "Duyệt danh mục": chọn nhóm thực phẩm (chip cuộn ngang), "Xem thêm" theo trang, chọn món rồi nhập số gam như trên.
     - "Quét ảnh": lần đầu hiện câu thông báo của server (ảnh gửi tới Google Gemini để nhận diện, FitAI không lưu ảnh,
-      xoá EXIF/GPS trước khi gửi) và chỉ quét sau khi bấm Đồng ý (rút lại được). Chụp ảnh hoặc chọn từ thư viện; mỗi
-      món hiện số gam ước lượng (sửa được) kèm câu "ảnh 2D chỉ tương đối"; món mơ hồ hoặc chỉ có dạng sống phải tự chọn
-      mục; món không có trong bảng thì bỏ. Không món nào tự lưu: bấm "Lưu N món" mới ghi (qua `POST /meals`, server
-      tính số liệu). Có số lượt còn lại trong ngày (mặc định 10) và câu báo khi hết lượt.
+      xoá EXIF/GPS trước khi gửi) và chỉ quét sau khi bấm Đồng ý (rút lại được). Chụp ảnh hoặc chọn từ thư viện. Kết
+      quả: tổng kcal của bữa ở đầu (ước lượng; chưa tính nước chấm, đồ chua, mỡ hành), mỗi thành phần chính một dòng
+      với mục đã chọn sẵn khi server đủ chắc (nhãn "chọn sẵn", "gần đúng: loài khác"), nút "Đổi" (mục khác, mục gần
+      giống đóng sẵn, ô tìm món khác) và "Bỏ" / "Hoàn tác" (không dùng vuốt); từ nhiều nghĩa, chỉ có dạng sống, chưa có
+      trong dữ liệu thì không chọn sẵn. Số gam ước lượng sửa bằng ô nhập hoặc nút −25, −10, +10, +25 (khẩu phần mặc
+      định là ước lượng của nhóm). Món gộp có trong bảng (vd. "Cơm tấm sườn") là lựa chọn "Ghi cả món". Không món nào
+      tự lưu: bấm "Lưu N món" mới ghi (qua `POST /meals`, server tính số liệu). Có số lượt còn lại trong ngày (mặc định
+      10) và câu báo khi hết lượt.
 - **Tập luyện:**
   - Cảnh báo bệnh lý về tập luyện và cảnh báo chung trên mọi màn tập luyện, kèm dòng nhắc tập cùng người lớn khi tuổi 13–17. Người có bệnh không bị chặn. (Không có hộp lưu ý an toàn chung: đã bỏ cả ở web.)
   - Gợi ý chương trình theo kinh nghiệm tập.
