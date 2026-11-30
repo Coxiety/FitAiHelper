@@ -142,6 +142,6 @@ async def test_real_table_ambiguous_and_ref_lookup(db_session):
 
 
 async def test_real_table_cooked_dish_with_raw_only_data(db_session):
-    out = await rs.resolve_food(db_session, "xôi")
+    out = await rs.resolve_food(db_session, "cháo")
     assert out.status == rs.RAW_ONLY and out.reason == rs.REASON_RAW_TABLE and out.choices
     assert all(rs.food_preparation(f) is FoodPreparation.RAW for f in out.choices)

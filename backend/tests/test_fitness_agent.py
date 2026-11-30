@@ -583,14 +583,14 @@ from services.foods.lookup import RawOnlyFoodQuery  # noqa: E402
 
 
 async def test_cooked_dish_returns_raw_only_numbers_without_grams_or_sources():
-    rice = food("Gạo nếp cái", 14, name_en="Glutinous rice, milled", preparation="raw",
+    rice = food("Gạo tẻ máy", 17, name_en="Ordinary polished rice", preparation="raw",
                 energy_kcal=344.0, carb_g=74.9).food
-    content, ctx = await run_lookup({"query": "xôi", "grams": 100},
-                                    AsyncMock(side_effect=RawOnlyFoodQuery(COOKED_DISHES["xôi"], [rice])))
+    content, ctx = await run_lookup({"query": "cháo", "grams": 100},
+                                    AsyncMock(side_effect=RawOnlyFoodQuery(COOKED_DISHES["cháo"], [rice])))
     assert content.startswith(FOOD_RAW_ONLY_CODE)
-    assert "KHÔNG có 'xôi' (món đã nấu)" in content and "chỉ có gạo nếp SỐNG" in content
+    assert "KHÔNG có 'cháo' (món đã nấu)" in content and "chỉ có gạo tẻ SỐNG" in content
     assert "KHÔNG dùng thay cho món đã nấu" in content and "không quy đổi" in content
-    assert "Trên 100 g gạo nếp SỐNG: năng lượng 344 kcal" in content and "trạng thái: sống" in content
+    assert "Trên 100 g gạo tẻ SỐNG: năng lượng 344 kcal" in content and "trạng thái: sống" in content
     assert "code đã tính" not in content                                  # không tính theo grams của cơm
     assert ctx.sources == []
 

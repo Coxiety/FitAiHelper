@@ -134,9 +134,8 @@ class CookedDish:
 _RICE = vn(1004, 1003)           # Gạo tẻ máy, Gạo tẻ giã
 _STICKY_RICE = vn(1001, 1002)    # Gạo nếp cái, Gạo nếp máy
 # 5d-2: "cơm" đã có gạo trắng nấu chín (USDA) → chuyển sang FOOD_ALIASES; xôi, cháo vẫn chỉ có dạng sống
+# G8: "xôi" đã có gạo nếp nấu chín (USDA 169711) → chuyển sang FOOD_ALIASES; cháo vẫn chỉ có dạng sống
 COOKED_DISHES: dict[str, CookedDish] = {
-    "xôi": CookedDish("xôi", "gạo nếp", _STICKY_RICE),
-    "xoi": CookedDish("xôi", "gạo nếp", _STICKY_RICE),
     "cháo": CookedDish("cháo", "gạo tẻ", _RICE),       # không nhận "chao" (trùng "chao dầu")
 }
 # Từ chỉ màu được bỏ khi so món đã nấu ("xôi trắng" = "xôi") và khi tạo gợi ý (nếu còn từ khác)
@@ -188,6 +187,80 @@ FOOD_ALIASES: dict[str, Alias] = {
     # G7: "bì" trong bữa ăn (cơm tấm bì, bì cuốn) là bì lợn; trước đây ra cả "Hồng bì", "Bí ngô"
     "bì": Alias(vn(7031)),
 }
+
+# G8: từ khoá cho các mục USDA đã nấu (bảng duyệt usda_de_xuat_bo_sung.csv). Không gán món kho, ram, lúc lắc,
+# xào, canh... vào mục om/luộc (thiếu đường, nước mắm, dầu → số thấp hơn thực tế); không gán từ chỉ nguyên liệu
+# ("thịt băm", "bắp bò") vào dạng đã nấu.
+_VIT_LUOC_NOTE = "Số liệu USDA của thịt vịt bỏ da QUAY; dùng gần đúng cho vịt luộc."
+_COOKED_KEYWORDS: tuple[tuple[int, tuple[str, ...]], ...] = (
+    (167851, ("thịt lợn nướng", "thịt heo nướng", "nạc nọng nướng", "thịt nướng")),
+    (167827, ("sườn nướng", "cốt lết nướng", "sườn cơm tấm", "sườn heo nướng")),
+    (168292, ("sườn chiên", "sườn rán", "cốt lết chiên", "cốt lết rán")),
+    (167826, ("sườn om", "cốt lết om")),
+    (169178, ("sườn non nướng", "sườn non quay")),
+    (167854, ("sườn non hầm", "sườn non om")),
+    (168297, ("thịt lợn chín", "thịt heo chín", "thịt luộc", "thịt heo luộc", "thịt lợn luộc")),
+    (167903, ("thịt lợn xay chín", "thịt heo xay chín", "thịt băm xào")),
+    (167904, ("thăn heo nướng", "thăn lợn nướng", "thịt thăn nướng")),
+    (168290, ("chân giò luộc", "giò heo luộc", "móng giò luộc")),
+    (167856, ("lòng luộc", "lòng heo luộc", "lòng lợn luộc", "ruột non luộc", "ruột già luộc")),
+    (168323, ("dạ dày luộc", "dạ dày lợn luộc", "bao tử heo luộc")),
+    (167863, ("gan lợn chín", "gan heo chín")),
+    (174034, ("bò băm xào", "thịt bò xay chín")),
+    (168718, ("bò nướng", "thịt bò nướng")),
+    (169494, ("bò hầm", "bò om")),
+    (169488, ("nạm chín", "gầu chín", "nạm bò chín", "gầu bò chín")),
+    (169442, ("bắp bò luộc", "bắp bò chín")),
+    (174769, ("sách bò luộc", "lá sách luộc")),
+    (171450, ("gà nướng", "gà quay", "thịt gà nướng", "gà nướng cả da")),
+    (171051, ("gà luộc", "thịt gà luộc", "gà hầm", "gà xé")),
+    (171449, ("gà chiên", "thịt gà chiên")),
+    (172409, ("vịt quay", "vịt nướng", "thịt vịt quay")),
+    (172411, ("thịt vịt chín",)),
+    (175177, ("cá rô phi chín", "cá rô phi nướng", "cá diêu hồng chín")),
+    (175166, ("cá tra chín", "cá basa chín", "cá tra nướng")),
+    (174185, ("cá chép chín", "cá chép nướng")),
+    (171994, ("cá nục chín", "cá bạc má chín")),
+    (172005, ("cá ngừ chín", "cá ngừ áp chảo")),
+    (174205, ("cua luộc", "cua hấp", "ghẹ luộc", "ghẹ hấp")),
+    (171975, ("nghêu hấp", "ngao hấp", "nghêu luộc", "ngao luộc")),
+    (173423, ("trứng chiên", "trứng rán", "trứng ốp la", "trứng ốp", "hột gà ốp la")),
+    (172185, ("trứng tráng", "trứng chiên tráng")),
+    (172187, ("trứng bác", "trứng khuấy")),
+    (172451, ("đậu phụ chiên", "đậu phụ rán", "đậu hũ chiên", "tàu hũ chiên")),
+    (169711, ("xôi", "xoi", "xôi trắng", "cơm nếp", "gạo nếp chín")),
+    (168926, ("mì trứng luộc",)),
+    (168484, ("khoai lang luộc", "khoai lang hấp")),
+    (168486, ("khoai môn luộc", "khoai môn chín", "khoai sọ luộc")),
+    (169976, ("bắp cải luộc", "cải bắp luộc")),
+    (170391, ("cải thìa luộc", "cải chíp luộc", "cải trắng luộc")),
+    (169980, ("cải thảo luộc", "cải thảo chín")),
+    (169257, ("cải xanh luộc", "cải bẹ xanh luộc", "cải canh luộc")),
+    (170394, ("cà rốt luộc", "cà rốt chín")),
+    (169138, ("giá xào", "giá đỗ xào")),
+    (168449, ("bí đỏ luộc", "bí ngô luộc")),
+    (169141, ("đậu que luộc", "đậu cô ve luộc")),
+    (169229, ("cà tím luộc", "cà tím chín")),
+    (169233, ("bầu luộc",)),
+    (168415, ("mướp luộc",)),
+    (170403, ("su su luộc",)),
+    (168425, ("su hào luộc",)),
+    (169211, ("măng luộc", "măng tre luộc")),
+    (168437, ("nấm hương chín", "nấm đông cô chín")),
+    (169304, ("rau lang luộc", "rau lang hấp", "rau khoai lang luộc")),
+    (168447, ("rau bí luộc", "ngọn bí luộc")),
+    (169261, ("đậu bắp luộc",)),
+    (174529, ("dầu hào", "sốt dầu hào")),
+    (172886, ("tương đen", "tương hoisin")),
+    (172237, ("giấm", "giấm trắng", "giấm ăn")),
+)
+for _fdc, _keys in _COOKED_KEYWORDS:
+    for _key in _keys:
+        assert _key not in FOOD_ALIASES, _key
+        FOOD_ALIASES[_key] = Alias(usda(_fdc))
+FOOD_ALIASES["vịt luộc"] = Alias(usda(172411), _VIT_LUOC_NOTE)
+# Món kho chưa có số liệu (cần cả đường, nước mắm): KHÔNG có từ khoá nào ở đây — xem data/foods/README.md
+NOT_MAPPED_KHO = ("thịt kho", "bò kho", "cá kho", "cá ngừ kho", "thịt kho trứng")
 
 # Tên mong đợi của từng tham chiếu (test đối chiếu trực tiếp với DB)
 _VN_NAMES: dict[int, str] = {

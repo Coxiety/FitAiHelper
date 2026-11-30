@@ -182,7 +182,7 @@ async def test_without_consent_is_refused_before_anything(client, fake, db_sessi
 
 async def test_happy_path_sends_clean_photo_and_resolves_each_item(client, fake, db_session, zq_food):
     fake.reply = dish_reply(("Zqcanh chua thử", "1 bát canh chua", 250), ("bơ", "miếng bơ", 20),
-                            ("xôi", "1 gói xôi", 180), ("zqxqzv", "món lạ", 100))
+                            ("cháo", "1 bát cháo", 300), ("zqxqzv", "món lạ", 100))
     headers, uid = await login(client)
     res = await post_photo(client, headers, jpeg_with_gps())
     assert res.status_code == 200, res.text

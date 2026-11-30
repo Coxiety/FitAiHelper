@@ -94,7 +94,7 @@ async def test_suggestions_only_asks_again_and_unknown_is_not_found(db_session):
 # ── Nguyên liệu sống không bị ghi như món đã nấu ────────────────────────────
 async def test_cooked_dish_with_raw_only_data_is_not_written(db_session):
     u = await make_user(db_session)
-    out = await aa.log_meal(db_session, u, "xôi", 200, "sang")
+    out = await aa.log_meal(db_session, u, "cháo", 200, "sang")
     assert out["status"] == aa.RAW_ONLY and out["da_ghi"] is False
     assert out["lua_chon"] and all("food_ref" in o for o in out["lua_chon"])
     assert await meal_count(db_session, u) == 0

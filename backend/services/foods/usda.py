@@ -60,7 +60,87 @@ USDA_SELECTION: tuple[UsdaPick, ...] = (
     UsdaPick(170379, "Bông cải xanh sống"),
     UsdaPick(169967, "Bông cải xanh luộc"),
     UsdaPick(170567, "Hạnh nhân"),
+    # ── G8: dạng đã nấu mà VN 2007 thiếu (bảng duyệt usda_de_xuat_bo_sung.csv; trừ 168914, 171982) ──
+    # Thịt lợn
+    UsdaPick(167851, "Thịt vai lợn nướng (nạc và mỡ)",
+             "USDA không có phần nọng; vai (boston blade) là phần gần nhất. Chưa tính phần ướp (đường, nước mắm)."),
+    UsdaPick(167827, "Cốt lết lợn nướng (nạc và mỡ)", "Phần ăn được, đã bỏ xương. Chưa tính phần ướp."),
+    UsdaPick(168292, "Cốt lết lợn chiên (nạc và mỡ)",
+             "Phần ăn được. Mô tả gốc ghi 'pan-fried', không nhắc tẩm bột."),
+    UsdaPick(167826, "Cốt lết lợn om (nạc và mỡ)", "Om kiểu Mỹ (braised): không gồm đường, nước mắm."),
+    UsdaPick(169178, "Sườn non lợn quay (nạc và mỡ)", "Phần ăn được, đã bỏ xương; chưa tính sốt."),
+    UsdaPick(167854, "Sườn non lợn om (nạc và mỡ)", "Chỉ phần thịt, không gồm nước canh."),
+    UsdaPick(168297, "Thịt lợn nạc và mỡ nấu chín (chung các phần)",
+             "Mô tả gốc không ghi cách nấu cụ thể (composite, cooked)."),
+    UsdaPick(167903, "Thịt lợn xay nấu chín", "Mô tả gốc không ghi tỉ lệ nạc mỡ."),
+    UsdaPick(167904, "Thăn lợn nướng (nạc và mỡ)"),
+    UsdaPick(168290, "Chân giò lợn luộc"),
+    UsdaPick(167856, "Lòng lợn (ruột) luộc", "Chitterlings: ruột, không tách ruột non, ruột già."),
+    UsdaPick(168323, "Dạ dày lợn luộc"),
+    UsdaPick(167863, "Gan lợn om chín"),
+    # Thịt bò
+    UsdaPick(174034, "Thịt bò xay 85% nạc xào chín (rời)"),
+    UsdaPick(168718, "Thịt thăn ngoại bò nướng vỉ (nạc và mỡ)", "Hạng 'choice'."),
+    UsdaPick(169494, "Thịt nạc vai bò om (nạc và mỡ)",
+             "Om kiểu Mỹ: chỉ phần thịt, không gồm nước dùng, đường, nước mắm (không dùng cho bò kho)."),
+    UsdaPick(169488, "Gầu bò (ức) om (nạc và mỡ)", "Brisket; cách cắt Việt Nam (nạm, gầu) khác Mỹ."),
+    UsdaPick(169442, "Bắp bò luộc (chỉ nạc)", "USDA không có dạng nạc và mỡ đã nấu của bắp (shank)."),
+    UsdaPick(174769, "Lá sách bò luộc", "Tripe."),
+    # Gia cầm
+    UsdaPick(171450, "Thịt gà cả da quay, nướng", "Gà công nghiệp (broiler)."),
+    UsdaPick(171051, "Thịt gà cả da luộc, hầm",
+             "USDA 'stewed' (nấu trong nước). Gà công nghiệp, không phải gà ta."),
+    UsdaPick(171449, "Thịt gà cả da chiên bột mì", "Mô tả gốc ghi 'fried, flour' (lớp bột mì)."),
+    UsdaPick(172409, "Thịt vịt cả da quay"),
+    UsdaPick(172411, "Thịt vịt bỏ da nấu chín", "Mô tả gốc ghi 'roasted'."),
+    # Cá và hải sản
+    UsdaPick(175177, "Cá rô phi nấu chín (nhiệt khô)", "'Dry heat': nướng, áp chảo; không phải chiên ngập dầu."),
+    UsdaPick(175166, "Cá da trơn Mỹ nuôi, nấu chín (gần đúng cá tra: loài khác)",
+             "Channel catfish (Ictalurus), KHÁC loài với cá tra, basa (Pangasius)."),
+    UsdaPick(174185, "Cá chép nấu chín (nhiệt khô)"),
+    UsdaPick(171994, "Cá thu Thái Bình Dương và cá khế nấu chín (gần đúng cá nục: loài khác)",
+             "Mackerel, Pacific and jack: KHÁC loài với cá nục, bạc má."),
+    UsdaPick(172005, "Cá ngừ vằn tươi nấu chín (nhiệt khô)"),
+    UsdaPick(174205, "Cua xanh Mỹ nấu chín (gần đúng cua, ghẹ: loài khác)",
+             "Blue crab (Callinectes), KHÁC loài với cua, ghẹ Việt Nam."),
+    UsdaPick(171975, "Nghêu nấu chín (nhiệt ẩm)", "'Mixed species'."),
+    # Trứng, đậu phụ
+    UsdaPick(173423, "Trứng gà chiên", "Mô tả gốc ghi 'fried'; không ghi loại và lượng dầu."),
+    UsdaPick(172185, "Trứng gà tráng", "Omelet; mô tả gốc không ghi nguyên liệu thêm."),
+    UsdaPick(172187, "Trứng gà bác", "Scrambled; mô tả gốc không ghi nguyên liệu thêm."),
+    UsdaPick(172451, "Đậu phụ chiên"),
+    # Cơm và tinh bột
+    UsdaPick(169711, "Xôi (gạo nếp nấu chín)"),
+    UsdaPick(168926, "Mì trứng luộc chín (không muối)"),
+    UsdaPick(168484, "Khoai lang luộc (bỏ vỏ)"),
+    UsdaPick(168486, "Khoai môn nấu chín (không muối)"),
+    # Rau củ nấu chín
+    UsdaPick(169976, "Bắp cải luộc (không muối)"),
+    UsdaPick(170391, "Cải thìa luộc (không muối)"),
+    UsdaPick(169980, "Cải thảo luộc (không muối)"),
+    UsdaPick(169257, "Cải xanh luộc (không muối)"),
+    UsdaPick(170394, "Cà rốt luộc (không muối)"),
+    UsdaPick(169138, "Giá đỗ xanh xào", "Mô tả gốc ghi 'stir-fried'; không ghi lượng dầu."),
+    UsdaPick(168449, "Bí đỏ luộc (không muối)"),
+    UsdaPick(169141, "Đậu cô ve luộc (không muối)"),
+    UsdaPick(169229, "Cà tím luộc (không muối)"),
+    UsdaPick(169233, "Bầu luộc (không muối)"),
+    UsdaPick(168415, "Mướp luộc (không muối)"),
+    UsdaPick(170403, "Su su luộc (không muối)"),
+    UsdaPick(168425, "Su hào luộc (không muối)"),
+    UsdaPick(169211, "Măng luộc (không muối)"),
+    UsdaPick(168437, "Nấm hương nấu chín (không muối)"),
+    UsdaPick(169304, "Rau lang hấp (không muối)"),
+    UsdaPick(168447, "Rau bí luộc (không muối)"),
+    UsdaPick(169261, "Đậu bắp luộc (không muối)"),
+    # Gia vị và nước chấm
+    UsdaPick(174529, "Dầu hào"),
+    UsdaPick(172886, "Tương đen (hoisin)"),
+    UsdaPick(172237, "Giấm trắng (chưng cất)"),
 )
+
+# G8: mục chỉ gần đúng (loài khác) — tên có nhãn này; quét ảnh xếp CUỐI khi tự chọn (G9)
+APPROX_MARK = "gần đúng"
 
 # Nhóm USDA → tên Việt, giữ tên gốc tiếng Anh trong ngoặc
 CATEGORY_VI = {
@@ -72,6 +152,10 @@ CATEGORY_VI = {
     "Breakfast Cereals": "Ngũ cốc ăn sáng",
     "Vegetables and Vegetable Products": "Rau và sản phẩm từ rau",
     "Nut and Seed Products": "Hạt và quả hạch",
+    "Pork Products": "Thịt lợn",
+    "Legumes and Legume Products": "Đậu đỗ và sản phẩm từ đậu",
+    "Soups, Sauces, and Gravies": "Súp và nước sốt",
+    "Spices and Herbs": "Gia vị và thảo mộc",
 }
 
 # Cột → (tên trong nutrient.csv, đơn vị)

@@ -10,7 +10,7 @@
   kết quả trực tiếp đứng trước; mục đã có trực tiếp không lặp lại).
 - Từ mơ hồ (aliases.AMBIGUOUS, so cả truy vấn còn dấu): ném AmbiguousFoodQuery kèm các lựa chọn,
   KHÔNG trả mục nào (kể cả mục trùng đúng tên) — người gọi quên xử lý thì lỗi, không lộ số liệu.
-- Món đã nấu chỉ có nguyên liệu sống (aliases.COOKED_DISHES, vd. "xôi"): ném RawOnlyFoodQuery kèm
+- Món đã nấu chỉ có nguyên liệu sống (aliases.COOKED_DISHES, vd. "cháo"): ném RawOnlyFoodQuery kèm
   các mục nguyên liệu sống — người gọi phải ghi rõ đây là số liệu thực phẩm SỐNG.
 - Từ khoá đã duyệt (aliases.FOOD_ALIASES, vd. "ức gà", "cơm"): các mục đích (có thể nhiều nguồn,
   nhiều trạng thái) được coi là khớp đúng, đứng trước; kết quả tìm trực tiếp vẫn được thêm sau.
@@ -270,8 +270,8 @@ async def _has_exact_admin_dish(db: AsyncSession, tokens: list[str], accented: l
 async def search_foods(db: AsyncSession, query: str, limit: int = 5) -> list[FoodMatch]:
     tokens = prepare_query(query)
     dish = find_cooked_dish(query)
-    # Món đã nấu chỉ có gạo sống (xôi, cháo): nếu đã có món ADMIN đúng tên (vd. "Cháo trắng (1 tô ≈ 400 g)"
-    # khi hỏi "cháo trắng") thì dùng món đó; "cháo", "xôi" đơn thuần không có dòng đúng tên vẫn ra gạo sống.
+    # Món đã nấu chỉ có gạo sống (cháo): nếu đã có món ADMIN đúng tên (vd. "Cháo trắng (1 tô ≈ 400 g)"
+    # khi hỏi "cháo trắng") thì dùng món đó; "cháo" đơn thuần không có dòng đúng tên vẫn ra gạo sống.
     if dish and not await _has_exact_admin_dish(db, tokens, accent_words(query)):
         found = await fetch_refs(db, list(dish.refs))
         raise RawOnlyFoodQuery(dish, [found[r] for r in dish.refs if r in found])

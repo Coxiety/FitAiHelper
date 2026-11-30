@@ -112,7 +112,8 @@ def test_expand_matches_whole_phrases_only():
 
 
 def test_cooked_dish_matching_ignores_color_words_only():
-    assert find_cooked_dish("xôi").raw_label == "gạo nếp" and find_cooked_dish("Xôi trắng").label == "xôi"
+    assert find_cooked_dish("xôi") is None                          # G8: xôi có ở USDA (169711)
+    assert find_cooked_dish("Cháo trắng").label == "cháo"
     assert find_cooked_dish("cháo").raw_label == "gạo tẻ"
     assert find_cooked_dish("cơm") is None and find_cooked_dish("cơm trắng") is None   # 5d-2: cơm có ở USDA
     assert find_cooked_dish("chao") is None                  # trùng "Lạc chao dầu"
@@ -291,7 +292,6 @@ async def test_accent_match_ranks_first(foods_session):
 
 # ── Món đã nấu, từ chỉ màu ───────────────────────────────────────────────────
 @pytest.mark.parametrize("query,names_expected", [
-    ("xôi", ["Gạo nếp cái", "Gạo nếp máy (Loại thường)"]), ("xôi trắng", ["Gạo nếp cái", "Gạo nếp máy (Loại thường)"]),
     ("cháo", ["Gạo tẻ máy", "Gạo tẻ giã"]),
 ])
 async def test_cooked_dish_returns_raw_ingredients(foods_session, query, names_expected):
