@@ -12,6 +12,8 @@ hành vi sai. Khác bản gốc:
 - Kiểm đầu vào ngay tại đây (số gam, bữa, cân nặng, vòng eo); meal_type lạ bị từ chối (bản gốc tự đổi thành "phu").
 - Không tự commit: ghi trong SAVEPOINT; ChatService commit cùng tin nhắn của lượt chat.
 - log_workout KHÔNG làm (chưa có bảng nhật ký tập tự do).
+- Quy tắc chọn món nằm ở services/foods/resolve.py (lát G1, dùng chung với quét ảnh món ăn); file này chỉ đổi kết
+  quả sang mã trạng thái và câu chữ trả cho agent.
 - Kết quả kèm health_warnings (dinh dưỡng + chung cho bữa ăn; chung cho số đo) theo quy tắc 20 của prompt.
 
 user_id luôn do server truyền (lấy từ JWT); hàm không nhận user_id từ mô hình. Không ghi tên món, số gam, cân nặng
@@ -31,20 +33,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.body_metric import MAX_WAIST_CM, MAX_WEIGHT_KG, MIN_WAIST_CM, MIN_WEIGHT_KG, BodyMetric
 from models.food import Food
-from models.food_source import FoodSource
 from models.meal_log import MAX_MEAL_GRAMS, MealType
 from models.profile import UserProfile
 from services import meals as meal_service
 from services import progress as progress_service
-from services.foods.lookup import (
-    AmbiguousFoodQuery,
-    FoodLookupError,
-    FoodMatch,
-    FoodQueryError,
-    RawOnlyFoodQuery,
-    search_foods,
+from services.foods.lookup import FoodLookupError, FoodQueryError, search_foods
+from services.foods.preparation import PREPARATION_LABELS_VI, FoodPreparation
+from services.foods.resolve import (
+    MATCH,
+    REASON_AMBIGUOUS,
+    REASON_MULTIPLE,
+    REASON_SUGGESTIONS_ONLY,
+    food_by_source_ref,
+    food_preparation,
+    says_cooked,
 )
-from services.foods.preparation import PREPARATION_LABELS_VI, FoodPreparation, classify
+from services.foods.resolve import NOT_FOUND as NOT_FOUND_SHARED
+from services.foods.resolve import RAW_ONLY as RAW_ONLY_SHARED
+from services.foods.resolve import resolve_food as resolve_shared
 from services.foods.sources import ADMIN_MANUAL, ADMIN_REF_PREFIX, SHORT_LABELS, USDA_SR, VN2007, citation, source_code
 from services.health_rules import health_warnings
 
@@ -143,9 +149,7 @@ def food_ref(food: Food) -> str:
     return f"{REF_PREFIX.get(code, 'VN')}:{ref}"
 
 
-def _prep(food: Food) -> FoodPreparation:
-    p = getattr(food, "preparation", None)
-    return p if isinstance(p, FoodPreparation) else FoodPreparation(p or "unknown")
+_prep = food_preparation
 
 
 def source_text(food: Food) -> str:
@@ -180,54 +184,28 @@ def _options(foods: list[Food]) -> list[dict]:
     return out[:MAX_OPTIONS]
 
 
-def says_cooked(query: str) -> bool:
-    """Người dùng nói rõ món đã nấu ("luộc", "nướng", "nấu chín"...), dùng cùng bộ từ khoá với preparation.py."""
-    return classify(query, None).value is FoodPreparation.COOKED
-
-
-# ── Chọn món ─────────────────────────────────────────────────────────────────
-async def _food_by_ref(db: AsyncSession, ref: str) -> Food | None:
-    code, source_ref = parse_food_ref(ref)
-    stmt = (select(Food).join(FoodSource, FoodSource.id == Food.source_id)
-            .where(FoodSource.code == code, Food.source_ref == source_ref))
-    async with db.begin_nested():
-        return (await db.execute(stmt)).scalar_one_or_none()
-
-
-def _choose(matches: list[FoodMatch]) -> tuple[Food | None, list[Food]]:
-    """(mục chắc chắn, các lựa chọn để hỏi lại). Chắc chắn = đúng MỘT mục khớp đúng tên / từ khoá đã duyệt."""
-    exact = [m.food for m in matches if m.is_exact]
-    if len(exact) == 1:
-        return exact[0], []
-    if exact:
-        return None, exact
-    return None, [m.food for m in matches]
+# ── Chọn món (quy tắc chung ở services/foods/resolve.py) ────────────────────
+_WHY = {REASON_SUGGESTIONS_ONLY: "chỉ có các mục gần giống (gợi ý)",
+        REASON_MULTIPLE: "có nhiều mục khớp hoặc không có mục trùng đúng tên"}
 
 
 async def resolve_food(db: AsyncSession, food_query: str, ref: str | None) -> tuple[str, Food | None, dict]:
     """(trạng thái, mục để ghi, thông tin thêm). Trạng thái WRITTEN nghĩa là ĐƯỢC ghi `food`."""
     if ref is not None:
-        food = await _food_by_ref(db, ref)
+        food = await food_by_source_ref(db, *parse_food_ref(ref))
         if food is None:
             return NOT_FOUND, None, {"ly_do": "Không có mục thực phẩm với food_ref này; hãy hỏi lại người dùng."}
         return WRITTEN, food, {}
-    try:
-        matches = await search_foods(db, food_query, limit=MAX_OPTIONS)
-    except AmbiguousFoodQuery as amb:
-        foods = [f for m in amb.meanings for f in m.foods]
-        return ASK_AGAIN, None, {"ly_do": f"'{amb.term}' có nhiều nghĩa", "lua_chon": _options(foods)}
-    except RawOnlyFoodQuery as raw:
-        return RAW_ONLY, None, {"mon": raw.dish.label, "lua_chon": _options(raw.foods)}
-    if not matches:
+    # search_foods tra theo tên ở module này lúc gọi (test thay được bằng monkeypatch)
+    r = await resolve_shared(db, food_query, search=search_foods, limit=MAX_OPTIONS)
+    if r.status == MATCH:
+        return WRITTEN, r.food, {}
+    if r.status == NOT_FOUND_SHARED:
         return NOT_FOUND, None, {"ly_do": "Bảng thực phẩm không có mục nào khớp."}
-    food, choices = _choose(matches)
-    if food is None:
-        why = "chỉ có các mục gần giống (gợi ý)" if all(m.is_suggestion for m in matches) else \
-            "có nhiều mục khớp hoặc không có mục trùng đúng tên"
-        return ASK_AGAIN, None, {"ly_do": why, "lua_chon": _options(choices)}
-    if says_cooked(food_query) and _prep(food) is not FoodPreparation.COOKED:
-        return RAW_ONLY, None, {"mon": food_query, "lua_chon": _options([food])}
-    return WRITTEN, food, {}
+    if r.status == RAW_ONLY_SHARED:
+        return RAW_ONLY, None, {"mon": r.dish, "lua_chon": _options(r.choices)}
+    why = f"'{r.term}' có nhiều nghĩa" if r.reason == REASON_AMBIGUOUS else _WHY[r.reason]
+    return ASK_AGAIN, None, {"ly_do": why, "lua_chon": _options(r.choices)}
 
 
 async def _warnings(db: AsyncSession, user_id: uuid.UUID, domains: tuple[str, ...]) -> list[dict]:
