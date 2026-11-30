@@ -178,10 +178,19 @@ function MealRow({
     <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-medium text-gray-900">{entry.food_name}</p>
-          <p className="text-xs text-gray-500">
-            {formatValue(entry.grams, "g")} · {formatValue(entry.energy_kcal, "kcal")}
+          <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gray-900">
+            {entry.food_name}
+            {entry.source === "label" && (
+              <span className="rounded bg-sky-50 px-1.5 py-0.5 text-xs font-normal text-sky-800 ring-1 ring-inset ring-sky-200">
+                từ nhãn bao bì
+              </span>
+            )}
           </p>
+          <p className="text-xs text-gray-500">
+            {formatValue(entry.grams, entry.unit)} · {formatValue(entry.energy_kcal, "kcal")}
+            {entry.serving_text && ` · khẩu phần trên nhãn: ${entry.serving_text}`}
+          </p>
+          {entry.carb_note && <p className="text-xs text-gray-400">{entry.carb_note}</p>}
         </div>
         {!editing && !confirmDelete && (
           <div className="flex gap-1">
@@ -216,9 +225,9 @@ function MealRow({
             value={gramsText}
             onChange={(e) => setGramsText(e.target.value)}
             className="w-28 rounded-lg border border-gray-300 px-2 py-1 text-sm focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600"
-            aria-label="Số gam"
+            aria-label={entry.unit === "ml" ? "Số ml" : "Số gam"}
           />
-          <span className="text-sm text-gray-500">g</span>
+          <span className="text-sm text-gray-500">{entry.unit}</span>
           <Button size="sm" loading={busy} disabled={!gramsValid}
                   onClick={() => run(() => mealsApi.update(entry.id, { grams }), "Không sửa được. Vui lòng thử lại.")}>
             Lưu
@@ -226,7 +235,11 @@ function MealRow({
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => setEditing(false)}>
             Huỷ
           </Button>
-          {!gramsValid && <span className="text-xs text-red-600">Số gam phải lớn hơn 0 và tối đa {MAX_GRAMS} g.</span>}
+          {!gramsValid && (
+            <span className="text-xs text-red-600">
+              Lượng ăn phải lớn hơn 0 và tối đa {MAX_GRAMS} {entry.unit}.
+            </span>
+          )}
         </div>
       )}
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
