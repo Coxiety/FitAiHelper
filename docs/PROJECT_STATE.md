@@ -31,11 +31,13 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Căn cứ chỉ số + BMI châu Á (lấy từ bạn, hạng mục A) | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | bmi_asia_category (23–24,9 "Có nguy cơ", không phải chẩn đoán) trong API và calc_body_metrics, prompt quy tắc 3 nêu cả hai nhãn; HEALTH_METRICS_REFERENCES 7 nguồn qua GET /profile/metrics (references); thẻ "Chỉ số cơ thể" trên Tổng quan web và app. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
 | Bài thở và giãn cơ có hướng dẫn (lấy từ bạn, hạng mục D) | 5a84448 (web), 9369e08 (app, docs); nhánh lay-tu-ban | 4 bài (thở hộp, thở 4-7-8, khởi động khớp, giãn cơ cổ-vai-lưng) dưới danh sách chương trình ở /training và tab Tập luyện; chạy hoàn toàn ở máy người dùng, không gọi API, không lưu; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
 | Agent ghi bữa ăn và số đo (lấy từ bạn, hạng mục E) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt); nhánh lay-tu-ban | services/agent_actions.py (log_meal, log_body_metric); công cụ log_meal / log_body_metric; prompt quy tắc 13, 16, 18, 20 sửa và quy tắc 21 GHI DỮ LIỆU; ChatService gắn user_id từ JWT, ghi trong SAVEPOINT, commit cùng tin nhắn. log_workout KHÔNG làm. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
+| Duyệt danh mục thực phẩm (lấy từ bạn, hạng mục F) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | GET /foods/browse (cần đăng nhập; lọc theo nhóm, page_size 1–50, trả total, has_more, danh sách nhóm kèm số mục; không có q); thẻ "Duyệt danh mục" cạnh "Tìm theo tên" trong form thêm món web và màn thêm món app, chọn mục thì vào đúng bước nhập số gam cũ. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 1157 passed, 0 failed, 0 skipped (sau lát E4 dòng "Đã ghi" trong chat, 2026-11-30: +2 test ở
+- pytest hiện tại: 1169 passed, 0 failed, 0 skipped (sau lát F1 duyệt danh mục, 2026-11-30: +12 test ở
+  tests/test_foods_browse.py; trước đó 1157 sau lát E4 dòng "Đã ghi" trong chat, 2026-11-30: +2 test ở
   tests/test_agent_write_tools.py; trước đó 1155 sau lát E2 công cụ ghi của agent: +19 test ở
   tests/test_agent_write_tools.py, tests/test_agent_actions.py; trước đó 1136 sau lát E1: +45 test ở
   tests/test_agent_actions.py; trước đó 1091 sau lát A1 căn cứ chỉ số + BMI châu Á, 2026-11-29: +17 test ở
@@ -148,6 +150,19 @@ Bảng chính: users (role), user_profiles, chat_sessions, chat_messages (source
 meal_logs (FK RESTRICT tới foods), body_metrics, admin_audit_log, knowledge_documents, workout_videos,
 training_programs, program_days, program_day_items, program_enrollments, program_day_completions.
 Migration head: e4c1a8f2d905 (xem mục 1 về chuỗi migration bệnh lý).
+
+Duyệt danh mục thực phẩm (hạng mục F, api/routers/foods.py, schema FoodBrowseOut):
+- GET /foods/browse?group=&page=&page_size= (cần đăng nhập): page 1–10 000, page_size 1–50 (mặc định 20), group
+  ≤ 255 ký tự (bỏ khoảng trắng hai đầu); nhóm không tồn tại → danh sách rỗng, không lỗi. Thứ tự: nguồn (VN 2007,
+  USDA, Quản trị viên nhập), mã nhóm, tên không dấu. Mỗi mục dùng lại `_item()` (nguồn, ghi chú nguồn của dòng
+  quản trị viên, số liệu trên 100 g) với match="browse". `groups` là mọi nhóm kèm số mục (bỏ tên rỗng). Lỗi DB →
+  503 câu chung.
+- KHÔNG có tham số q (khác bản gốc): tìm theo tên luôn qua GET /foods (search_foods) để giữ xử lý từ nhiều nghĩa,
+  nguyên liệu sống và gợi ý; gửi q tới /browse thì bị bỏ qua.
+- Web (components/meals/FoodBrowser.tsx, FoodBadges.tsx; AddMealForm có hai thẻ) và app (components/meals/
+  FoodBrowser.tsx; app/add-meal.tsx có hai thẻ, chip nhóm cuộn ngang, giữ header iOS tự vẽ): chọn nhóm, "Xem
+  thêm" theo trang, huỷ yêu cầu cũ khi đổi nhóm, Thử lại khi lỗi; danh mục chỉ tải khi mở thẻ lần đầu; bước chọn
+  món chỉ bị ẩn khi sang bước số gam nên "Đổi" quay lại đúng chỗ. Lưu vẫn qua POST /meals (server tính số liệu).
 
 Tập luyện (lát 9a, models/training.py, services/training/{youtube,seed,catalog}.py, api/routers/training.py):
 - Bảng: `workout_videos` (youtube_id 11 ký tự UNIQUE, url chuẩn `https://www.youtube.com/watch?v=<id>`; title bắt
@@ -515,7 +530,7 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
   từ GET /profile/metrics, tập luyện tuần này,
   nhận xét tuần hiện tại — ẩn khi tuần không có nhật ký và không có lần đo cân), Ăn uống (chọn ngày lùi/tiến,
   không đi quá hôm nay; sửa số gam; xoá có xác nhận; màn thêm món với đủ trạng thái tìm kiếm ok/ambiguous/raw_only/
-  gợi ý/rỗng), Tập luyện (HealthNotice tập + chung từ GET /profile, câu cần gặp bác sĩ khi needs_medical_clearance,
+  gợi ý/rỗng, và thẻ "Duyệt danh mục" theo nhóm — hạng mục F), Tập luyện (HealthNotice tập + chung từ GET /profile, câu cần gặp bác sĩ khi needs_medical_clearance,
   gợi ý theo kinh nghiệm, danh sách chương trình; chương trình đang theo hiện trong thẻ của nó với nhãn "Đang
   theo", "Đã xong x/y ngày", thanh tiến độ, nút "Tiếp tục" → ngày kế tiếp, như web — ô "Đang tập" riêng đã bỏ
   2026-11-27 vì web không có; cuối màn có bài thở và giãn cơ có hướng dẫn, như web). Mỗi khối tải độc lập, có Thử lại,
@@ -787,6 +802,15 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
     server trả) và đơn vị theo từng món (VN 2007: phần ăn được; USDA: dữ liệu thực phẩm Mỹ; khác: trên 100 g).
     Còn lại: lỗi ESLint "nextVitals is not iterable" có từ trước (cấu hình ESLint, chưa sửa; next build vẫn
     xong, kiểm frontend bằng tsc và next build).
+12. Lấy từ bạn, đợt 2 (nhánh lay-tu-ban-2, kế hoạch đã duyệt 2026-11-30): F duyệt danh mục ĐÃ XONG (F1–F4).
+    Đang làm G quét ảnh món ăn (POST /meals/analyze-photo; chỉ Gemini, không OpenRouter; bỏ ô ghi chú gửi kèm ảnh;
+    chọn món theo resolve_food của main, không dùng resolve_best_food; xoá EXIF/GPS và thu nhỏ ở server bằng
+    Pillow, web thu nhỏ bằng canvas; đồng ý gửi ảnh lưu ở photo_consent_at, rút lại được; 10 lượt/ngày và 5 MB,
+    chỉnh bằng biến môi trường; lỗi chỉ trả câu chung). Sau G6 dừng để người dùng thử, commit và gộp vào main.
+    H nhận diện nhãn dinh dưỡng + POST /meals/from-label (migration mới cho food_id NULL; downgrade dừng và báo lỗi
+    khi còn dòng ghi từ nhãn) chỉ bắt đầu khi người dùng nhắn "làm H". Không lấy: flower water fill, thanh tab và
+    đăng nhập mới, nhật ký tập tự do, hình tư thế hoạt ảnh, mọi migration của bạn (kể cả migration gộp
+    b9e414a10e2f).
 Đã bỏ có chủ đích: gợi ý thực đơn / thay món (FR10–11 ngoài phạm vi) và bộ lọc câu hỏi y khoa riêng bằng code
 (FR7 đáp ứng bằng quy tắc prompt, dòng cảnh báo dưới ô nhập và nhóm câu hỏi E).
 Thứ tự trên là dự kiến của người dùng; chi tiết từng lát chưa chốt (chưa chắc).
@@ -802,6 +826,7 @@ nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong b�
 | `f097112` | Hai Dong Nguyen, 2026-11-21 | `HEALTH_METRICS_REFERENCES`, `calculate_bmi_asia_category`, `HealthMetricsCard`, `data/knowledge/health_metrics_references.md` | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | Giữ `health_warnings` của main (bản bạn đã bỏ); nhãn 23–24,9 là "Có nguy cơ" thay cho "Thừa cân" (cả trong công thức của nguồn `bmi_asia`); nhãn châu Á có trong calc_body_metrics; thẻ dựng lại theo kiểu thẻ hiện có, có cả bản app; không thêm endpoint `/profile/metrics/references`; không chép file .md, căn cứ ghi ở docs/CHI_SO_CAN_CU.md mục b2 |
 | `f097112` | Hai Dong Nguyen, 2026-11-21 | Bài thở và giãn cơ có hướng dẫn (`GuidedRoutinesSection`, `PoseIllustration`, `data/guidedRoutines.ts`) | 5a84448 (web), lát D2 (app); nhánh lay-tu-ban | Bỏ nút "Lưu buổi tập" và logMinutes; bỏ badge/accentColor (dùng màu sẵn có); câu khẳng định sức khỏe viết lại trung tính (benefit → useWhen); hai câu chuẩn bị sửa nhỏ ("cơ hoành" → "bụng"; "chuyển sang bước kế tiếp" → "bấm Tạm dừng"); giữ nguyên safetyTip, các bước, nhịp thở và nét vẽ tư thế; bộ đếm viết lại bằng hàm thuần (bản gốc gọi setState lồng nhau); bước chỉ đánh dấu xong khi đếm hết giờ; thêm bản app; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh |
 | `d28bcc7` | Coxiety, 2026-11-14 | Agent ghi dữ liệu (`services/agent_actions.py`: log_meal, log_body_metric, log_workout) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt), lát E4 (dòng "Đã ghi" trên web, app); nhánh lay-tu-ban | Lấy ý tưởng, viết lại: chỉ log_meal và log_body_metric (**log_workout để lại**: chưa có bảng nhật ký tập tự do); không dùng `resolve_best_food` (bản gốc tự chọn nghĩa đầu tiên và tự ghi số nguyên liệu sống), chỉ ghi khi đúng một mục chắc chắn, còn lại hỏi lại kèm food_ref; không trả lỗi gốc `{exc}` cho mô hình; không đè im lặng số đo hôm nay; meal_type lạ bị từ chối (bản gốc đổi thành "phu"); không tự commit (bản gốc commit giữa lượt chat); kèm health_warnings và cách sửa; giới hạn số lần ghi mỗi lượt; sửa quy tắc 13, 16 (bản gốc vẫn nói "công cụ chỉ đọc") và thêm quy tắc 21. Theo lựa chọn của người dùng: agent ghi thẳng, không có bước xác nhận bắt buộc |
+| `4e8dafb` | Hai Dong Nguyen, 2026-11-29 | Duyệt danh mục thực phẩm (`GET /foods/browse` trong api/routers/foods.py; duyệt trong `FoodSearch` của app và `AddMealForm` của web) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | Lấy ý tưởng và tham số (group, page, page_size ≤ 50, danh sách nhóm), viết lại: bỏ tham số q (tìm theo tên vẫn qua search_foods, giữ xử lý từ nhiều nghĩa và nguyên liệu sống); danh sách nhóm có số mục; mỗi mục kèm nguồn và ghi chú nguồn qua `_item()`, match="browse" thay cho "exact" (bản gốc gắn mọi mục duyệt là "đúng tên"); lỗi DB trả câu chung; giao diện dựng trên AddMealForm và add-meal.tsx hiện có (giữ các sửa lỗi nhỏ và header iOS tự vẽ), không lấy luồng ghi bữa ăn gộp của bản gốc |
 
 - **Căn cứ chỉ số (hạng mục A):** phần nguồn trong `HEALTH_METRICS_REFERENCES` lấy từ Coxiety/FitAiHelper và
   **chưa được nhóm kiểm lại**; theo quyết định của người dùng (2026-11-29) giữ nguyên tên, mã, năm, liên kết, không
