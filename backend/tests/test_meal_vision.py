@@ -73,14 +73,20 @@ def test_parse_reply_reads_fenced_json_and_clamps_grams():
 
 @pytest.mark.parametrize("bad", [
     {"query_vi": "", "estimated_grams": 100}, {"query_vi": "1234", "estimated_grams": 100},
-    {"query_vi": "cơm", "estimated_grams": 0}, {"query_vi": "cơm", "estimated_grams": -5},
-    {"query_vi": "cơm", "estimated_grams": True}, {"query_vi": "cơm", "estimated_grams": "nhiều"},
-    {"query_vi": "cơm", "estimated_grams": None}, {"query_vi": ["cơm"], "estimated_grams": 100}, "cơm",
+    {"query_vi": ["cơm"], "estimated_grams": 100}, "cơm", {"name_vi": None, "estimated_grams": 100},
 ])
-def test_parse_reply_drops_invalid_items(bad):
+def test_parse_reply_drops_items_without_name(bad):
     import json
     raw = json.dumps({"photo_type": "dish", "items": [bad, {"query_vi": "phở", "estimated_grams": 400}]})
     assert [i.query for i in mv.parse_reply(raw).items] == ["phở"]
+
+
+@pytest.mark.parametrize("grams", [0, -5, True, "nhiều", None, float("nan")])
+def test_parse_reply_invalid_grams_use_default_portion(grams):
+    import json
+    raw = json.dumps({"photo_type": "dish", "items": [{"name_vi": "cơm trắng", "estimated_grams": grams}]})
+    [item] = mv.parse_reply(raw).items
+    assert (item.estimated_grams, item.grams_source, item.display_name) == (150, "default", "1 bát")
 
 
 def test_parse_reply_caps_items_and_text_length():
@@ -198,13 +204,16 @@ async def test_happy_path_sends_clean_photo_and_resolves_each_item(client, fake,
     items = body["items"]
     assert [i["status"] for i in items] == ["match", "choose", "raw_only", "not_found"]
     match, choose, raw, missing = items
-    assert match["food"]["id"] == zq_food.id and match["options"] == [] and match["note"] is None
+    assert match["food"]["id"] == zq_food.id and match["note"] is None and match["pick_reason"] == "exact"
+    assert match["grams_source"] == "model" and match["approximate"] is False
     assert match["estimated_grams"] == 250 and match["display_name"] == "1 bát canh chua"
     assert match["food"]["source"]["label"] == "VN 2007" and match["food"]["per_100g"]["energy_kcal"] == 40.0
     assert choose["food"] is None and len(choose["options"]) >= 2 and "nhiều nghĩa" in choose["note"]
     assert all(isinstance(o["id"], int) for o in choose["options"])
     assert raw["food"] is None and raw["options"] and "SỐNG" in raw["note"]
-    assert missing["food"] is None and missing["options"] == [] and "không có mục khớp" in missing["note"]
+    assert missing["food"] is None and missing["options"] == [] and missing["note"] == mv.NOT_IN_DATA_NOTE
+    assert all(i["pick_reason"] is None for i in (choose, raw, missing))
+    assert body["extras"] == [] and body["extras_note"] == mv.EXTRAS_NOTE and "ƯỚC LƯỢNG" in body["portion_note"]
     assert body["disclaimer"] == mv.PHOTO_ACCURACY_DISCLAIMER and "2D" in body["disclaimer"]
     assert body["remaining_today"] == settings.MEAL_PHOTO_DAILY_LIMIT - 1
     # Không ghi nhật ký: người dùng tự lưu qua POST /meals

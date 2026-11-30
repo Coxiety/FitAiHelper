@@ -20,6 +20,7 @@ from api.schemas.meals import (
     MealUpdate,
     PhotoAnalysisOut,
     PhotoConsentIn,
+    PhotoDishOption,
     PhotoItemOut,
     PhotoScanStatusOut,
 )
@@ -146,11 +147,15 @@ NO_CONSENT_TEXT = ("Bạn cần đọc thông báo và đồng ý gửi ảnh t�
 
 
 def _photo_item(item: meal_vision.AnalyzedItem) -> PhotoItemOut:
+    d = item.detected
     return PhotoItemOut(
-        display_name=item.detected.display_name, query=item.detected.query,
-        estimated_grams=item.detected.estimated_grams, status=item.status,
+        name=d.name or d.query, cooking=d.cooking, display_name=d.display_name, query=d.query,
+        estimated_grams=d.estimated_grams, grams_source=d.grams_source, status=item.status,
+        pick_reason=item.pick_reason, approximate=item.approximate,
         food=food_search_item(item.food, match="exact") if item.food is not None else None,
-        options=[food_search_item(f, match="partial") for f in item.options], note=item.note,
+        options=[food_search_item(o.food, match=o.kind, is_suggestion=o.kind == meal_vision.OPTION_SUGGESTION)
+                 for o in item.options],
+        note=item.note,
     )
 
 
@@ -165,7 +170,7 @@ async def analyze_photo(
 
     Thứ tự: đồng ý (403) → đọc ảnh ≤ MEAL_PHOTO_MAX_BYTES (413) → làm sạch: chỉ JPEG/PNG/WebP, xoá EXIF/GPS, thu
     nhỏ (415/413) → trừ một lượt hôm nay (429; ảnh lỗi ở bước trước KHÔNG tốn lượt) → gửi ảnh ĐÃ làm sạch cho mô
-    hình (503 câu chung; trả lời sai dạng → 422) → mỗi món tra bằng resolve.py → không có món nào (422)."""
+    hình (503 câu chung; trả lời sai dạng → 422) → mỗi thành phần tự chọn mục (meal_vision.pick_for_photo) → không có món nào (422)."""
     if await photo_quota.get_photo_consent(db, current_user.id) is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_CONSENT_TEXT)
     try:
@@ -195,11 +200,16 @@ async def analyze_photo(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=meal_vision.NOT_RECOGNIZED_TEXT)
     try:
         items = await meal_vision.match_items(db, parsed.items)
+        dishes = await meal_vision.dish_options(db, parsed.dish_name)
     except FoodLookupError:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="Bảng thực phẩm tạm thời không truy cập được.")
-    return PhotoAnalysisOut(items=[_photo_item(i) for i in items], disclaimer=meal_vision.PHOTO_ACCURACY_DISCLAIMER,
-                            remaining_today=remaining)
+    return PhotoAnalysisOut(
+        dish_name=parsed.dish_name, items=[_photo_item(i) for i in items],
+        dish_options=[PhotoDishOption(food=food_search_item(d.food, match="partial"), serving_label=d.serving_label,
+                                      serving_grams=d.serving_grams) for d in dishes],
+        extras=parsed.extras, extras_note=meal_vision.EXTRAS_NOTE, portion_note=meal_vision.PORTION_NOTE,
+        disclaimer=meal_vision.PHOTO_ACCURACY_DISCLAIMER, remaining_today=remaining)
 
 
 @router.patch("/{meal_id}", response_model=MealOut)

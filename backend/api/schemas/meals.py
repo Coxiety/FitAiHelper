@@ -200,20 +200,43 @@ class PhotoScanStatusOut(BaseModel):
 
 
 class PhotoItemOut(BaseModel):
-    """Một món mô hình thấy trong ảnh, đã ghép với bảng thực phẩm. CHƯA ghi: người dùng xem, sửa rồi lưu qua POST /meals."""
-    display_name: str = Field(description="Mô tả phần ăn do mô hình đọc (vd. '1 bát cơm trắng')")
-    query: str = Field(description="Tên dùng để tra bảng thực phẩm")
-    estimated_grams: int = Field(description="Số gam ƯỚC LƯỢNG từ ảnh 2D (10–5000); người dùng phải xem và sửa")
+    """Một thành phần mô hình thấy trong ảnh, đã ghép với bảng thực phẩm. CHƯA ghi: người dùng xem, đổi mục, sửa số
+    gam rồi tự lưu qua POST /meals."""
+    name: str = Field(description="Tên chung mô hình đọc (vd. 'sườn')")
+    cooking: Optional[str] = Field(None, description="Cách nấu mô hình NHÌN THẤY; 'không rõ' / None = không chắc")
+    display_name: str = Field(description="Phần ăn nhìn thấy (vd. '1 miếng') hoặc khẩu phần mặc định")
+    query: str = Field(description="Tên dùng để tra bảng thực phẩm (tên chung + cách nấu nhìn thấy)")
+    estimated_grams: int = Field(description="Số gam ƯỚC LƯỢNG (10–5000); người dùng phải xem và sửa")
+    grams_source: Literal["model", "default"] = Field(
+        description="model = mô hình ước từ ảnh 2D; default = khẩu phần mặc định của FitAI (ước lượng của nhóm)")
     status: Literal["match", "choose", "raw_only", "not_found"] = Field(
-        description="match = đúng một mục chắc chắn; choose = phải chọn trong options; raw_only = bảng chỉ có dạng "
-                    "sống / không phải dạng đã nấu; not_found = không có mục khớp")
-    food: Optional[FoodSearchItem] = Field(None, description="Chỉ có khi status = match")
-    options: list[FoodSearchItem] = Field(default_factory=list, description="Lựa chọn khi status khác match")
+        description="match = đã chọn sẵn một mục (pick_reason); choose = phải chọn (từ nhiều nghĩa / mục ngang nhau); "
+                    "raw_only = bảng chỉ có dạng sống / không phải dạng đã nấu; not_found = chưa có trong dữ liệu")
+    pick_reason: Optional[Literal["exact", "ranked"]] = Field(
+        None, description="exact = đúng tên / từ khoá đã duyệt; ranked = đứng đầu theo thứ tự ưu tiên (đúng tên, "
+                          "dạng đã nấu, VN 2007 → USDA → quản trị viên nhập, mục gần đúng cuối)")
+    approximate: bool = Field(False, description="Mục đã chọn chỉ gần đúng (loài khác)")
+    food: Optional[FoodSearchItem] = Field(None, description="Mục đã chọn sẵn (chỉ khi status = match)")
+    options: list[FoodSearchItem] = Field(
+        default_factory=list, description="Mục khác cho nút Đổi / để chọn; is_suggestion = thực phẩm KHÁC (gần giống), "
+                                          "không hiện mặc định")
     note: Optional[str] = None
+
+
+class PhotoDishOption(BaseModel):
+    """Món gộp quản trị viên đã nhập khớp tên món: ghi cả món thay cho các thành phần (người dùng tự chọn)."""
+    food: FoodSearchItem
+    serving_label: Optional[str] = Field(None, description="Khẩu phần ghi trong tên, vd. '1 đĩa ≈ 400 g'")
+    serving_grams: Optional[float] = Field(None, description="Số gam của khẩu phần đó (giả định của người nhập)")
 
 
 class PhotoAnalysisOut(BaseModel):
     photo_type: Literal["dish"] = "dish"
+    dish_name: Optional[str] = Field(None, description="Tên món mô hình nhận ra (vd. 'cơm tấm sườn')")
     items: list[PhotoItemOut]
+    dish_options: list[PhotoDishOption] = Field(default_factory=list)
+    extras: list[str] = Field(default_factory=list, description="Đồ ăn kèm nhìn thấy: chỉ ghi chú, CHƯA tính kcal")
+    extras_note: str
+    portion_note: str
     disclaimer: str
     remaining_today: int
