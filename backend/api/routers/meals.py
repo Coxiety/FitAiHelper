@@ -15,6 +15,7 @@ from api.dependencies.auth import get_current_user
 from api.schemas.meals import (
     DailySummaryOut,
     DayMealsOut,
+    LabelMealCreate,
     MealCreate,
     MealOut,
     MealUpdate,
@@ -84,6 +85,26 @@ async def create_meal(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     await db.commit()
     return meal_out(meal, food)
+
+
+@router.post("/from-label", response_model=MealOut, status_code=status.HTTP_201_CREATED)
+async def create_label_meal(
+    body: LabelMealCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lưu món đọc từ nhãn dinh dưỡng bao bì, SAU KHI người dùng đã xem và sửa (không có đường tự lưu). Server quy
+    đổi số liệu nhãn ra trên 100 g/ml, lưu vào dòng nhật ký (food_id NULL) và tự tính kcal/macro của phần ăn. Không
+    thêm gì vào bảng foods."""
+    try:
+        per_100 = meal_service.label_per_100(body.nutrients.model_dump(), body.basis, body.serving_amount)
+        meal = await meal_service.create_label_meal(
+            db, current_user.id, name=body.name, unit=body.unit, serving_text=body.serving_text, per_100=per_100,
+            grams=body.grams, meal_type=body.meal_type, eaten_on=body.eaten_on)
+    except (meal_service.LabelValueError, meal_service.MealDateError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    await db.commit()
+    return meal_out(meal, None)
 
 
 @router.get("", response_model=DayMealsOut)

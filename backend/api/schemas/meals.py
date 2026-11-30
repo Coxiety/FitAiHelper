@@ -109,6 +109,52 @@ class MealCreate(BaseModel):
     eaten_on: Optional[date] = Field(None, description="Mặc định: hôm nay theo giờ Việt Nam (UTC+7)")
 
 
+class LabelNutrientsIn(BaseModel):
+    """Số liệu in trên nhãn theo `basis` (trên 100 g/ml hoặc trên một khẩu phần). None = nhãn không in (không phải
+    0). Năng lượng bắt buộc. Carb là số in trên nhãn (có thể gồm xơ)."""
+    model_config = ConfigDict(extra="forbid")
+
+    energy_kcal: float = Field(ge=0, allow_inf_nan=False, description="kcal (nhãn chỉ có kJ: client/H3 đã đổi)")
+    protein_g: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+    fat_g: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+    carb_g: Optional[float] = Field(None, ge=0, allow_inf_nan=False, description="Carb theo nhãn, có thể gồm xơ")
+    fiber_g: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
+
+
+class LabelMealCreate(BaseModel):
+    """Lưu món từ nhãn dinh dưỡng bao bì (người dùng đã xem và sửa). Server quy đổi ra trên 100 g/ml và TỰ TÍNH số
+    liệu của phần ăn theo `grams`; client không gửi kcal/macro của phần ăn."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200, description="Tên sản phẩm")
+    unit: Literal["g", "ml"] = Field(description="Đơn vị của grams và của khẩu phần trên nhãn")
+    serving_text: Optional[str] = Field(None, max_length=80, description='Khẩu phần in trên nhãn, vd. "1 hộp 180 ml"')
+    serving_amount: Optional[float] = Field(None, gt=0, le=MAX_MEAL_GRAMS, allow_inf_nan=False,
+                                            description="Số g/ml của một khẩu phần (bắt buộc khi basis = per_serving)")
+    basis: Literal["per_100", "per_serving"] = Field(description="Số liệu là trên 100 g/ml hay trên một khẩu phần")
+    nutrients: LabelNutrientsIn
+    grams: float = Field(gt=0, le=MAX_MEAL_GRAMS, allow_inf_nan=False,
+                         description="Lượng ăn theo unit (g hoặc ml), 0 < grams ≤ 5000")
+    meal_type: MealType
+    eaten_on: Optional[date] = Field(None, description="Mặc định: hôm nay theo giờ Việt Nam (UTC+7)")
+
+    @field_validator("name", "serving_text")
+    @classmethod
+    def strip_text(cls, v: Optional[str], info):
+        if v is None:
+            return v
+        v = " ".join(v.split())
+        if info.field_name == "name" and not any(ch.isalpha() for ch in v):
+            raise ValueError("Tên sản phẩm phải có chữ")
+        return v or None
+
+    @model_validator(mode="after")
+    def serving_needed(self):
+        if self.basis == "per_serving" and self.serving_amount is None:
+            raise ValueError("basis = per_serving cần serving_amount (số g/ml của một khẩu phần)")
+        return self
+
+
 class MealUpdate(BaseModel):
     """Chỉ được sửa grams và meal_type."""
     model_config = ConfigDict(extra="forbid")
