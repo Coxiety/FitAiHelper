@@ -267,7 +267,7 @@ export interface LabelAnalysis {
   serving_text: string | null;
   /** Số g/ml của một khẩu phần theo nhãn */
   serving_amount: number | null;
-  /** per_100: nutrients trên 100 g/ml; per_serving: theo khẩu phần, CHỈ khi thiếu serving_amount */
+  /** per_100: nutrients trên 100 g/ml; per_serving: NGUYÊN số in theo một khẩu phần serving_amount g/ml (có thể thiếu) */
   basis: LabelBasis;
   nutrients: LabelNutrients;
   energy_from_kj: boolean;

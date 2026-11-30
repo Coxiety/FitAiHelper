@@ -306,10 +306,12 @@ class LabelAnalysisOut(BaseModel):
     serving_text: Optional[str] = None
     serving_amount: Optional[float] = Field(None, description="Số g/ml của một khẩu phần theo nhãn")
     basis: Literal["per_100", "per_serving"] = Field(
-        description="per_100 = nutrients trên 100 g/ml; per_serving = theo khẩu phần, CHỈ khi thiếu serving_amount")
+        description="per_100 = nutrients trên 100 g/ml (nhãn có cột trên 100); per_serving = NGUYÊN số in theo một "
+                    "khẩu phần serving_amount g/ml (nhãn chỉ có cột khẩu phần; serving_amount có thể thiếu)")
     nutrients: LabelNutrientsOut
     energy_from_kj: bool = Field(description="Năng lượng đã đổi từ kJ (chia 4,184)")
-    needs_serving_amount: bool = Field(description="Phải nhập số g/ml của một khẩu phần trước khi lưu")
+    needs_serving_amount: bool = Field(description="basis per_serving mà thiếu serving_amount: phải nhập số g/ml "
+                                                   "của một khẩu phần trước khi lưu")
     uncertain_fields: list[str] = Field(default_factory=list,
                                         description="Trường đọc chưa chắc (tô vàng): energy_kcal, protein_g, fat_g, "
                                                     "carb_g, fiber_g, serving_amount, unit, name (tên lấy từ "

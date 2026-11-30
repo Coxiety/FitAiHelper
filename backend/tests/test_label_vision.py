@@ -92,11 +92,41 @@ def test_small_rounding_difference_between_columns_is_not_warned():
     assert r.warnings == []
 
 
-def test_serving_only_with_amount_is_converted_to_per_100():
+def test_serving_only_with_amount_keeps_printed_numbers():
+    """Chỉ có cột khẩu phần, biết số g: trả NGUYÊN số in (không quy ra trên 100 ở bước đọc)."""
     r = parse(label(unit="g", serving_text="1 thanh 40 g", serving_amount=40,
-                    per_serving={"energy_kcal": 200, "protein_g": 10, "fat_g": 8, "carb_g": 22, "fiber_g": 2}))
-    assert r.basis == "per_100" and not r.needs_serving_amount
-    assert r.nutrients == {"energy_kcal": 500.0, "protein_g": 25.0, "fat_g": 20.0, "carb_g": 55.0, "fiber_g": 5.0}
+                    per_serving={"energy_kcal": 200, "protein_g": 10, "fat_g": 8, "carb_g": 18, "fiber_g": 2}))
+    assert (r.basis, r.serving_amount, r.needs_serving_amount) == ("per_serving", 40.0, False)
+    assert r.nutrients == {"energy_kcal": 200.0, "protein_g": 10.0, "fat_g": 8.0, "carb_g": 18.0, "fiber_g": 2.0}
+    assert r.warnings == [] and lv.NEED_SERVING_NOTE not in r.notes and "serving_amount" not in r.uncertain_fields
+
+
+# Hộp sữa: nhãn chỉ in "1 hộp 180 ml: 135 kcal" (không có cột trên 100 ml)
+MILK_BOX_SERVING = label(product_name="Sữa hộp có đường", unit="ml", serving_text="1 hộp 180 ml", serving_amount=180,
+                         per_100=None, per_serving={"energy_kcal": 135, "protein_g": 5.4, "fat_g": 5.6,
+                                                    "carb_g": 15.8, "fiber_g": None})
+
+
+def test_box_180ml_135kcal_returns_x_180_and_printed_numbers():
+    r = parse(MILK_BOX_SERVING)
+    assert (r.basis, r.serving_amount, r.unit) == ("per_serving", 180.0, "ml")
+    assert r.nutrients == {"energy_kcal": 135.0, "protein_g": 5.4, "fat_g": 5.6, "carb_g": 15.8, "fiber_g": None}
+    assert r.warnings == []                                                       # 4·5,4+9·5,6+4·15,8 = 135,2
+
+
+def test_per_serving_checks_use_per_100_basis():
+    """Giới hạn DB và tổng macro so trên 100 (quy đổi tạm); số trả về vẫn là số in theo khẩu phần."""
+    r = parse(label(unit="g", serving_amount=30, per_serving={"energy_kcal": 150, "protein_g": 40, "fat_g": 1,
+                                                              "carb_g": 1}))
+    assert r.nutrients["protein_g"] is None and "protein_g" in r.uncertain_fields   # 40 g/30 g = 133 g trên 100
+    assert lv.OUT_OF_RANGE_WARNING.format(field="Chất đạm", value=133.33) in r.warnings
+    assert r.nutrients["energy_kcal"] == 150.0                                     # 500 kcal trên 100: trong giới hạn
+    r = parse(label(unit="g", serving_amount=20, per_serving={"energy_kcal": 80, "protein_g": 9, "fat_g": 1,
+                                                              "carb_g": 12, "fiber_g": 1}))
+    assert lv.SUM_WARNING in r.warnings                                            # 23 g/20 g = 115 trên 100
+    r = parse(label(unit="g", serving_amount=30, per_serving={"energy_kcal": 300, "protein_g": 2, "fat_g": 7,
+                                                              "carb_g": 20}))
+    assert r.warnings == [lv.ATWATER_WARNING]                                     # 4·2+9·7+4·20 = 151 vs 300
 
 
 def test_serving_only_without_amount_is_not_assumed_100g():
@@ -304,3 +334,20 @@ async def test_api_returns_title_as_name_with_highlight(client, fake, db_session
     body = (await post_label(client, headers, png_bytes(), "nhan.png", "image/png")).json()
     assert body["product_name"] == TITLE_VI and body["uncertain_fields"] == ["name"]
     assert lv.NAME_FROM_TITLE_NOTE in body["notes"]
+
+
+async def test_box_label_saved_then_250ml_is_187_5_kcal(client, fake, db_session):
+    """Đọc nhãn "1 hộp 180 ml: 135 kcal" → biểu mẫu X = 180 (per_serving) → lưu 250 ml → nhật ký ≈ 187,5 kcal."""
+    fake.reply = MILK_BOX_SERVING
+    headers, uid = await login(client)
+    body = (await post_label(client, headers, png_bytes(), "nhan.png", "image/png")).json()
+    assert (body["basis"], body["serving_amount"], body["needs_serving_amount"]) == ("per_serving", 180.0, False)
+    assert body["nutrients"]["energy_kcal"] == 135.0
+    save = {"name": body["product_name"], "unit": body["unit"], "serving_text": None,
+            "serving_amount": body["serving_amount"], "basis": body["basis"], "nutrients": body["nutrients"],
+            "grams": 250, "meal_type": "sang"}
+    res = await client.post("/api/v1/meals/from-label", headers=headers, json=save)
+    assert res.status_code == 201, res.text
+    assert res.json()["energy_kcal"] == 187.5 and res.json()["unit"] == "ml"   # 135/180·100 = 75 kcal/100 ml × 2,5
+    sang = (await client.get("/api/v1/meals", headers=headers)).json()["meals"]["sang"]
+    assert [e["energy_kcal"] for e in sang] == [187.5] and await meal_count(db_session, uid) == 1

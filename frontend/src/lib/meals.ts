@@ -398,7 +398,7 @@ export interface LabelAnalysis {
   serving_text: string | null;
   /** Số g/ml của một khẩu phần theo nhãn */
   serving_amount: number | null;
-  /** per_100: nutrients trên 100 g/ml; per_serving: theo khẩu phần, CHỈ khi thiếu serving_amount */
+  /** per_100: nutrients trên 100 g/ml; per_serving: NGUYÊN số in theo một khẩu phần serving_amount g/ml (có thể thiếu) */
   basis: LabelBasis;
   nutrients: LabelNutrients;
   energy_from_kj: boolean;
@@ -459,8 +459,8 @@ export function buildLabelDraft(a: LabelAnalysis): LabelDraft {
   return {
     name: a.product_name ?? "",
     unit: a.unit,
-    // per_100 (server đã quy đổi nếu nhãn chỉ có khẩu phần và biết số g/ml) → 100; per_serving chỉ xảy ra khi THIẾU
-    // số g/ml của khẩu phần → để trống, bắt nhập
+    // per_100 → X = 100; per_serving (nhãn chỉ có cột khẩu phần, số đúng như in) → X = số g/ml của khẩu phần;
+    // thiếu số đó (needs_serving_amount) → để trống, bắt nhập
     basisAmountText: a.basis === "per_100" ? "100" : numText(a.serving_amount),
     values,
     // Mặc định ăn đúng một khẩu phần nếu nhãn ghi; không thì để trống cho người dùng nhập

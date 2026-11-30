@@ -2,9 +2,10 @@
 
 Luồng (POST /meals/analyze-label): ảnh đã làm sạch → mô hình chỉ ĐỌC số in trên nhãn (không tính toán) → server:
 - đọc số (cả dấu phẩy thập phân "3,2"), đổi kJ → kcal (chia 4,184; nhãn in cả hai thì lấy kcal);
-- ưu tiên khối "trên 100 g/ml"; chỉ có khối "trên khẩu phần" thì đổi ra trên 100 bằng số g/ml của khẩu phần;
-  thiếu số đó thì KHÔNG tự đặt 100 g: trả số theo khẩu phần và yêu cầu người dùng nhập khẩu phần;
-- số vượt giới hạn ràng buộc DB (kcal > 1000, chất > 100 g trên 100) → bỏ trống kèm cảnh báo;
+- ưu tiên khối "trên 100 g/ml"; chỉ có khối "trên khẩu phần" thì trả NGUYÊN số in (basis per_serving, X = số g/ml
+  của khẩu phần) để biểu mẫu hiện đúng số người dùng thấy; quy ra trên 100 ở bước lưu (POST /meals/from-label).
+  Thiếu số g/ml thì KHÔNG tự đặt 100 g: yêu cầu người dùng nhập khẩu phần;
+- số vượt giới hạn ràng buộc DB (kcal > 1000, chất > 100 g, tính trên 100) → bỏ trống kèm cảnh báo;
 - cảnh báo (không chặn): tổng đạm+béo+carb+xơ > 100 trên 100; kcal lệch Atwater (4P + 9F + 4C) > 20%;
   hai khối lệch nhau > 10% (dùng khối trên 100);
 - trường mô hình báo không chắc → uncertain_fields (giao diện tô vàng).
@@ -140,7 +141,8 @@ class LabelReading:
 
     @property
     def needs_serving_amount(self) -> bool:
-        return self.basis == BASIS_PER_SERVING
+        """Số liệu theo khẩu phần mà THIẾU số g/ml của khẩu phần: phải nhập trước khi lưu."""
+        return self.basis == BASIS_PER_SERVING and self.serving_amount is None
 
 
 # ── Đọc số ───────────────────────────────────────────────────────────────────
@@ -280,24 +282,27 @@ def parse_label_reply(raw: str) -> LabelReading:
                    if values[k] is not None and converted[k] is not None and _differs(values[k], converted[k])]
             if off:
                 warnings.append(COLUMNS_WARNING.format(fields=", ".join(off).lower()))
-    elif serving_amount:
-        values, from_kj = _scale(per_serving[0], 100.0 / serving_amount), per_serving[1]
-        basis = BASIS_PER_100
     else:
+        # Chỉ có cột khẩu phần: trả NGUYÊN số in trên nhãn (biểu mẫu hiện đúng số người dùng thấy); quy ra trên 100
+        # ở bước lưu (POST /meals/from-label, basis per_serving + serving_amount). Thiếu số g/ml → bắt nhập.
         values, from_kj = dict(per_serving[0]), per_serving[1]
         basis = BASIS_PER_SERVING
-        notes.append(NEED_SERVING_NOTE)
-        if "serving_amount" not in uncertain:
-            uncertain.append("serving_amount")
+        if not serving_amount:
+            notes.append(NEED_SERVING_NOTE)
+            if "serving_amount" not in uncertain:
+                uncertain.append("serving_amount")
 
-    if basis == BASIS_PER_100:
+    # Kiểm tra trên CÙNG cơ sở trên 100 (quy đổi tạm, không trả về số đã quy đổi). Thiếu số g/ml khẩu phần thì không
+    # kiểm được giới hạn và tổng macro; Atwater không phụ thuộc cơ sở nên vẫn kiểm.
+    factor = 1.0 if basis == BASIS_PER_100 else (100.0 / serving_amount if serving_amount else None)
+    if factor is not None:
         for key in NUTRIENT_KEYS:
-            if values[key] is not None and values[key] > LABEL_MAX_PER_100[key]:
-                warnings.append(OUT_OF_RANGE_WARNING.format(field=FIELD_VI[key], value=values[key]))
+            if values[key] is not None and values[key] * factor > LABEL_MAX_PER_100[key]:
+                warnings.append(OUT_OF_RANGE_WARNING.format(field=FIELD_VI[key], value=round(values[key] * factor, 2)))
                 values[key] = None
                 if key not in uncertain:
                     uncertain.append(key)
-    warnings.extend(_sanity_warnings(values, per_100=basis == BASIS_PER_100))
+    warnings.extend(_sanity_warnings(values if factor is None else _scale(values, factor), per_100=factor is not None))
     if values["energy_kcal"] is None:
         notes.append(NO_ENERGY_NOTE)
         if "energy_kcal" not in uncertain:
