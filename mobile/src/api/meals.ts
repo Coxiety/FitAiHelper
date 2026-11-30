@@ -44,7 +44,7 @@ export const photoApi = {
   /** `uri` là tệp ảnh tạm do expo-image-picker trả (app không tự lưu ảnh ở đâu khác). */
   analyze: (photo: { uri: string; mimeType: string; name: string }) => {
     const form = new FormData();
-    // React Native: phần tệp là { uri, name, type }
+    // React Native: phần tệp là { uri, name, type }. postForm gửi qua XMLHttpRequest (expo/fetch không nhận dạng này)
     form.append("file", { uri: photo.uri, name: photo.name, type: photo.mimeType } as unknown as Blob);
     return apiClient.postForm<PhotoAnalysis>("/meals/analyze-photo", form, PHOTO_TIMEOUT_MS);
   },
