@@ -30,6 +30,7 @@ const MATCH_LABELS: Record<FoodSearchItem["match"], { text: string; bg: string; 
   exact: { text: "đúng tên", bg: "#f0fdf4", fg: "#15803d" },
   partial: { text: "chứa từ khoá", bg: "#f9fafb", fg: "#4b5563" },
   suggestion: { text: "gợi ý, không phải kết quả đúng tên", bg: "#fffbeb", fg: "#b45309" },
+  browse: { text: "từ danh mục", bg: "#f9fafb", fg: "#4b5563" },
 };
 
 export function PreparationBadge({ value }: { value: Preparation }) {

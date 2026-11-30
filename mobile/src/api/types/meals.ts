@@ -43,6 +43,8 @@ export interface FoodSourceInfo {
   label: string;
   title: string;
   ref: string;
+  /** Ghi chú nguồn số liệu (chỉ mục quản trị viên nhập) */
+  note?: string | null;
 }
 
 export interface FoodSearchItem {
@@ -60,7 +62,8 @@ export interface FoodSearchItem {
   per_100g: Nutrients;
   /** Carbohydrate gốc của nguồn (USDA: gồm xơ) */
   carb_total_g: number | null;
-  match: "exact" | "partial" | "suggestion";
+  /** browse = mục trong danh mục (duyệt theo nhóm), không phải kết quả tìm theo tên */
+  match: "exact" | "partial" | "suggestion" | "browse";
   /** Gợi ý gần nhất, KHÔNG phải kết quả đúng tên */
   is_suggestion: boolean;
   preparation: Preparation;
@@ -82,6 +85,31 @@ export interface AmbiguityOption {
 export interface Ambiguity {
   term: string;
   meanings: { label: string; options: AmbiguityOption[]; search: string | null }[];
+}
+
+export interface FoodGroup {
+  name: string;
+  count: number;
+}
+
+/** Một trang danh mục (GET /foods/browse); giống FoodBrowsePage của frontend/src/lib/meals.ts. */
+export interface FoodBrowsePage {
+  group: string | null;
+  page: number;
+  page_size: number;
+  total: number;
+  has_more: boolean;
+  items: FoodSearchItem[];
+  groups: FoodGroup[];
+}
+
+/** Số mục mỗi trang khi duyệt (server cho tối đa 50). */
+export const BROWSE_PAGE_SIZE = 20;
+
+/** Nối trang mới vào danh sách đang có, bỏ mục trùng id (giữ thứ tự). */
+export function appendBrowseItems(current: FoodSearchItem[], next: FoodSearchItem[]): FoodSearchItem[] {
+  const seen = new Set(current.map((i) => i.id));
+  return [...current, ...next.filter((i) => !seen.has(i.id))];
 }
 
 export interface FoodSearchResult {

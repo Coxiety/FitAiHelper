@@ -1,10 +1,23 @@
 import { apiClient } from "./client";
-import type { DailySummary, DayMeals, FoodSearchResult, MealEntry, MealType } from "./types/meals";
+import {
+  BROWSE_PAGE_SIZE,
+  type DailySummary,
+  type DayMeals,
+  type FoodBrowsePage,
+  type FoodSearchResult,
+  type MealEntry,
+  type MealType,
+} from "./types/meals";
 
 /** Tương đương foodsApi/mealsApi của frontend/src/lib/meals.ts. */
 export const foodsApi = {
   search: (q: string, signal?: AbortSignal) =>
     apiClient.get<FoodSearchResult>(`/foods?q=${encodeURIComponent(q)}`, signal),
+  browse: (params: { group?: string | null; page?: number; pageSize?: number }, signal?: AbortSignal) => {
+    const parts = [`page=${params.page ?? 1}`, `page_size=${params.pageSize ?? BROWSE_PAGE_SIZE}`];
+    if (params.group) parts.push(`group=${encodeURIComponent(params.group)}`);
+    return apiClient.get<FoodBrowsePage>(`/foods/browse?${parts.join("&")}`, signal);
+  },
 };
 
 export const mealsApi = {

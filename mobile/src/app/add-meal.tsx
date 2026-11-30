@@ -1,5 +1,7 @@
 /**
- * Thêm món (modal): bước 1 tìm thực phẩm, bước 2 số gam + bữa → POST /meals (eaten_on = ngày đang xem).
+ * Thêm món (modal): bước 1 tìm thực phẩm theo tên HOẶC duyệt danh mục theo nhóm (FoodBrowser), bước 2 số gam + bữa
+ * → POST /meals (eaten_on = ngày đang xem). Bước 1 chỉ bị ẨN (display none, không gỡ) khi sang bước 2, để "Đổi" quay
+ * lại đúng chỗ đang tìm / đang duyệt.
  * Tham số: date=YYYY-MM-DD (bắt buộc), meal=sang|trua|toi|phu (không có thì chọn theo giờ Việt Nam).
  * Lưu xong quay lại; tab Ăn uống tự tải lại khi được focus.
  *
@@ -14,16 +16,56 @@
  */
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Platform, ScrollView, Text, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { MEAL_TYPES, type FoodSearchItem, type MealType } from "@/api/types/meals";
 import { AddMealDetails } from "@/components/meals/AddMealDetails";
+import { FoodBrowser } from "@/components/meals/FoodBrowser";
 import { FoodSearch } from "@/components/meals/FoodSearch";
 import { colors, Notice, SmallButton, styles } from "@/components/ui";
 import { fullDate } from "@/lib/dates";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+type PickMode = "search" | "browse";
+const PICK_MODES: { value: PickMode; label: string }[] = [
+  { value: "search", label: "Tìm theo tên" },
+  { value: "browse", label: "Duyệt danh mục" },
+];
+
+/** Hai thẻ chọn cách tìm món (giống web: AddMealForm). */
+function PickModeTabs({ mode, onChange }: { mode: PickMode; onChange: (mode: PickMode) => void }) {
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={{ flexDirection: "row", gap: 4, padding: 4, borderRadius: 10, backgroundColor: "#f3f4f6" }}
+    >
+      {PICK_MODES.map((m) => {
+        const active = m.value === mode;
+        return (
+          <Pressable
+            key={m.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            onPress={() => onChange(m.value)}
+            style={{
+              flex: 1,
+              alignItems: "center",
+              paddingVertical: 8,
+              borderRadius: 8,
+              backgroundColor: active ? colors.white : "transparent",
+            }}
+          >
+            <Text style={{ fontSize: 14, fontWeight: active ? "600" : "400", color: active ? colors.text : colors.muted }}>
+              {m.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 /** Giống defaultMealType của web: theo giờ Việt Nam (UTC+7). */
 function defaultMealType(): MealType {
@@ -70,26 +112,52 @@ export default function AddMealScreen() {
   const fromParam = MEAL_TYPES.find((t) => t.value === params.meal)?.value;
   const [initialMealType] = useState<MealType>(() => fromParam ?? defaultMealType());
   const [selected, setSelected] = useState<FoodSearchItem | null>(null);
+  const [mode, setMode] = useState<PickMode>("search");
+  // Chỉ tải danh mục khi mở thẻ lần đầu; sau đó giữ nguyên (nhóm, các trang đã tải) khi đổi thẻ
+  const [browseOpened, setBrowseOpened] = useState(false);
 
-  const title = selected ? "Số gam và bữa" : "Tìm thực phẩm";
+  const changeMode = (next: PickMode) => {
+    Keyboard.dismiss();
+    setMode(next);
+    if (next === "browse") setBrowseOpened(true);
+  };
+
+  // Bước 1 chỉ bị ẩn khi sang bước 2: đóng bàn phím để ô tìm (vẫn còn trong cây) không giữ focus
+  const pick = (item: FoodSearchItem) => {
+    Keyboard.dismiss();
+    setSelected(item);
+  };
+
+  const title = selected ? "Số gam và bữa" : mode === "browse" ? "Danh mục thực phẩm" : "Tìm thực phẩm";
   const content = (
     <>
       {!date ? (
         <Notice kind="error">Thiếu ngày cần ghi. Hãy đóng và mở lại từ tab Ăn uống.</Notice>
-      ) : selected ? (
-        <AddMealDetails
-          item={selected}
-          date={date}
-          initialMealType={initialMealType}
-          onChangeFood={() => setSelected(null)}
-          onSaved={close}
-        />
       ) : (
         <>
-          <Text style={styles.muted}>
-            Ghi vào ngày {fullDate(date)} · {MEAL_TYPES.find((t) => t.value === initialMealType)?.label}
-          </Text>
-          <FoodSearch onSelect={setSelected} />
+          <View style={{ display: selected ? "none" : "flex", gap: 12 }}>
+            <Text style={styles.muted}>
+              Ghi vào ngày {fullDate(date)} · {MEAL_TYPES.find((t) => t.value === initialMealType)?.label}
+            </Text>
+            <PickModeTabs mode={mode} onChange={changeMode} />
+            <View style={{ display: mode === "search" ? "flex" : "none" }}>
+              <FoodSearch onSelect={pick} />
+            </View>
+            {browseOpened && (
+              <View style={{ display: mode === "browse" ? "flex" : "none" }}>
+                <FoodBrowser onSelect={pick} />
+              </View>
+            )}
+          </View>
+          {selected && (
+            <AddMealDetails
+              item={selected}
+              date={date}
+              initialMealType={initialMealType}
+              onChangeFood={() => setSelected(null)}
+              onSaved={close}
+            />
+          )}
         </>
       )}
     </>
