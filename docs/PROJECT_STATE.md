@@ -37,7 +37,8 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 1338 passed, 0 failed, 0 skipped (sau lát G9 tự chọn mục cho quét ảnh, 2026-11-30: +27 test (gồm 2 test loại món gộp khỏi gợi ý Đổi) ở
+- pytest hiện tại: 1348 passed, 0 failed, 0 skipped (sau lát G14 tính đồ chua, mỡ hành, hành lá khi quét ảnh,
+  2026-12-01: +10 test ở tests/test_meal_vision_pick.py; trước đó 1338 sau lát G9 tự chọn mục cho quét ảnh, 2026-11-30: +27 test (gồm 2 test loại món gộp khỏi gợi ý Đổi) ở
   tests/test_meal_vision_pick.py, tests/test_meal_vision.py; trước đó 1311 sau lát G8 60 mục USDA: +20 test ở
   tests/test_foods_usda_g8.py; trước đó 1291 sau lát G7 so dấu khi tìm: +28 test ở tests/test_foods_accents.py,
   tests/test_foods_aliases.py; trước đó 1263 sau lát G3 POST /meals/analyze-photo: +35 test ở
@@ -226,9 +227,23 @@ Quét ảnh món ăn (hạng mục G):
 - Khẩu phần mặc định (meal_vision.DEFAULT_PORTIONS) là ƯỚC LƯỢNG CỦA NHÓM, không có nguồn đo: cơm, xôi 150 g (1
   bát); bún, phở, mì, miến, hủ tiếu, bánh canh 300 g (1 tô, phần sợi); canh, súp, cháo 250 g; trứng 50 g (1 quả);
   thịt, cá, gà, tôm, chả, giò, đậu phụ... 100 g (1 phần); rau, dưa, giá, cà, bí, nấm, khoai... 50 g; khác 100 g.
-  Giao diện luôn ghi "ước lượng" và "khẩu phần mặc định" khi dùng bảng này.
+  Giao diện luôn ghi "ước lượng" và "khẩu phần mặc định của nhóm" khi dùng bảng này.
+- G14 (nhánh quet-anh-them-phu): đồ chua, mỡ hành, hành lá được TÍNH vào tổng bữa khi quét ảnh (dòng riêng,
+  side = true, nhãn "đồ ăn kèm"; sửa số gam, Đổi, Bỏ, Hoàn tác như mọi dòng). Nước chấm và đồ ăn kèm khác vẫn chỉ
+  ghi chú ("Chưa tính nước chấm và các đồ ăn kèm, gia vị khác."). Ánh xạ (meal_vision.SIDE_ITEMS), chỉ nhận đúng
+  mục theo nguồn và mã (khác → tên trở về ghi chú, không tính):
+  hành lá, hành hoa → VN 2007 4038 "Hành lá (hành hoa)", 5 g "rắc trên món";
+  mỡ hành → VN 2007 6002 "Dầu thảo mộc (Lạc, vừng, cám...)" (tính như dầu ăn; KHÔNG ghép với hành lá thành món
+  công thức, hành lá là dòng riêng), 5 g "1 thìa nhỏ";
+  đồ chua → VN 2007 4021 "Củ cải trắng", 20 g "vài miếng", nhãn "gần đúng: chưa ngâm" (bảng chưa có đồ chua
+  ngâm giấm đường, cà rốt; số liệu là củ cải sống).
+  Các khẩu phần 5 g / 5 g / 20 g là ƯỚC LƯỢNG CỦA NHÓM, không có nguồn đo. Từ khoá "hành lá", "hành hoa", "dầu ăn"
+  thêm vào aliases.py (dùng chung cho tìm thực phẩm, agent, quét ảnh); "đồ chua", "mỡ hành" CHỈ quét ảnh dùng (là
+  gần đúng): ô tìm thực phẩm và agent không trả củ cải / dầu cho hai tên này (có test). Phản hồi thêm side và
+  approx_label (nhãn gần đúng do backend đặt, giao diện không viết cứng). Không nạp thêm USDA: khảo sát SR Legacy
+  không có mục đồ chua Việt hay mỡ hành; hành lá, dầu, dưa muối trùng VN 2007.
 - G10 web, G11 app (PhotoScan.tsx; lib/meals.ts, lib/photoDraft.ts): tổng kcal của bữa ở đầu (chỉ dòng không bị
-  bỏ, đã chọn mục, số gam hợp lệ) kèm câu "Chưa tính nước chấm, đồ chua, mỡ hành…" và đồ ăn kèm nhìn thấy; mỗi dòng
+  bỏ, đã chọn mục, số gam hợp lệ) kèm câu "Chưa tính nước chấm…" (từ G14) và đồ ăn kèm chưa tính; mỗi dòng
   hiện mục chọn sẵn (nhãn "chọn sẵn", "gần đúng: loài khác"), nút "Đổi" (mục khác, mục gần giống đóng sẵn, ô "Tìm món
   khác" qua GET /foods), nút "Bỏ" / "Hoàn tác" (app không dùng vuốt, không thêm gesture-handler), số gam có nút
   −25, −10, +10, +25; "Ghi cả món" thay các thành phần bằng món gộp (quay lại được bằng "Tách thành phần"). Người
@@ -744,7 +759,8 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
 ## 6. Hạn chế đã biết
 - Quét ảnh (hạng mục G): CHƯA thử với Gemini thật; prompt (cả bản v2 của G9) chưa được đo độ đúng (nhận diện món,
   tách thành phần, cách nấu, số gam). Số gam chỉ là ước lượng từ ảnh 2D; khẩu phần mặc định là ước lượng của nhóm.
-  Đồ ăn kèm (nước chấm, đồ chua, mỡ hành) chưa tính kcal. Còn thiếu số liệu món kho (thịt kho, bò kho, cá kho: cần
+  Nước chấm và đồ ăn kèm khác chưa tính kcal; đồ chua tính GẦN ĐÚNG bằng củ cải trắng chưa ngâm (thiếu đường,
+  cà rốt); khẩu phần đồ chua, mỡ hành, hành lá là ước lượng của nhóm. Còn thiếu số liệu món kho (thịt kho, bò kho, cá kho: cần
   đường, nước mắm), rau muống chín, ba chỉ chín, chả trứng, nước chấm đã pha; thịt nướng chưa tính phần ướp. Mục
   gần đúng (cá tra, cá nục, cua: dữ liệu Mỹ, loài khác) có nhãn và xếp cuối khi tự chọn. Ảnh vẫn rời hệ thống tới Google khi người dùng đồng ý (xoá EXIF/GPS không loại được nội
   dung ảnh, vd. mặt người). Lượt quét tính cả khi mô hình lỗi. Hạn mức gói miễn phí Gemini dùng chung với chatbot
