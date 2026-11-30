@@ -299,7 +299,9 @@ class LabelNutrientsOut(BaseModel):
 class LabelAnalysisOut(BaseModel):
     """Kết quả đọc nhãn cho biểu mẫu xác nhận (CHƯA ghi). Lưu qua POST /meals/from-label sau khi người dùng xem và
     sửa. Mọi câu hiển thị (notes, warnings, disclaimer) do backend trả để web và app giống nhau."""
-    product_name: Optional[str] = None
+    product_name: Optional[str] = Field(
+        None, description="Tên sản phẩm thật; không thấy thì tiêu đề bảng dinh dưỡng (khi đó 'name' trong "
+                          "uncertain_fields); không có cả hai thì None")
     unit: Literal["g", "ml"]
     serving_text: Optional[str] = None
     serving_amount: Optional[float] = Field(None, description="Số g/ml của một khẩu phần theo nhãn")
@@ -310,7 +312,8 @@ class LabelAnalysisOut(BaseModel):
     needs_serving_amount: bool = Field(description="Phải nhập số g/ml của một khẩu phần trước khi lưu")
     uncertain_fields: list[str] = Field(default_factory=list,
                                         description="Trường đọc chưa chắc (tô vàng): energy_kcal, protein_g, fat_g, "
-                                                    "carb_g, fiber_g, serving_amount, unit, product_name")
+                                                    "carb_g, fiber_g, serving_amount, unit, name (tên lấy từ "
+                                                    "tiêu đề bảng hoặc trống)")
     warnings: list[str] = Field(default_factory=list, description="Cảnh báo kiểm tra (không chặn việc lưu)")
     notes: list[str] = Field(default_factory=list, description="Ghi chú: carb theo nhãn, ml, đổi từ kJ...")
     disclaimer: str

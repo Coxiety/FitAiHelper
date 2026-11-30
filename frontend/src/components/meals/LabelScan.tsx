@@ -22,6 +22,7 @@ import {
   formatValue,
   labelApi,
   labelDraftProblems,
+  labelNameNeedsReview,
   labelPreview,
   labelSavePayload,
   servingMultiple,
@@ -202,7 +203,7 @@ function LabelForm({
           value={draft.name}
           maxLength={200}
           onChange={(e) => onChange({ name: e.target.value })}
-          className={cn("mt-1", fieldClass(uncertain.has("product_name")))}
+          className={cn("mt-1", fieldClass(labelNameNeedsReview(result, draft)))}
           placeholder="vd. Sữa tươi ít đường"
         />
       </label>

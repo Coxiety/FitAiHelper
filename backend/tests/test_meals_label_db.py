@@ -245,6 +245,8 @@ def test_revision_follows_single_head():
 def test_downgrade_refused_with_label_rows_then_ok_without(sync_conn):
     mig = load_migration()
     assert len(label_columns(sync_conn)) == 8, "DB dev chưa chạy alembic upgrade head"
+    # DB dev có thể đã có món từ nhãn thật (người dùng thử tay): chỉ ĐẾM, không đọc nội dung
+    existing = sync_conn.execute(text("SELECT count(*) FROM meal_logs WHERE food_id IS NULL")).scalar()
     uid = sync_conn.execute(text(
         "INSERT INTO users (id, email, hashed_password, is_active, is_superuser) "
         "VALUES (gen_random_uuid(), 'zq.mig.label@example.com', 'x', true, false) RETURNING id")).scalar_one()
@@ -252,7 +254,7 @@ def test_downgrade_refused_with_label_rows_then_ok_without(sync_conn):
         "INSERT INTO meal_logs (id, user_id, food_id, eaten_on, meal_type, grams, label_name, label_unit, "
         "label_energy_kcal_100, energy_kcal) VALUES (gen_random_uuid(), :u, NULL, '2026-12-01', 'sang', 180, "
         "'Zq sữa', 'ml', 62, 111.6)"), {"u": uid})
-    with pytest.raises(RuntimeError, match="còn 1 mục nhật ký"):
+    with pytest.raises(RuntimeError, match=f"còn {existing + 1} mục nhật ký"):
         with Operations.context(MigrationContext.configure(sync_conn)):
             mig.downgrade()
     assert len(label_columns(sync_conn)) == 8                                       # không đổi gì

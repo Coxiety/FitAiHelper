@@ -404,7 +404,7 @@ export interface LabelAnalysis {
   energy_from_kj: boolean;
   /** Phải nhập số g/ml của một khẩu phần trước khi lưu */
   needs_serving_amount: boolean;
-  /** Trường đọc chưa chắc (tô vàng): khoá nutrients, serving_amount, unit, product_name */
+  /** Trường đọc chưa chắc (tô vàng): khoá nutrients, serving_amount, unit, name (tên lấy từ tiêu đề bảng / trống) */
   uncertain_fields: string[];
   warnings: string[];
   notes: string[];
@@ -523,6 +523,11 @@ export function labelDraftProblems(d: LabelDraft): string[] {
   }
   if (parseGrams(d.amountText) === null) out.push(`Nhập lượng ăn (lớn hơn 0, tối đa ${MAX_GRAMS} ${d.unit}).`);
   return out;
+}
+
+/** Ô tên tô vàng: server báo "name" chưa chắc VÀ người dùng chưa sửa tên (so với tên server điền sẵn). */
+export function labelNameNeedsReview(a: LabelAnalysis, d: LabelDraft): boolean {
+  return a.uncertain_fields.includes("name") && d.name === (a.product_name ?? "");
 }
 
 export function labelSavePayload(d: LabelDraft, mealType: MealType, date: string): LabelMealCreate {

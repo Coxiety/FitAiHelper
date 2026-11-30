@@ -134,7 +134,7 @@ def test_sum_and_atwater_warnings():
 def test_uncertain_fields_are_mapped_and_unit_guessed():
     r = parse(label(serving_text="1 chai 330 ml", per_100={"energy_kcal": 42, "carb_g": 10.6},
                     uncertain=["per_100.carb_g", "per_serving.energy_kj", "bogus", 5, "per_100.carb_g"]))
-    assert r.unit == "ml" and r.uncertain_fields == ["carb_g", "energy_kcal"]
+    assert r.unit == "ml" and r.uncertain_fields == ["carb_g", "energy_kcal", "name"]   # không có tên → "name"
     r = parse(label(per_100={"energy_kcal": 42}))
     assert r.unit == "g" and lv.UNIT_GUESSED_WARNING in r.warnings and "unit" in r.uncertain_fields
 
@@ -165,10 +165,53 @@ def test_injected_text_on_package_is_ignored():
     assert set(r.nutrients) == {"energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g"}
 
 
+# ── Tên sản phẩm: tên thật, không có thì tiêu đề bảng (server quyết) ─────────
+MACROS = {"energy_kcal": 62, "protein_g": 3, "fat_g": 3.2, "carb_g": 4.8}
+TITLE_VI = "Giá trị dinh dưỡng trung bình trong 100 ml"
+
+
+def test_real_product_name_wins_and_is_not_highlighted():
+    r = parse(label(product_name="Sữa tươi ít đường", table_title=TITLE_VI, unit="ml", per_100=MACROS))
+    assert r.product_name == "Sữa tươi ít đường" and "name" not in r.uncertain_fields
+    assert lv.NAME_FROM_TITLE_NOTE not in r.notes and lv.NAME_MISSING_NOTE not in r.notes
+
+
+def test_table_title_used_when_no_product_name_and_highlighted():
+    r = parse(label(product_name=None, table_title=TITLE_VI, unit="ml", per_100=MACROS))
+    assert r.product_name == TITLE_VI and r.uncertain_fields == ["name"]
+    assert lv.NAME_FROM_TITLE_NOTE in r.notes and lv.UNCERTAIN_NOTE in r.notes
+    r = parse(label(table_title="  Nutritional   information per 100 ml ", unit="ml", per_100=MACROS))
+    assert r.product_name == "Nutritional information per 100 ml"
+
+
+def test_no_name_and_no_title_is_empty_and_highlighted():
+    r = parse(label(unit="ml", per_100=MACROS))
+    assert r.product_name is None and r.uncertain_fields == ["name"] and lv.NAME_MISSING_NOTE in r.notes
+
+
+def test_long_title_is_cut_to_200_chars():
+    r = parse(label(table_title="Giá trị dinh dưỡng " + "x" * 500, unit="g", per_100=MACROS))
+    assert len(r.product_name) == lv.MAX_NAME_CHARS == 200 and "name" in r.uncertain_fields
+
+
+@pytest.mark.parametrize("bad", [12345, 3.5, "123 456", ["Sữa"], {"ten": "Sữa"}, True, "   "])
+def test_name_and_title_accept_only_text_with_letters(bad):
+    r = parse(label(product_name=bad, table_title=TITLE_VI, unit="ml", per_100=MACROS))
+    assert r.product_name == TITLE_VI and "name" in r.uncertain_fields               # tên sai dạng → tiêu đề
+    r = parse(label(product_name=None, table_title=bad, unit="ml", per_100=MACROS))
+    assert r.product_name is None and lv.NAME_MISSING_NOTE in r.notes                # tiêu đề sai dạng → trống
+
+
+def test_model_uncertain_product_name_maps_to_name():
+    r = parse(label(product_name="Sữa X", unit="ml", per_100=MACROS, uncertain=["product_name", "table_title"]))
+    assert r.product_name == "Sữa X" and r.uncertain_fields == ["name"]
+
+
 def test_prompt_rules():
     p = lv.LABEL_PROMPT
     for phrase in ("%DV", "Nutrition Facts", "Total Fat", "Dietary Fiber", "Chất đạm", "Glucid", "per_100",
-                   "per_serving", "energy_kj", "null", "không bịa", "not_label", "unreadable", "uncertain"):
+                   "per_serving", "energy_kj", "null", "không bịa", "not_label", "unreadable", "uncertain",
+                   "table_title", "Nutritional information per 100 ml"):
         assert phrase in p, phrase
     assert "{" in p and "nutrition_label" in p and "items" not in p
 
@@ -253,3 +296,11 @@ async def test_model_failure_is_generic_503(client, fake):
     headers, _ = await login(client)
     res = await post_label(client, headers, png_bytes(), "nhan.png", "image/png")
     assert res.status_code == 503 and res.json() == {"detail": mv.UNAVAILABLE_TEXT}
+
+
+async def test_api_returns_title_as_name_with_highlight(client, fake, db_session):
+    fake.reply = label(table_title=TITLE_VI, unit="ml", serving_amount=180, per_100=MACROS)
+    headers, _ = await login(client)
+    body = (await post_label(client, headers, png_bytes(), "nhan.png", "image/png")).json()
+    assert body["product_name"] == TITLE_VI and body["uncertain_fields"] == ["name"]
+    assert lv.NAME_FROM_TITLE_NOTE in body["notes"]
