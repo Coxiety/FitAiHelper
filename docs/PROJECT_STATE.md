@@ -32,12 +32,15 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Bài thở và giãn cơ có hướng dẫn (lấy từ bạn, hạng mục D) | 5a84448 (web), 9369e08 (app, docs); nhánh lay-tu-ban | 4 bài (thở hộp, thở 4-7-8, khởi động khớp, giãn cơ cổ-vai-lưng) dưới danh sách chương trình ở /training và tab Tập luyện; chạy hoàn toàn ở máy người dùng, không gọi API, không lưu; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
 | Agent ghi bữa ăn và số đo (lấy từ bạn, hạng mục E) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt); nhánh lay-tu-ban | services/agent_actions.py (log_meal, log_body_metric); công cụ log_meal / log_body_metric; prompt quy tắc 13, 16, 18, 20 sửa và quy tắc 21 GHI DỮ LIỆU; ChatService gắn user_id từ JWT, ghi trong SAVEPOINT, commit cùng tin nhắn. log_workout KHÔNG làm. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
 | Duyệt danh mục thực phẩm (lấy từ bạn, hạng mục F) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | GET /foods/browse (cần đăng nhập; lọc theo nhóm, page_size 1–50, trả total, has_more, danh sách nhóm kèm số mục; không có q); thẻ "Duyệt danh mục" cạnh "Tìm theo tên" trong form thêm món web và màn thêm món app, chọn mục thì vào đúng bước nhập số gam cũ. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
-| Quét ảnh món ăn (lấy từ bạn, hạng mục G) | d0a6585 (tách resolve.py), 1569786 (đồng ý, lượt quét, làm sạch ảnh, migration 7b2e9c4d1f30), b2ba98e (POST /meals/analyze-photo), lát G4 (web), G5 (app); nhánh lay-tu-ban-2 | Quét ảnh bữa ăn trên web và app: đồng ý gửi ảnh tới Google Gemini (rút lại được), ảnh xoá EXIF/GPS và thu nhỏ ở server, 10 lượt/ngày và 5 MB, mỗi món chọn qua services/foods/resolve.py (mơ hồ / chỉ có dạng sống thì người dùng chọn), số gam ước lượng sửa được, lưu qua POST /meals. Không lưu ảnh. Ý tưởng và prompt từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
+| Quét ảnh món ăn (lấy từ bạn, hạng mục G) | d0a6585 (tách resolve.py), 1569786 (đồng ý, lượt quét, làm sạch ảnh, migration 7b2e9c4d1f30), b2ba98e (POST /meals/analyze-photo), lát G4 (web), G5 (app); G7 (so dấu khi tìm), G8 (60 mục USDA đã nấu), G9–G11 (tách thành phần, tự chọn mục, khẩu phần mặc định, tổng kcal); nhánh lay-tu-ban-2 | Quét ảnh bữa ăn trên web và app: đồng ý gửi ảnh tới Google Gemini (rút lại được), ảnh xoá EXIF/GPS và thu nhỏ ở server, 10 lượt/ngày và 5 MB. Mô hình trả tên món, thành phần chính và đồ ăn kèm; mỗi thành phần được CHỌN SẴN một mục khi đủ chắc (Đổi / Bỏ được; từ nhiều nghĩa, mục gần giống, dạng sống không chọn sẵn); số gam ước lượng sửa bằng ô nhập hoặc nút ±; tổng kcal ở đầu, đồ ăn kèm chưa tính; món gộp là lựa chọn "Ghi cả món"; lưu qua POST /meals. Không lưu ảnh. Ý tưởng và prompt từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 1263 passed, 0 failed, 0 skipped (sau lát G3 POST /meals/analyze-photo, 2026-11-30: +35 test ở
+- pytest hiện tại: 1338 passed, 0 failed, 0 skipped (sau lát G9 tự chọn mục cho quét ảnh, 2026-11-30: +27 test (gồm 2 test loại món gộp khỏi gợi ý Đổi) ở
+  tests/test_meal_vision_pick.py, tests/test_meal_vision.py; trước đó 1311 sau lát G8 60 mục USDA: +20 test ở
+  tests/test_foods_usda_g8.py; trước đó 1291 sau lát G7 so dấu khi tìm: +28 test ở tests/test_foods_accents.py,
+  tests/test_foods_aliases.py; trước đó 1263 sau lát G3 POST /meals/analyze-photo: +35 test ở
   tests/test_meal_vision.py, tests/test_meal_photo.py; trước đó 1228 sau lát G2: +41 test ở tests/test_meal_photo.py,
   tests/test_photo_consent.py, tests/test_photo_migration.py; trước đó 1187 sau lát G1: +18 test ở
   tests/test_foods_resolve.py; trước đó 1169 sau lát F1 duyệt danh mục, 2026-11-30: +12 test ở
@@ -201,6 +204,35 @@ Quét ảnh món ăn (hạng mục G):
   JPEG tương thích; tên tệp cố định bua-an.jpg). Danh sách xem lại: số gam ước lượng sửa được, món choose / raw_only
   phải tự chọn mục, not_found bị bỏ, chọn bữa, "Lưu N món" → POST /meals từng món (server tính số liệu, giữ
   health_warnings ở tổng ngày); lỗi giữa chừng thì dòng đã lưu được đánh dấu để không lưu trùng.
+- G7 so dấu khi tìm (services/foods/lookup.py, accent_mismatch): truy vấn có ít nhất một từ có dấu thì mỗi từ phải
+  khớp đúng dấu ("thịt kho" không còn ra "Thịt bò khô", "bì" không ra "Bí ngô", "bò" không ra "Dưa bở"); mục sai dấu
+  bị loại khỏi kết quả khớp, xếp cuối gợi ý. Truy vấn không dấu hoàn toàn vẫn so bỏ dấu. Đánh đổi: gõ dấu nửa chừng
+  ("gạo te may") chỉ còn ra gợi ý. Ảnh hưởng cả ô tìm và agent. Thêm "chả lụa → giò lụa", từ khoá "bì" → Bì lợn.
+- G8 dữ liệu: 60 mục USDA SR Legacy đã nấu (thịt nướng, luộc, om, chiên; cá, cua, nghêu chín; trứng chiên, tráng,
+  bác; đậu phụ chiên; xôi; rau luộc; dầu hào, tương đen, giấm) kèm từ khoá ("sườn nướng", "trứng ốp la", "xôi"...);
+  chi tiết, mục không nạp, loài gần đúng và các món kho CHƯA có số liệu: data/foods/README.md mục 3b. DB dev nạp
+  sau khi pg_dump sao lưu; đối chiếu số dòng và md5: chỉ dòng USDA của foods đổi (20 → 80).
+- G9 backend (services/meal_vision.py): prompt v2 trả dish_name, items (name_vi chung không số lượng, cooking chỉ
+  khi NHÌN THẤY, không chắc ghi "không rõ", portion, estimated_grams; tối đa 6 thành phần chính) và extras (đồ
+  chua, nước chấm, mỡ hành, rau thơm, gia vị: chỉ ghi chú, CHƯA tính kcal). Prompt kèm danh sách tên nên dùng (các
+  từ khoá đã duyệt, hằng số). Tên tra bảng = tên + cách nấu nhìn thấy ("sườn" + "nướng"). pick_for_photo (CHỈ cho
+  quét ảnh; quy tắc ghi của agent không đổi): resolve.MATCH → chọn sẵn (exact); nhiều mục → chọn mục đầu theo
+  thứ tự: mục gần đúng (loài khác) cuối cùng → đúng tên trước đủ từ → VN 2007 → USDA → quản trị viên nhập →
+  "(Tu Farm)"; chỉ xét mục khớp đủ từ, đúng dạng đã nấu khi tên nói đã nấu, không phải dạng sống (trừ khi mô hình
+  thấy món sống); hai mục đầu ngang nhau thì KHÔNG chọn (ranked). Không chọn sẵn: từ nhiều nghĩa ("Chọn nghĩa"),
+  chỉ có mục gần giống (coi là chưa có dữ liệu; mục gần giống chỉ trong "Đổi"), chỉ có dạng sống. Thiếu số gam →
+  khẩu phần mặc định DEFAULT_PORTIONS (grams_source = default). Trả thêm dish_options: món gộp quản trị viên nhập
+  khớp dish_name (vd. "Cơm tấm sườn (1 đĩa ≈ 400 g)", kèm số gam khẩu phần).
+- Khẩu phần mặc định (meal_vision.DEFAULT_PORTIONS) là ƯỚC LƯỢNG CỦA NHÓM, không có nguồn đo: cơm, xôi 150 g (1
+  bát); bún, phở, mì, miến, hủ tiếu, bánh canh 300 g (1 tô, phần sợi); canh, súp, cháo 250 g; trứng 50 g (1 quả);
+  thịt, cá, gà, tôm, chả, giò, đậu phụ... 100 g (1 phần); rau, dưa, giá, cà, bí, nấm, khoai... 50 g; khác 100 g.
+  Giao diện luôn ghi "ước lượng" và "khẩu phần mặc định" khi dùng bảng này.
+- G10 web, G11 app (PhotoScan.tsx; lib/meals.ts, lib/photoDraft.ts): tổng kcal của bữa ở đầu (chỉ dòng không bị
+  bỏ, đã chọn mục, số gam hợp lệ) kèm câu "Chưa tính nước chấm, đồ chua, mỡ hành…" và đồ ăn kèm nhìn thấy; mỗi dòng
+  hiện mục chọn sẵn (nhãn "chọn sẵn", "gần đúng: loài khác"), nút "Đổi" (mục khác, mục gần giống đóng sẵn, ô "Tìm món
+  khác" qua GET /foods), nút "Bỏ" / "Hoàn tác" (app không dùng vuốt, không thêm gesture-handler), số gam có nút
+  −25, −10, +10, +25; "Ghi cả món" thay các thành phần bằng món gộp (quay lại được bằng "Tách thành phần"). Người
+  dùng luôn xem và bấm Lưu.
 
 Tập luyện (lát 9a, models/training.py, services/training/{youtube,seed,catalog}.py, api/routers/training.py):
 - Bảng: `workout_videos` (youtube_id 11 ký tự UNIQUE, url chuẩn `https://www.youtube.com/watch?v=<id>`; title bắt
@@ -710,8 +742,11 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
   không chứng minh DB đúng như PDF.
 
 ## 6. Hạn chế đã biết
-- Quét ảnh (hạng mục G): CHƯA thử với Gemini thật; prompt chưa được đo độ đúng (nhận diện món, số gam). Số gam chỉ
-  là ước lượng từ ảnh 2D. Ảnh vẫn rời hệ thống tới Google khi người dùng đồng ý (xoá EXIF/GPS không loại được nội
+- Quét ảnh (hạng mục G): CHƯA thử với Gemini thật; prompt (cả bản v2 của G9) chưa được đo độ đúng (nhận diện món,
+  tách thành phần, cách nấu, số gam). Số gam chỉ là ước lượng từ ảnh 2D; khẩu phần mặc định là ước lượng của nhóm.
+  Đồ ăn kèm (nước chấm, đồ chua, mỡ hành) chưa tính kcal. Còn thiếu số liệu món kho (thịt kho, bò kho, cá kho: cần
+  đường, nước mắm), rau muống chín, ba chỉ chín, chả trứng, nước chấm đã pha; thịt nướng chưa tính phần ướp. Mục
+  gần đúng (cá tra, cá nục, cua: dữ liệu Mỹ, loài khác) có nhãn và xếp cuối khi tự chọn. Ảnh vẫn rời hệ thống tới Google khi người dùng đồng ý (xoá EXIF/GPS không loại được nội
   dung ảnh, vd. mặt người). Lượt quét tính cả khi mô hình lỗi. Hạn mức gói miễn phí Gemini dùng chung với chatbot
   (hết hạn mức → 503). App: ảnh tạm của expo-image-picker nằm trong bộ nhớ đệm của app (hệ điều hành dọn); ảnh nén
   vẫn > 5 MB thì bị 413. Câu xin quyền trong app.json chỉ có hiệu lực ở bản build riêng, không ở Expo Go.
@@ -846,7 +881,8 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
     Còn lại: lỗi ESLint "nextVitals is not iterable" có từ trước (cấu hình ESLint, chưa sửa; next build vẫn
     xong, kiểm frontend bằng tsc và next build).
 12. Lấy từ bạn, đợt 2 (nhánh lay-tu-ban-2, kế hoạch đã duyệt 2026-11-30): F duyệt danh mục ĐÃ XONG (F1–F4).
-    G quét ảnh món ăn ĐÃ XONG phần code (G1–G6, xem mục 2): chỉ Gemini, không OpenRouter; không ô ghi chú; chọn món
+    G quét ảnh món ăn ĐÃ XONG phần code (G1–G6, và G7–G12 sau khi thử ảnh cơm tấm: so dấu khi tìm, 60 mục USDA đã
+    nấu, tách thành phần, tự chọn mục cho quét ảnh, khẩu phần mặc định, tổng kcal; xem mục 2): chỉ Gemini, không OpenRouter; không ô ghi chú; chọn món
     qua resolve.py; xoá EXIF/GPS và thu nhỏ ở server, web thu nhỏ bằng canvas; đồng ý ở photo_consent_at, rút lại
     được; 10 lượt/ngày và 5 MB; lỗi chỉ trả câu chung. CHƯA thử với Gemini thật (mọi test dùng mô hình giả): người
     dùng thử tay trên web và app, commit rồi gộp lay-tu-ban-2 vào main. Khi gộp: build lại image backend (Pillow) và
