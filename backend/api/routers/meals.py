@@ -151,7 +151,8 @@ def _photo_item(item: meal_vision.AnalyzedItem) -> PhotoItemOut:
     return PhotoItemOut(
         name=d.name or d.query, cooking=d.cooking, display_name=d.display_name, query=d.query,
         estimated_grams=d.estimated_grams, grams_source=d.grams_source, status=item.status,
-        pick_reason=item.pick_reason, approximate=item.approximate,
+        pick_reason=item.pick_reason, approximate=item.approximate, approx_label=item.approx_label,
+        side=item.side is not None,
         food=food_search_item(item.food, match="exact") if item.food is not None else None,
         options=[food_search_item(o.food, match=o.kind, is_suggestion=o.kind == meal_vision.OPTION_SUGGESTION)
                  for o in item.options],
@@ -199,7 +200,7 @@ async def analyze_photo(
     if not parsed.items:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=meal_vision.NOT_RECOGNIZED_TEXT)
     try:
-        items = await meal_vision.match_items(db, parsed.items)
+        items, extras = await meal_vision.match_photo(db, parsed)
         dishes = await meal_vision.dish_options(db, parsed.dish_name)
     except FoodLookupError:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -208,7 +209,7 @@ async def analyze_photo(
         dish_name=parsed.dish_name, items=[_photo_item(i) for i in items],
         dish_options=[PhotoDishOption(food=food_search_item(d.food, match="partial"), serving_label=d.serving_label,
                                       serving_grams=d.serving_grams) for d in dishes],
-        extras=parsed.extras, extras_note=meal_vision.EXTRAS_NOTE, portion_note=meal_vision.PORTION_NOTE,
+        extras=extras, extras_note=meal_vision.EXTRAS_NOTE, portion_note=meal_vision.PORTION_NOTE,
         disclaimer=meal_vision.PHOTO_ACCURACY_DISCLAIMER, remaining_today=remaining)
 
 

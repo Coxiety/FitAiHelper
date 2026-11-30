@@ -21,7 +21,7 @@ import json
 import logging
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -104,13 +104,13 @@ Trả về DUY NHẤT một JSON hợp lệ, không thêm markdown hay giải th
             "cooking": "một trong: nướng, chiên, rán, luộc, hấp, xào, kho, om, quay, hầm, rim, sống, không rõ",
             "portion": "phần ăn nhìn thấy (vd: 1 đĩa, 1 miếng, 1 quả, vài lát)",
             "estimated_grams": 150}],
- "extras": ["đồ ăn kèm, gia vị nhìn thấy (vd: đồ chua, nước chấm, mỡ hành, ớt, rau thơm)"]}
+ "extras": ["đồ ăn kèm, gia vị nhìn thấy (vd: đồ chua, nước chấm, mỡ hành, hành lá, ớt, rau thơm)"]}
 - Nếu là "non_food":
 {"photo_type": "non_food", "items": []}
 
 Quy tắc:
 - "items" chỉ gồm THÀNH PHẦN CHÍNH có năng lượng đáng kể (cơm, bún, thịt, cá, trứng, đậu phụ, rau ăn kèm chính); tối đa 6.
-- Đồ chua, dưa góp, nước chấm, nước mắm, mỡ hành, tương ớt, rau thơm trang trí, gia vị: đưa vào "extras", KHÔNG đưa vào "items".
+- Đồ chua, dưa góp, nước chấm, nước mắm, mỡ hành, hành lá, tương ớt, rau thơm trang trí, gia vị: đưa vào "extras", KHÔNG đưa vào "items".
 - "cooking": chỉ ghi cách nấu khi NHÌN THẤY rõ (vết nướng, lớp chiên...); không chắc thì ghi "không rõ". Không đoán theo tên món.
 - "name_vi" không chứa số lượng hay đơn vị ("cơm trắng", không phải "1 bát cơm"). Nên dùng tên trong danh sách sau nếu đúng: {names}.
 - estimated_grams là số nguyên dương (gam phần ăn được), tối đa 3000; chỉ là ước lượng. Không ước được thì bỏ trống.
@@ -121,7 +121,7 @@ PHOTO_ACCURACY_DISCLAIMER = (
     "Do hình ảnh được cung cấp là hình ảnh 2D nên độ chính xác chỉ ở mức tương đối, vì vậy xin bạn hãy kiểm tra "
     "kỹ món và số gam trước khi lưu."
 )
-EXTRAS_NOTE = "Chưa tính nước chấm, đồ chua, mỡ hành và các đồ ăn kèm khác."
+EXTRAS_NOTE = "Chưa tính nước chấm và các đồ ăn kèm, gia vị khác."
 PORTION_NOTE = ("Số gam là ƯỚC LƯỢNG: do mô hình đọc từ ảnh, hoặc khẩu phần mặc định của FitAI khi mô hình không ước "
                 "được (ước lượng của nhóm, không phải số đo). Hãy sửa cho đúng phần bạn ăn.")
 UNAVAILABLE_TEXT = "Chức năng quét ảnh tạm thời không dùng được. Bạn vẫn có thể tìm hoặc duyệt danh mục để ghi món."
@@ -132,6 +132,44 @@ NOT_IN_DATA_NOTE = "Chưa có trong dữ liệu. Bấm “Tìm món khác” đ�
 RANKED_NOTE = ("Đã tự chọn mục phù hợp nhất (ưu tiên đúng tên, đúng dạng đã nấu, nguồn VN 2007 rồi USDA). "
                "Bấm “Đổi” nếu chưa đúng.")
 APPROX_NOTE = "Mục này chỉ GẦN ĐÚNG (loài khác trong dữ liệu Mỹ). Bấm “Đổi” nếu có mục đúng hơn."
+APPROX_SPECIES_LABEL = "gần đúng: loài khác"
+
+# ── Phần ăn kèm được TÍNH vào tổng bữa (G14) ──────────────────────────────────
+# Chỉ quét ảnh dùng bảng này. "đồ chua", "mỡ hành" là GẦN ĐÚNG nên KHÔNG thành từ khoá chung (aliases.py): ô tìm
+# thực phẩm và agent không trả củ cải / dầu ăn cho hai tên này. Mỗi dòng tra qua resolve như mọi thành phần và CHỈ
+# được nhận khi ra đúng mục (nguồn, mã); khác → tên trở về phần ghi chú, không tính.
+SIDE_GRAMS_NOTE = "Số gam mặc định là ước lượng của nhóm, không phải số đo; hãy sửa cho đúng phần bạn ăn."
+
+
+@dataclass(frozen=True)
+class SideItem:
+    key: str                         # tên hiển thị của dòng
+    names: tuple[str, ...]           # tên mô hình có thể ghi (viết thường, còn dấu)
+    query: str                       # tên tra bảng (resolve)
+    ref: tuple[str, str]             # mục DUY NHẤT được nhận: (nguồn, mã trong nguồn)
+    grams: int                       # khẩu phần mặc định — ước lượng của nhóm
+    portion: str
+    note: str
+    approx_label: str | None = None
+
+
+SIDE_ITEMS: tuple[SideItem, ...] = (
+    SideItem("hành lá", ("hành lá", "hành hoa"), "hành lá", (VN2007, "4038"), 5, "rắc trên món", SIDE_GRAMS_NOTE),
+    SideItem("mỡ hành", ("mỡ hành",), "dầu ăn", (VN2007, "6002"), 5, "1 thìa nhỏ",
+             "Tính như dầu ăn (Dầu thảo mộc, VN 2007); hành lá tính ở dòng riêng. " + SIDE_GRAMS_NOTE),
+    SideItem("đồ chua", ("đồ chua",), "củ cải trắng", (VN2007, "4021"), 20, "vài miếng",
+             "GẦN ĐÚNG: số liệu của củ cải trắng CHƯA NGÂM (bảng chưa có đồ chua ngâm giấm đường, cà rốt). "
+             + SIDE_GRAMS_NOTE, approx_label="gần đúng: chưa ngâm"),
+)
+SIDES_BY_KEY = {s.key: s for s in SIDE_ITEMS}
+_SIDE_BY_NAME = {n: s for s in SIDE_ITEMS for n in s.names}
+
+
+def side_for(text: str | None) -> SideItem | None:
+    """Tên mô hình ghi → phần ăn kèm được tính (so cả tên, bỏ phần trong ngoặc: "đồ chua (cà rốt, củ cải)")."""
+    if not text:
+        return None
+    return _SIDE_BY_NAME.get(ambiguity_key(text.split("(")[0]))
 
 _JSON_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 _HAS_LETTER = re.compile(r"[^\W\d_]")
@@ -195,6 +233,7 @@ class DetectedItem:
     name: str = ""                   # tên chung mô hình trả (vd. "sườn")
     cooking: str | None = None       # một trong COOKING_VALUES; None = mô hình không ghi
     grams_source: str = GRAMS_MODEL  # model | default (khẩu phần mặc định)
+    side: str | None = None          # khoá SIDE_ITEMS nếu là phần ăn kèm được tính
 
 
 @dataclass(frozen=True)
@@ -300,7 +339,36 @@ def parse_reply(raw: str) -> ParsedReply:
             extras.append(text)
         if len(extras) == MAX_EXTRAS:
             break
+    items, extras = split_sides(items, extras)
     return ParsedReply(PHOTO_TYPE_DISH, items, dish_name=_text(data.get("dish_name"), MAX_DISH_CHARS), extras=extras)
+
+
+def _side_item(side: SideItem) -> DetectedItem:
+    return DetectedItem(query=side.query, display_name=side.portion, estimated_grams=side.grams, name=side.key,
+                        grams_source=GRAMS_DEFAULT, side=side.key)
+
+
+def split_sides(items: list[DetectedItem], extras: list[str]) -> tuple[list[DetectedItem], list[str]]:
+    """Đồ chua / mỡ hành / hành lá (trong "extras" hoặc lỡ nằm trong "items") → dòng thành phần riêng, đặt sau các
+    thành phần chính, mỗi loại một dòng. Trong "items" mà có số gam của mô hình thì giữ; còn lại khẩu phần mặc định.
+    Các thứ khác trong "extras" giữ nguyên (chỉ ghi chú)."""
+    main: list[DetectedItem] = []
+    sides: dict[str, DetectedItem] = {}
+    for it in items:
+        side = side_for(it.name)
+        if side is None:
+            main.append(it)
+        elif side.key not in sides:
+            sides[side.key] = (replace(it, query=side.query, name=side.key, cooking=None, side=side.key)
+                               if it.grams_source == GRAMS_MODEL else _side_item(side))
+    rest = []
+    for text in extras:
+        side = side_for(text)
+        if side is None:
+            rest.append(text)
+        elif side.key not in sides:
+            sides[side.key] = _side_item(side)
+    return main + list(sides.values()), rest
 
 
 # ── Ghép với bảng thực phẩm ──────────────────────────────────────────────────
@@ -323,10 +391,20 @@ class AnalyzedItem:
     options: list[Option] = field(default_factory=list)   # mục khác cho "Đổi" / để chọn
     note: str | None = None
     pick_reason: str | None = None                # PICK_EXACT / PICK_RANKED khi MATCH
+    side: SideItem | None = None                  # phần ăn kèm được tính (đồ chua / mỡ hành / hành lá)
+
+    @property
+    def approx_label(self) -> str | None:
+        """Nhãn gần đúng hiển thị trên giao diện; None = mục đúng."""
+        if self.food is None:
+            return None
+        if self.side is not None and self.side.approx_label:
+            return self.side.approx_label
+        return APPROX_SPECIES_LABEL if is_approximate(self.food) else None
 
     @property
     def approximate(self) -> bool:
-        return self.food is not None and is_approximate(self.food)
+        return self.approx_label is not None
 
 
 def is_approximate(food: Food) -> bool:
@@ -451,6 +529,32 @@ async def pick_for_photo(db: AsyncSession, item: DetectedItem) -> AnalyzedItem:
 
 async def match_items(db: AsyncSession, items: list[DetectedItem]) -> list[AnalyzedItem]:
     return [await pick_for_photo(db, item) for item in items]
+
+
+async def pick_side(db: AsyncSession, item: DetectedItem) -> AnalyzedItem | None:
+    """Phần ăn kèm: tra như mọi thành phần (pick_for_photo) nhưng CHỈ nhận đúng mục (nguồn, mã) đã định; không có /
+    khác mục → None (tên trở về phần ghi chú, không tính)."""
+    side = SIDES_BY_KEY[item.side]
+    found = await pick_for_photo(db, item)
+    if found.status != rs.MATCH or found.food is None or (source_code(found.food), found.food.source_ref) != side.ref:
+        return None
+    found.pick_reason, found.note, found.side = PICK_EXACT, side.note, side
+    return found
+
+
+async def match_photo(db: AsyncSession, parsed: ParsedReply) -> tuple[list[AnalyzedItem], list[str]]:
+    """Các dòng (thành phần chính rồi phần ăn kèm được tính) và các đồ ăn kèm chỉ ghi chú (chưa tính)."""
+    items, extras = [], list(parsed.extras)
+    for detected in parsed.items:
+        if detected.side is None:
+            items.append(await pick_for_photo(db, detected))
+            continue
+        side = await pick_side(db, detected)
+        if side is not None:
+            items.append(side)
+        elif detected.name not in extras:
+            extras.append(detected.name)
+    return items, extras
 
 
 @dataclass(frozen=True)

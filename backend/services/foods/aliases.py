@@ -259,6 +259,11 @@ for _fdc, _keys in _COOKED_KEYWORDS:
         assert _key not in FOOD_ALIASES, _key
         FOOD_ALIASES[_key] = Alias(usda(_fdc))
 FOOD_ALIASES["vịt luộc"] = Alias(usda(172411), _VIT_LUOC_NOTE)
+# Phần ăn kèm (G14), dùng chung cho tìm thực phẩm, agent và quét ảnh: đúng mục, không gần đúng.
+# "đồ chua", "mỡ hành" KHÔNG đặt ở đây (chỉ gần đúng) — chỉ quét ảnh dùng: meal_vision.SIDE_ITEMS.
+for _key, _ref in (("hành lá", vn(4038)), ("hành hoa", vn(4038)), ("dầu ăn", vn(6002))):
+    assert _key not in FOOD_ALIASES, _key
+    FOOD_ALIASES[_key] = Alias(_ref)
 # Món kho chưa có số liệu (cần cả đường, nước mắm): KHÔNG có từ khoá nào ở đây — xem data/foods/README.md
 NOT_MAPPED_KHO = ("thịt kho", "bò kho", "cá kho", "cá ngừ kho", "thịt kho trứng")
 
@@ -276,6 +281,7 @@ _VN_NAMES: dict[int, str] = {
     4115: "Dưa giá (đậu xanh)",
     1004: "Gạo tẻ máy", 1003: "Gạo tẻ giã", 1001: "Gạo nếp cái", 1002: "Gạo nếp máy (Loại thường)",
     1021: "Cốm", 8011: "Cá hồi", 1005: "Gạo lứt", 7031: "Bì lợn",
+    4038: "Hành lá (hành hoa)", 6002: "Dầu thảo mộc (Lạc, vừng, cám...)", 4021: "Củ cải trắng",
 }
 EXPECTED_NAMES: dict[FoodRef, str] = {
     **{(VN2007, str(c)): n for c, n in _VN_NAMES.items()},

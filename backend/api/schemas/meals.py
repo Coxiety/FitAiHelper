@@ -215,7 +215,11 @@ class PhotoItemOut(BaseModel):
     pick_reason: Optional[Literal["exact", "ranked"]] = Field(
         None, description="exact = đúng tên / từ khoá đã duyệt; ranked = đứng đầu theo thứ tự ưu tiên (đúng tên, "
                           "dạng đã nấu, VN 2007 → USDA → quản trị viên nhập, mục gần đúng cuối)")
-    approximate: bool = Field(False, description="Mục đã chọn chỉ gần đúng (loài khác)")
+    approximate: bool = Field(False, description="Mục đã chọn chỉ gần đúng (xem approx_label)")
+    approx_label: Optional[str] = Field(
+        None, description="Nhãn gần đúng hiển thị: 'gần đúng: loài khác' (USDA khác loài), 'gần đúng: chưa ngâm' (đồ chua)")
+    side: bool = Field(False, description="Phần ăn kèm được TÍNH (đồ chua / mỡ hành / hành lá); khẩu phần mặc định là "
+                                          "ước lượng của nhóm")
     food: Optional[FoodSearchItem] = Field(None, description="Mục đã chọn sẵn (chỉ khi status = match)")
     options: list[FoodSearchItem] = Field(
         default_factory=list, description="Mục khác cho nút Đổi / để chọn; is_suggestion = thực phẩm KHÁC (gần giống), "
@@ -235,7 +239,8 @@ class PhotoAnalysisOut(BaseModel):
     dish_name: Optional[str] = Field(None, description="Tên món mô hình nhận ra (vd. 'cơm tấm sườn')")
     items: list[PhotoItemOut]
     dish_options: list[PhotoDishOption] = Field(default_factory=list)
-    extras: list[str] = Field(default_factory=list, description="Đồ ăn kèm nhìn thấy: chỉ ghi chú, CHƯA tính kcal")
+    extras: list[str] = Field(default_factory=list, description="Đồ ăn kèm nhìn thấy CHƯA tính kcal (nước chấm, gia "
+                                                                "vị...); đồ chua / mỡ hành / hành lá thành dòng riêng")
     extras_note: str
     portion_note: str
     disclaimer: str
