@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { FoodBrowser } from "@/components/meals/FoodBrowser";
+import { PreparationBadge, SourceBadge } from "@/components/meals/FoodBadges";
 import { cn } from "@/lib/utils";
 import {
   HIGH_REFUSE_PCT,
@@ -15,7 +17,6 @@ import {
   type Ambiguity,
   type FoodSearchItem,
   type MealType,
-  type Preparation,
 } from "@/lib/meals";
 
 const SEARCH_DELAY_MS = 300;
@@ -28,28 +29,10 @@ const MATCH_LABELS: Record<FoodSearchItem["match"], { text: string; className: s
     text: "gợi ý, không phải kết quả đúng tên",
     className: "bg-amber-50 text-amber-700 ring-amber-200",
   },
+  browse: { text: "từ danh mục", className: "bg-gray-50 text-gray-600 ring-gray-200" },
 };
 
-function PreparationBadge({ value }: { value: Preparation }) {
-  return (
-    <span
-      className={cn(
-        "rounded-full px-2 py-0.5 text-[11px] ring-1 ring-inset",
-        value === "unknown" ? "bg-gray-50 text-gray-500 ring-gray-200" : "bg-sky-50 text-sky-700 ring-sky-200"
-      )}
-    >
-      {PREPARATION_LABELS[value]}
-    </span>
-  );
-}
-
-function SourceBadge({ label }: { label: string }) {
-  return (
-    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] text-teal-800 ring-1 ring-inset ring-teal-200">
-      {label}
-    </span>
-  );
-}
+type PickMode = "search" | "browse";
 
 function carbText(item: FoodSearchItem, grams = 100): string {
   const carb = scalePreview(item.per_100g.carb_g, grams);
@@ -85,6 +68,9 @@ interface AddMealFormProps {
 }
 
 export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauthorized }: AddMealFormProps) {
+  const [mode, setMode] = useState<PickMode>("search");
+  // Chỉ tải danh mục khi người dùng mở thẻ lần đầu; sau đó giữ nguyên (nhóm, các trang đã tải) khi đổi thẻ
+  const [browseOpened, setBrowseOpened] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<FoodSearchItem[]>([]);
   const [ambiguity, setAmbiguity] = useState<Ambiguity | null>(null);
@@ -162,8 +148,37 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
         </Button>
       </div>
 
-      {!selected ? (
-        <>
+      {/* Bước chọn món: ẩn (không gỡ) khi đã chọn để "Đổi" quay lại đúng chỗ đang tìm / đang duyệt */}
+      <div className={selected ? "hidden" : undefined}>
+        <div role="tablist" aria-label="Cách chọn thực phẩm" className="mb-3 flex gap-1 rounded-lg bg-gray-100 p-1">
+          {(
+            [
+              ["search", "Tìm theo tên"],
+              ["browse", "Duyệt danh mục"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={mode === value}
+              onClick={() => {
+                setMode(value);
+                if (value === "browse") setBrowseOpened(true);
+              }}
+              className={cn(
+                "flex-1 rounded-md px-3 py-1.5 text-sm",
+                mode === value ? "bg-white font-medium text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className={mode === "browse" ? undefined : "hidden"}>
+          {browseOpened && <FoodBrowser onSelect={setSelected} onUnauthorized={onUnauthorized} />}
+        </div>
+        <div className={mode === "search" ? undefined : "hidden"}>
           <input
             type="search"
             autoFocus
@@ -264,8 +279,10 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
               </button>
             ))}
           </div>
-        </>
-      ) : (
+        </div>
+      </div>
+
+      {selected && (
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2">
             <div>

@@ -40,6 +40,8 @@ export interface FoodSourceInfo {
   label: string;
   title: string;
   ref: string;
+  /** Ghi chú nguồn số liệu (chỉ mục quản trị viên nhập) */
+  note?: string | null;
 }
 
 export interface FoodSearchItem {
@@ -57,7 +59,8 @@ export interface FoodSearchItem {
   per_100g: Nutrients;
   /** Carbohydrate gốc của nguồn (USDA: gồm xơ) */
   carb_total_g: number | null;
-  match: "exact" | "partial" | "suggestion";
+  /** browse = mục trong danh mục (duyệt theo nhóm), không phải kết quả tìm theo tên */
+  match: "exact" | "partial" | "suggestion" | "browse";
   /** Gợi ý gần nhất, KHÔNG phải kết quả đúng tên */
   is_suggestion: boolean;
   preparation: Preparation;
@@ -146,12 +149,45 @@ export function formatValue(value: number | null | undefined, unit: string): str
   return `${value.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ${unit}`;
 }
 
+export interface FoodGroup {
+  name: string;
+  count: number;
+}
+
+/** Một trang danh mục (GET /foods/browse). Tìm theo tên dùng foodsApi.search. */
+export interface FoodBrowsePage {
+  group: string | null;
+  page: number;
+  page_size: number;
+  total: number;
+  has_more: boolean;
+  items: FoodSearchItem[];
+  groups: FoodGroup[];
+}
+
+/** Số mục mỗi trang khi duyệt (server cho tối đa 50). */
+export const BROWSE_PAGE_SIZE = 20;
+
+/** Nối trang mới vào danh sách đang có, bỏ mục trùng id (giữ thứ tự). */
+export function appendBrowseItems(current: FoodSearchItem[], next: FoodSearchItem[]): FoodSearchItem[] {
+  const seen = new Set(current.map((i) => i.id));
+  return [...current, ...next.filter((i) => !seen.has(i.id))];
+}
+
 export const foodsApi = {
   search: (q: string, signal?: AbortSignal) =>
     apiClient.get<FoodSearchResult>(
       `/foods?q=${encodeURIComponent(q)}`,
       { signal }
     ),
+  browse: (params: { group?: string | null; page?: number; pageSize?: number }, signal?: AbortSignal) => {
+    const qs = new URLSearchParams({
+      page: String(params.page ?? 1),
+      page_size: String(params.pageSize ?? BROWSE_PAGE_SIZE),
+    });
+    if (params.group) qs.set("group", params.group);
+    return apiClient.get<FoodBrowsePage>(`/foods/browse?${qs.toString()}`, { signal });
+  },
 };
 
 export const mealsApi = {
