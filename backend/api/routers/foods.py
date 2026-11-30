@@ -75,7 +75,7 @@ async def search_food_items(
     except RawOnlyFoodQuery as raw:
         return FoodSearchOut(
             query=q, status="raw_only",
-            items=[_item(f, match="partial") for f in raw.foods],
+            items=[food_search_item(f, match="partial") for f in raw.foods],
             raw_only=RawOnly(
                 dish=raw.dish.label, raw_label=raw.dish.raw_label,
                 note=(f"Bảng chỉ có {raw.dish.raw_label} SỐNG, không có {raw.dish.label} đã nấu. Đừng nhập khối "
@@ -83,7 +83,7 @@ async def search_food_items(
             ),
         )
     items = [
-        _item(m.food, match="suggestion" if m.is_suggestion else "exact" if m.is_exact else "partial",
+        food_search_item(m.food, match="suggestion" if m.is_suggestion else "exact" if m.is_exact else "partial",
               is_suggestion=m.is_suggestion, matched_via=m.matched_via, note=m.note)
         for m in matches[:SEARCH_LIMIT]
     ]
@@ -121,12 +121,12 @@ async def browse_food_items(
     return FoodBrowseOut(
         group=group, page=page, page_size=page_size, total=total,
         has_more=page * page_size < total,
-        items=[_item(f, match="browse") for f in rows],
+        items=[food_search_item(f, match="browse") for f in rows],
         groups=[FoodGroupOut(name=name, count=count) for name, count in group_rows],
     )
 
 
-def _item(f, match: str, is_suggestion: bool = False, matched_via: str | None = None,
+def food_search_item(f, match: str, is_suggestion: bool = False, matched_via: str | None = None,
           note: str | None = None) -> FoodSearchItem:
     code = source_code(f)
     return FoodSearchItem(

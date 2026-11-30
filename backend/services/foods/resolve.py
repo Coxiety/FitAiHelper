@@ -51,6 +51,7 @@ class Resolution:
     reason: str | None = None
     term: str | None = None                        # từ nhiều nghĩa (REASON_AMBIGUOUS)
     dish: str | None = None                        # món đã nấu (RAW_ONLY)
+    raw_label: str | None = None                   # nguyên liệu sống có trong bảng (REASON_RAW_TABLE)
 
 
 def food_preparation(food: Food) -> FoodPreparation:
@@ -102,7 +103,7 @@ async def resolve_food(db: AsyncSession, food_query: str, *, search: SearchFn = 
         return Resolution(CHOOSE, choices=unique_foods(foods, limit), reason=REASON_AMBIGUOUS, term=amb.term)
     except RawOnlyFoodQuery as raw:
         return Resolution(RAW_ONLY, choices=unique_foods(raw.foods, limit), reason=REASON_RAW_TABLE,
-                          dish=raw.dish.label)
+                          dish=raw.dish.label, raw_label=raw.dish.raw_label)
     if not matches:
         return Resolution(NOT_FOUND)
     food, choices = choose(matches)

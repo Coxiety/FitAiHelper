@@ -142,6 +142,20 @@ def test_module_never_writes_files_or_logs():
     """Không có lệnh ghi tệp / ghi log trong module làm sạch ảnh."""
     src = open(mp.__file__, encoding="utf-8").read()
     assert not re.search(r"(?<![\w.])open\(", src)          # chỉ Image.open (đọc từ bộ nhớ), không open() tệp
-    for forbidden in ("logger", "logging", "print(", "tempfile", "write_bytes", "NamedTemporaryFile"):
+    for forbidden in ("logger", "print(", "tempfile", "write_bytes", "NamedTemporaryFile", ".info(", ".debug(",
+                      ".warning(", ".error("):
         assert forbidden not in src
+    # chỉ một dòng dùng logging: nâng logger "PIL" lên INFO (Pillow ghi thẻ EXIF ở mức DEBUG)
+    assert re.findall(r"logging\.\w+", src) == ["logging.getLogger", "logging.INFO"]
     assert re.findall(r"\.save\(([^,]+),", src) == ["out"]     # chỉ lưu vào BytesIO
+
+
+def test_pillow_debug_logs_are_silenced(caplog):
+    """Pillow ghi thẻ EXIF (GPS, hãng máy) ở mức DEBUG; sau khi import meal_photo, logger PIL ở mức INFO."""
+    import logging
+    assert logging.getLogger("PIL").getEffectiveLevel() >= logging.INFO
+    data = jpeg_with_metadata()
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        mp.sanitize_photo(data)
+    assert "ZqCameraMake" not in caplog.text and "GPSInfo" not in caplog.text

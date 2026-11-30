@@ -7,7 +7,8 @@ import uuid
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies.auth import get_current_user
@@ -17,17 +18,21 @@ from api.schemas.meals import (
     MealCreate,
     MealOut,
     MealUpdate,
+    PhotoAnalysisOut,
     PhotoConsentIn,
+    PhotoItemOut,
     PhotoScanStatusOut,
 )
+from api.routers.foods import food_search_item
 from core.config import settings
 from core.database import get_db
 from models.food import Food
 from models.meal_log import MealLog, MealType
 from models.user import User
 from services import meals as meal_service
-from services import photo_quota
-from services.meal_photo import ALLOWED_MIME
+from services import meal_vision, photo_quota
+from services.foods.lookup import FoodLookupError
+from services.meal_photo import ALLOWED_MIME, PhotoError, PhotoTooLarge, read_limited, sanitize_photo
 
 router = APIRouter(prefix="/meals", tags=["Meals"])
 
@@ -37,9 +42,9 @@ PHOTO_PROVIDER = "Google (mô hình Gemini)"
 PHOTO_NOTICE = (
     "Khi quét, ảnh bạn chọn được gửi tới Google (mô hình Gemini) để nhận diện món ăn. Trước khi gửi, FitAI thu nhỏ "
     "ảnh và xoá thông tin đi kèm (EXIF, gồm vị trí GPS). FitAI không lưu ảnh xuống đĩa hay cơ sở dữ liệu và không "
-    "ghi ảnh hay nội dung ảnh vào nhật ký hệ thống. Google xử lý ảnh theo điều khoản Gemini API; ở gói miễn phí, "
-    "Google có thể dùng nội dung gửi lên để cải thiện sản phẩm. Đừng chụp mặt người, giấy tờ hay thông tin riêng. "
-    "Kết quả chỉ là ước lượng: bạn xem và sửa trước khi lưu. Bạn có thể rút lại đồng ý bất cứ lúc nào."
+    "ghi ảnh hay nội dung ảnh vào nhật ký hệ thống. Google xử lý ảnh theo điều khoản Gemini API và có thể dùng "
+    "nội dung gửi lên để cải thiện sản phẩm (tùy gói dịch vụ bạn đang dùng). Đừng chụp mặt người, giấy tờ hay "
+    "thông tin riêng. Kết quả chỉ là ước lượng: bạn xem và sửa trước khi lưu. Bạn có thể rút lại đồng ý bất cứ lúc nào."
 )
 
 
@@ -134,6 +139,67 @@ async def revoke_photo_consent(current_user: User = Depends(get_current_user), d
     await photo_quota.revoke_photo_consent(db, current_user.id)
     await db.commit()
     return await _photo_status(db, current_user)
+
+
+NO_CONSENT_TEXT = ("Bạn cần đọc thông báo và đồng ý gửi ảnh tới Google (mô hình Gemini) trước khi quét. "
+                   "Bạn vẫn có thể tìm hoặc duyệt danh mục để ghi món.")
+
+
+def _photo_item(item: meal_vision.AnalyzedItem) -> PhotoItemOut:
+    return PhotoItemOut(
+        display_name=item.detected.display_name, query=item.detected.query,
+        estimated_grams=item.detected.estimated_grams, status=item.status,
+        food=food_search_item(item.food, match="exact") if item.food is not None else None,
+        options=[food_search_item(f, match="partial") for f in item.options], note=item.note,
+    )
+
+
+@router.post("/analyze-photo", response_model=PhotoAnalysisOut)
+async def analyze_photo(
+    file: UploadFile = File(..., description="Ảnh JPEG / PNG / WebP của bữa ăn"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    model: meal_vision.VisionModel = Depends(meal_vision.get_vision_model),
+):
+    """Nhận diện món trong ảnh rồi ghép với bảng thực phẩm. KHÔNG ghi nhật ký và KHÔNG lưu ảnh.
+
+    Thứ tự: đồng ý (403) → đọc ảnh ≤ MEAL_PHOTO_MAX_BYTES (413) → làm sạch: chỉ JPEG/PNG/WebP, xoá EXIF/GPS, thu
+    nhỏ (415/413) → trừ một lượt hôm nay (429; ảnh lỗi ở bước trước KHÔNG tốn lượt) → gửi ảnh ĐÃ làm sạch cho mô
+    hình (503 câu chung; trả lời sai dạng → 422) → mỗi món tra bằng resolve.py → không có món nào (422)."""
+    if await photo_quota.get_photo_consent(db, current_user.id) is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_CONSENT_TEXT)
+    try:
+        raw = await read_limited(file, settings.MEAL_PHOTO_MAX_BYTES)
+        photo = await run_in_threadpool(sanitize_photo, raw)
+    except PhotoError as exc:
+        code = (status.HTTP_413_REQUEST_ENTITY_TOO_LARGE if isinstance(exc, PhotoTooLarge)
+                else status.HTTP_415_UNSUPPORTED_MEDIA_TYPE)
+        raise HTTPException(status_code=code, detail=str(exc))
+    finally:
+        await file.close()
+    del raw
+
+    try:
+        remaining = await photo_quota.reserve_scan(db, current_user.id, settings.MEAL_PHOTO_DAILY_LIMIT)
+    except photo_quota.PhotoQuotaExceeded as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+    await db.commit()   # lượt tính ngay cả khi gọi mô hình lỗi (không cho gọi lặp vô hạn)
+
+    try:
+        parsed = await meal_vision.call_model(model, photo)
+    except (meal_vision.VisionUnavailable, meal_vision.VisionUnreadable) as exc:
+        code = (status.HTTP_503_SERVICE_UNAVAILABLE if isinstance(exc, meal_vision.VisionUnavailable)
+                else status.HTTP_422_UNPROCESSABLE_ENTITY)
+        raise HTTPException(status_code=code, detail=str(exc))
+    if not parsed.items:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=meal_vision.NOT_RECOGNIZED_TEXT)
+    try:
+        items = await meal_vision.match_items(db, parsed.items)
+    except FoodLookupError:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Bảng thực phẩm tạm thời không truy cập được.")
+    return PhotoAnalysisOut(items=[_photo_item(i) for i in items], disclaimer=meal_vision.PHOTO_ACCURACY_DISCLAIMER,
+                            remaining_today=remaining)
 
 
 @router.patch("/{meal_id}", response_model=MealOut)

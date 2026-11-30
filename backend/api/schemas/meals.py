@@ -197,3 +197,23 @@ class PhotoScanStatusOut(BaseModel):
     remaining_today: int
     max_bytes: int = Field(description="Kích thước ảnh tải lên tối đa (byte)")
     accepted_types: list[str]
+
+
+class PhotoItemOut(BaseModel):
+    """Một món mô hình thấy trong ảnh, đã ghép với bảng thực phẩm. CHƯA ghi: người dùng xem, sửa rồi lưu qua POST /meals."""
+    display_name: str = Field(description="Mô tả phần ăn do mô hình đọc (vd. '1 bát cơm trắng')")
+    query: str = Field(description="Tên dùng để tra bảng thực phẩm")
+    estimated_grams: int = Field(description="Số gam ƯỚC LƯỢNG từ ảnh 2D (10–5000); người dùng phải xem và sửa")
+    status: Literal["match", "choose", "raw_only", "not_found"] = Field(
+        description="match = đúng một mục chắc chắn; choose = phải chọn trong options; raw_only = bảng chỉ có dạng "
+                    "sống / không phải dạng đã nấu; not_found = không có mục khớp")
+    food: Optional[FoodSearchItem] = Field(None, description="Chỉ có khi status = match")
+    options: list[FoodSearchItem] = Field(default_factory=list, description="Lựa chọn khi status khác match")
+    note: Optional[str] = None
+
+
+class PhotoAnalysisOut(BaseModel):
+    photo_type: Literal["dish"] = "dish"
+    items: list[PhotoItemOut]
+    disclaimer: str
+    remaining_today: int

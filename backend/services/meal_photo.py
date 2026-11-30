@@ -11,11 +11,16 @@ tới mô hình. Phần làm sạch ở đây là viết mới.
 from __future__ import annotations
 
 import io
+import logging
 import warnings
 from dataclasses import dataclass
 
 from fastapi import UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+# Pillow ghi nội dung thẻ EXIF (kể cả toạ độ GPS, hãng máy) vào log ở mức DEBUG khi đọc ảnh: luôn chặn ở mức INFO
+# để ảnh người dùng không lọt vào log dù backend bật DEBUG. Module này tự nó không ghi log.
+logging.getLogger("PIL").setLevel(logging.INFO)
 
 ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP")
 ALLOWED_MIME = ("image/jpeg", "image/png", "image/webp")
