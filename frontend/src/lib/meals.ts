@@ -434,14 +434,18 @@ export const labelApi = {
   save: (data: LabelMealCreate) => apiClient.post<MealEntry>("/meals/from-label", data),
 };
 
-/** Biểu mẫu xác nhận nhãn: mọi ô là chuỗi đang gõ. */
+/**
+ * Biểu mẫu xác nhận nhãn: mọi ô là chuỗi đang gõ. Thiết kế "Số liệu ghi trên [X] [g | ml]": các số trong `values`
+ * là số in trên nhãn cho X g/ml. X = 100 → gửi basis per_100; X khác → basis per_serving, serving_amount = X (server
+ * tự quy ra trên 100). Năng lượng luôn là kcal in trên nhãn, không tính lại từ đạm / béo / carb.
+ */
 export interface LabelDraft {
   name: string;
   unit: LabelUnit;
-  servingText: string;
-  servingAmountText: string;
-  basis: LabelBasis;
+  /** X: số g/ml mà các số liệu trên nhãn ghi theo */
+  basisAmountText: string;
   values: Record<LabelNutrientKey, string>;
+  /** Lượng ăn (g/ml) */
   amountText: string;
 }
 
@@ -455,11 +459,11 @@ export function buildLabelDraft(a: LabelAnalysis): LabelDraft {
   return {
     name: a.product_name ?? "",
     unit: a.unit,
-    servingText: a.serving_text ?? "",
-    servingAmountText: numText(a.serving_amount),
-    basis: a.basis,
+    // per_100 (server đã quy đổi nếu nhãn chỉ có khẩu phần và biết số g/ml) → 100; per_serving chỉ xảy ra khi THIẾU
+    // số g/ml của khẩu phần → để trống, bắt nhập
+    basisAmountText: a.basis === "per_100" ? "100" : numText(a.serving_amount),
     values,
-    // Mặc định ăn đúng một khẩu phần nếu biết; không thì để trống cho người dùng nhập
+    // Mặc định ăn đúng một khẩu phần nếu nhãn ghi; không thì để trống cho người dùng nhập
     amountText: numText(a.serving_amount),
   };
 }
@@ -474,17 +478,13 @@ export function parseNutrientText(text: string): number | null | undefined {
 
 /** Số liệu trên 100 g/ml để XEM TRƯỚC (server tự quy đổi và tính lại khi lưu). null = chưa đủ dữ liệu. */
 export function labelPer100(d: LabelDraft): LabelNutrients | null {
-  let factor = 1;
-  if (d.basis === "per_serving") {
-    const serving = parseGrams(d.servingAmountText);
-    if (serving === null) return null;
-    factor = 100 / serving;
-  }
+  const basis = parseGrams(d.basisAmountText);
+  if (basis === null) return null;
   const out = {} as LabelNutrients;
   for (const k of LABEL_NUTRIENT_KEYS) {
     const v = parseNutrientText(d.values[k]);
     if (v === undefined) return null;
-    out[k] = v === null ? null : v * factor;
+    out[k] = v === null ? null : (v * 100) / basis;
   }
   return out;
 }
@@ -499,27 +499,29 @@ export function labelPreview(d: LabelDraft): LabelNutrients | null {
   return out;
 }
 
-/** Lượng ăn = khẩu phần × hệ số (×½, ×1, ×2); null khi chưa biết khẩu phần. */
+/** Lượng ăn = X × hệ số (×½, ×1, ×2); null khi X chưa hợp lệ. */
 export function servingMultiple(d: LabelDraft, factor: number): string | null {
-  const serving = parseGrams(d.servingAmountText);
-  if (serving === null) return null;
-  return String(Math.min(MAX_GRAMS, Math.round(serving * factor * 10) / 10));
+  const basis = parseGrams(d.basisAmountText);
+  if (basis === null) return null;
+  return String(Math.min(MAX_GRAMS, Math.round(basis * factor * 10) / 10));
 }
 
-/** Lý do chưa lưu được (để nút Lưu tắt và hiện ngay dưới form); [] = lưu được. */
+/** Có ít nhất một chữ cái (chữ có hoa / thường khác nhau; không dùng \p{L} vì engine Hermes của app). */
+function hasLetter(text: string): boolean {
+  return [...text].some((ch) => ch.toLowerCase() !== ch.toUpperCase());
+}
+
+/** Lý do chưa lưu được (để nút Lưu tắt và hiện ngay dưới form); [] = lưu được. Web và app dùng cùng câu. */
 export function labelDraftProblems(d: LabelDraft): string[] {
   const out: string[] = [];
-  if (!/\p{L}/u.test(d.name)) out.push("Nhập tên sản phẩm.");
+  if (!hasLetter(d.name)) out.push("Nhập tên sản phẩm.");
+  if (parseGrams(d.basisAmountText) === null) {
+    out.push(`Nhập số ${d.unit} mà số liệu trên nhãn ghi theo (lớn hơn 0, tối đa ${MAX_GRAMS}).`);
+  }
   const kcal = parseNutrientText(d.values.energy_kcal);
   if (kcal === null || kcal === undefined) out.push("Nhập năng lượng (kcal).");
   if (LABEL_NUTRIENT_KEYS.some((k) => k !== "energy_kcal" && parseNutrientText(d.values[k]) === undefined)) {
     out.push("Số liệu phải là số không âm (để trống nếu nhãn không in).");
-  }
-  if (d.basis === "per_serving" && parseGrams(d.servingAmountText) === null) {
-    out.push(`Nhập số ${d.unit} của một khẩu phần trên nhãn.`);
-  }
-  if (d.servingAmountText.trim() !== "" && parseGrams(d.servingAmountText) === null) {
-    out.push(`Khẩu phần phải lớn hơn 0 và tối đa ${MAX_GRAMS} ${d.unit}.`);
   }
   if (parseGrams(d.amountText) === null) out.push(`Nhập lượng ăn (lớn hơn 0, tối đa ${MAX_GRAMS} ${d.unit}).`);
   return out;
@@ -530,15 +532,22 @@ export function labelNameNeedsReview(a: LabelAnalysis, d: LabelDraft): boolean {
   return a.uncertain_fields.includes("name") && d.name === (a.product_name ?? "");
 }
 
+/** Ô X tô vàng: thiếu số g/ml của khẩu phần (needs_serving_amount) và người dùng chưa nhập số hợp lệ. */
+export function labelBasisNeedsReview(a: LabelAnalysis, d: LabelDraft): boolean {
+  return a.needs_serving_amount && parseGrams(d.basisAmountText) === null;
+}
+
+/** Body POST /meals/from-label: X = 100 → per_100; X khác → per_serving với serving_amount = X. */
 export function labelSavePayload(d: LabelDraft, mealType: MealType, date: string): LabelMealCreate {
   const nutrients = {} as LabelNutrients;
   for (const k of LABEL_NUTRIENT_KEYS) nutrients[k] = parseNutrientText(d.values[k]) ?? null;
+  const basis = parseGrams(d.basisAmountText)!;
   return {
     name: d.name.trim(),
     unit: d.unit,
-    serving_text: d.servingText.trim() || null,
-    serving_amount: parseGrams(d.servingAmountText),
-    basis: d.basis,
+    serving_text: null,
+    serving_amount: basis === 100 ? null : basis,
+    basis: basis === 100 ? "per_100" : "per_serving",
     nutrients,
     grams: parseGrams(d.amountText)!,
     meal_type: mealType,

@@ -3,8 +3,9 @@
 /**
  * Quét nhãn dinh dưỡng bao bì (lát H4): POST /meals/analyze-label → biểu mẫu xác nhận → POST /meals/from-label.
  * - Đồng ý gửi ảnh và lượt quét dùng chung với "Quét ảnh" (ScanAccess; 10 lượt/ngày cho cả hai).
- * - Biểu mẫu: tên (bắt buộc), đơn vị g/ml, khẩu phần trên nhãn (chữ, số), bảng số liệu (kcal bắt buộc; ô trống =
- *   "không in trên nhãn"; ô server báo chưa chắc tô vàng), lượng ăn (×½ ×1 ×2 khẩu phần, nút ±, ô nhập), bữa.
+ * - Biểu mẫu: tên (bắt buộc), dòng "Số liệu ghi trên [X] [g | ml]" (X = 100 khi nhãn có cột trên 100; thiếu thì
+ *   trống, tô vàng, bắt nhập), năng lượng (kcal in trên nhãn, bắt buộc, không tính lại) + đạm, béo, carb; chất xơ trong
+ *   mục thu gọn "Chất khác (nếu có)"; lượng ăn (×½ ×1 ×2 theo X, nút ±, ô nhập), bữa. Ô server báo chưa chắc tô vàng.
  * - Xem trước kcal/macro chỉ để xem: server quy đổi và TỰ TÍNH lại khi lưu. Không có đường tự lưu.
  * - Mọi câu ghi chú, cảnh báo, lỗi lấy NGUYÊN VĂN từ server (web và app không lệch chữ).
  * - Ảnh không được hiện lại hay lưu ở trình duyệt.
@@ -16,11 +17,11 @@ import { PhotoPicker, ScanGate, scanErrorText, type ScanStatusState } from "@/co
 import { cn } from "@/lib/utils";
 import {
   GRAM_STEPS,
-  LABEL_NUTRIENT_KEYS,
   MEAL_TYPES,
   buildLabelDraft,
   formatValue,
   labelApi,
+  labelBasisNeedsReview,
   labelDraftProblems,
   labelNameNeedsReview,
   labelPreview,
@@ -40,6 +41,8 @@ const NUTRIENT_LABELS: Record<LabelNutrientKey, { label: string; unit: string }>
   carb_g: { label: "Carb", unit: "g" },
   fiber_g: { label: "Chất xơ", unit: "g" },
 };
+const MAIN_KEYS: LabelNutrientKey[] = ["energy_kcal", "protein_g", "fat_g", "carb_g"];
+const OTHER_KEYS: LabelNutrientKey[] = ["fiber_g"];
 const MULTIPLES = [
   [0.5, "×½"],
   [1, "×1"],
@@ -176,7 +179,6 @@ function LabelForm({
   const problems = labelDraftProblems(draft);
   const preview = labelPreview(draft);
   const unit = draft.unit;
-  const basisTitle = draft.basis === "per_100" ? `Số liệu trên 100 ${unit}` : "Số liệu trên 1 khẩu phần (theo nhãn)";
   const hasServing = servingMultiple(draft, 1) !== null;
 
   return (
@@ -208,70 +210,51 @@ function LabelForm({
         />
       </label>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="text-sm text-gray-700">
-          Đơn vị
-          <div
-            role="radiogroup"
-            aria-label="Đơn vị"
-            className={cn("mt-1 flex gap-1 rounded-lg p-1", uncertain.has("unit") ? "bg-amber-100" : "bg-gray-100")}
-          >
-            {(["g", "ml"] as const).map((u) => (
-              <button
-                key={u}
-                type="button"
-                role="radio"
-                aria-checked={unit === u}
-                onClick={() => onChange({ unit: u })}
-                className={cn(
-                  "rounded-md px-3 py-1 text-sm",
-                  unit === u ? "bg-white font-medium text-gray-900 shadow-sm" : "text-gray-600"
-                )}
-              >
-                {u}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="min-w-40 flex-1 text-sm text-gray-700">
-          Khẩu phần trên nhãn
-          <input
-            value={draft.servingText}
-            maxLength={80}
-            onChange={(e) => onChange({ servingText: e.target.value })}
-            className={cn("mt-1", fieldClass(false))}
-            placeholder="vd. 1 hộp 180 ml"
-          />
-        </label>
-        <label className="w-36 text-sm text-gray-700">
-          Số {unit} / khẩu phần{draft.basis === "per_serving" && <span className="text-red-600"> *</span>}
-          <input
-            inputMode="decimal"
-            value={draft.servingAmountText}
-            onChange={(e) => onChange({ servingAmountText: e.target.value })}
-            className={cn("mt-1", fieldClass(uncertain.has("serving_amount")))}
-          />
-        </label>
-      </div>
-
-      <fieldset className="rounded-lg border border-gray-200 px-3 py-2">
-        <legend className="px-1 text-sm font-medium text-gray-800">{basisTitle}</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-          {LABEL_NUTRIENT_KEYS.map((k) => (
-            <label key={k} className="text-xs text-gray-700">
-              {NUTRIENT_LABELS[k].label} ({NUTRIENT_LABELS[k].unit})
-              {k === "energy_kcal" && <span className="text-red-600"> *</span>}
-              <input
-                inputMode="decimal"
-                value={draft.values[k]}
-                onChange={(e) => onChange({ values: { ...draft.values, [k]: e.target.value } })}
-                className={cn("mt-1", fieldClass(uncertain.has(k)))}
-                placeholder={k === "energy_kcal" ? "" : "không in trên nhãn"}
-              />
-            </label>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+        <span>Số liệu ghi trên</span>
+        <input
+          inputMode="decimal"
+          aria-label="Số g hoặc ml mà số liệu trên nhãn ghi theo"
+          value={draft.basisAmountText}
+          onChange={(e) => onChange({ basisAmountText: e.target.value })}
+          className={cn("w-24", fieldClass(labelBasisNeedsReview(result, draft)))}
+        />
+        <div
+          role="radiogroup"
+          aria-label="Đơn vị"
+          className={cn("flex gap-1 rounded-lg p-1", uncertain.has("unit") ? "bg-amber-100" : "bg-gray-100")}
+        >
+          {(["g", "ml"] as const).map((u) => (
+            <button
+              key={u}
+              type="button"
+              role="radio"
+              aria-checked={unit === u}
+              onClick={() => onChange({ unit: u })}
+              className={cn(
+                "rounded-md px-3 py-1 text-sm",
+                unit === u ? "bg-white font-medium text-gray-900 shadow-sm" : "text-gray-600"
+              )}
+            >
+              {u}
+            </button>
           ))}
         </div>
-      </fieldset>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {MAIN_KEYS.map((k) => (
+          <NutrientInput key={k} k={k} draft={draft} uncertain={uncertain.has(k)} onChange={onChange} />
+        ))}
+      </div>
+      <details className="rounded-lg border border-gray-200 px-3 py-2" open={OTHER_KEYS.some((k) => draft.values[k] !== "")}>
+        <summary className="cursor-pointer text-sm text-gray-700">Chất khác (nếu có)</summary>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {OTHER_KEYS.map((k) => (
+            <NutrientInput key={k} k={k} draft={draft} uncertain={uncertain.has(k)} onChange={onChange} />
+          ))}
+        </div>
+      </details>
 
       <div className="space-y-1.5">
         <label className="block text-sm text-gray-700">
@@ -290,10 +273,10 @@ function LabelForm({
               size="sm"
               variant="secondary"
               disabled={!hasServing}
-              title={hasServing ? undefined : "Nhập khẩu phần trên nhãn trước"}
+              title={hasServing ? undefined : "Nhập số g/ml mà số liệu trên nhãn ghi theo trước"}
               onClick={() => onChange({ amountText: servingMultiple(draft, factor)! })}
             >
-              {text} khẩu phần
+              {text} ({servingMultiple(draft, factor) ?? "?"} {unit})
             </Button>
           ))}
           {GRAM_STEPS.map((step) => (
@@ -351,5 +334,31 @@ function LabelForm({
         </Button>
       </div>
     </div>
+  );
+}
+
+function NutrientInput({
+  k,
+  draft,
+  uncertain,
+  onChange,
+}: {
+  k: LabelNutrientKey;
+  draft: LabelDraft;
+  uncertain: boolean;
+  onChange: (patch: Partial<LabelDraft>) => void;
+}) {
+  return (
+    <label className="text-xs text-gray-700">
+      {NUTRIENT_LABELS[k].label} ({NUTRIENT_LABELS[k].unit})
+      {k === "energy_kcal" && <span className="text-red-600"> *</span>}
+      <input
+        inputMode="decimal"
+        value={draft.values[k]}
+        onChange={(e) => onChange({ values: { ...draft.values, [k]: e.target.value } })}
+        className={cn("mt-1", fieldClass(uncertain))}
+        placeholder={k === "energy_kcal" ? "kcal in trên nhãn" : "không in trên nhãn"}
+      />
+    </label>
   );
 }
