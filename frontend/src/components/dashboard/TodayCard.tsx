@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Beef, Droplet, Flame, TriangleAlert, Wheat } from "lucide-react";
 import type { DailySummary, MacroValues } from "@/lib/meals";
 import { formatNumber } from "@/lib/progress";
+import { cn } from "@/lib/utils";
 import { StatCard, isValidTarget } from "@/components/ui/StatCard";
 
 const MACROS: { key: keyof MacroValues; label: string; unit: string; icon: ReactNode }[] = [
@@ -25,12 +26,22 @@ export function ProfileInvite({ missing }: { missing: string[] }) {
   );
 }
 
+/**
+ * Lưới bốn thẻ: "wide" = 1/2/4 cột theo bề rộng trang; "fill" = tối đa 2 cột (2×2) và co giãn lấp chiều cao còn lại
+ * của khối cha dạng flex cột (flex-1, mọi hàng 1fr: các thẻ cao bằng nhau, không chừa khoảng trắng dưới đáy).
+ */
+const LAYOUTS = {
+  wide: { section: "space-y-3", grid: "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" },
+  fill: { section: "flex flex-1 flex-col gap-3", grid: "grid flex-1 auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2" },
+} as const;
+
 /** Bốn thẻ hôm nay: calo và macro đã ăn so với mục tiêu. Số liệu lấy nguyên từ summary của server. */
-export function TodayStats({ summary }: { summary: DailySummary }) {
+export function TodayStats({ summary, layout = "wide" }: { summary: DailySummary; layout?: keyof typeof LAYOUTS }) {
   const hasLog = summary.entries_count > 0;
+  const compact = layout === "fill"; // trong thẻ gộp lời chào: ô gọn hơn
   return (
-    <section aria-label="Hôm nay" className="space-y-3">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <section aria-label="Hôm nay" className={LAYOUTS[layout].section}>
+      <div className={LAYOUTS[layout].grid}>
         {MACROS.map(({ key, label, unit, icon }) => {
           const digits = unit === "kcal" ? 0 : 1;
           const eaten = summary.eaten[key];
@@ -43,11 +54,11 @@ export function TodayStats({ summary }: { summary: DailySummary }) {
             <>
               {formatNumber(eaten, digits)}
               {target !== null && (
-                <span className="text-base font-medium text-muted"> / {formatNumber(target, digits)}</span>
+                <span className={cn("font-medium text-muted", compact ? "text-sm" : "text-base")}> / {formatNumber(target, digits)}</span>
               )}
             </>
           ) : (
-            <span className="text-lg font-semibold text-muted">Chưa ghi</span>
+            <span className={cn("font-semibold text-muted", compact ? "text-base" : "text-lg")}>Chưa ghi</span>
           );
 
           let hint: ReactNode = null;
@@ -71,6 +82,7 @@ export function TodayStats({ summary }: { summary: DailySummary }) {
               unit={hasLog ? unit : undefined}
               hint={hint}
               status={over ? "over" : "normal"}
+              size={compact ? "compact" : "md"}
               progress={
                 target !== null ? { value: hasLog ? eaten : 0, max: target, label: `${label} đã ăn so với mục tiêu` } : undefined
               }

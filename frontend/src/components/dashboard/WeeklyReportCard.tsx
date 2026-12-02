@@ -15,17 +15,17 @@ interface WeeklyReportCardProps {
 /** Báo cáo tuần lịch (thứ Hai → Chủ nhật). Nhận xét do server tạo, chỉ nêu số liệu. */
 export function WeeklyReportCard({ report, canGoNext, busy, onPrev, onNext }: WeeklyReportCardProps) {
   return (
-    <section className="h-full rounded-card border border-line bg-surface p-5 shadow-card sm:p-6" aria-labelledby="weekly-title">
+    <section className="flex h-full flex-col rounded-card border border-line bg-surface p-4 shadow-card sm:p-5" aria-labelledby="weekly-title">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="weekly-title" className="text-base font-semibold text-ink">
           Báo cáo tuần {fullDate(report.week_start)} – {fullDate(report.week_end)}
           {report.is_partial_week && <span className="ml-2 text-sm font-normal text-muted">(tuần chưa kết thúc)</span>}
         </h2>
         <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={onPrev} disabled={busy} aria-label="Tuần trước">
+          <Button size="sm" variant="secondary" className="text-sm" onClick={onPrev} disabled={busy} aria-label="Tuần trước">
             ← Tuần trước
           </Button>
-          <Button size="sm" variant="secondary" onClick={onNext} disabled={busy || !canGoNext} aria-label="Tuần sau">
+          <Button size="sm" variant="secondary" className="text-sm" onClick={onNext} disabled={busy || !canGoNext} aria-label="Tuần sau">
             Tuần sau →
           </Button>
         </div>
@@ -39,14 +39,13 @@ export function WeeklyReportCard({ report, canGoNext, busy, onPrev, onNext }: We
           <li key={n}>{n}</li>
         ))}
       </ul>
-      {report.missing_days.length > 0 && (
-        <p className="mt-2 text-sm text-muted">
-          Ngày chưa có nhật ký: {report.missing_days.map(fullDate).join(", ")}
-        </p>
-      )}
-      {!report.is_complete && (
-        <div className="mt-3">
-          <ProfileInvite missing={report.missing_fields} />
+      {/* Dòng trạng thái dồn đáy thẻ khi thẻ được kéo cao bằng Tập luyện tuần này */}
+      {(report.missing_days.length > 0 || !report.is_complete) && (
+        <div className="mt-auto space-y-3 pt-2">
+          {report.missing_days.length > 0 && (
+            <p className="text-sm text-muted">Ngày chưa có nhật ký: {report.missing_days.map(fullDate).join(", ")}</p>
+          )}
+          {!report.is_complete && <ProfileInvite missing={report.missing_fields} />}
         </div>
       )}
     </section>

@@ -341,7 +341,7 @@ export function MealLogView() {
         )}
 
         {adding ? (
-          <div ref={formRef} className="scroll-mt-24">
+          <div ref={formRef} className="max-w-4xl scroll-mt-24">
             <AddMealForm
               key={adding.seq}
               date={date}

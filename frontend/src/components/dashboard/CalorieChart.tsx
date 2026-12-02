@@ -1,9 +1,9 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { formatNumber, fullDate, shortDate, type ProgressDay } from "@/lib/progress";
+import { VIEW_W as W, chartFontUnits, chartPads, dateLabelEvery, textUnits, useChartBox } from "./chartScale";
 
-const W = 720;
-const PAD = { top: 16, right: 12, bottom: 28, left: 44 };
 /** Màu đường mục tiêu: slate-600, ~7,6:1 với nền trắng. Màu cam/vàng chỉ dành cho cột "chưa đủ số liệu". */
 const TARGET_COLOR = "#475569";
 const BAR_COLOR = "#059669"; // brand-600
@@ -12,28 +12,40 @@ interface CalorieChartProps {
   series: ProgressDay[];
   /** null khi hồ sơ chưa đủ: không vẽ đường mục tiêu */
   target: number | null;
+  /**
+   * true: biểu đồ giãn cao lấp chỗ trống của khối cha (khối cha phải là flex cột có chiều cao, vd. thẻ cao bằng thẻ
+   * bên cạnh). Chiều cao vẽ (viewBox) tính lại theo kích thước thật nên chữ và cột không bị kéo méo; không thấp hơn
+   * chiều cao gốc.
+   */
+  fill?: boolean;
 }
 
 /** Cột calo theo ngày. Ngày không có nhật ký: KHÔNG vẽ cột (không coi là 0).
  *  Ngày tổng chưa đầy đủ: cột màu hổ phách, gạch chéo và dấu "!". */
-export function CalorieChart({ series, target }: CalorieChartProps) {
+export function CalorieChart({ series, target, fill = false }: CalorieChartProps) {
+  const { ref: boxRef, size } = useChartBox();
+  // Cỡ chữ (đơn vị viewBox) cho 12px thật ở bề rộng đo được; lề và cách quãng nhãn tính theo cỡ này
+  const fs = chartFontUnits(size?.w);
   const values = series.map((d) => d.energy_kcal).filter((v): v is number => v !== null);
   const max = Math.max(target ?? 0, ...values, 500) * 1.1;
-  // Ít ngày (≤ 7) thì biểu đồ thấp hơn cho gọn.
+  const ticks = [0, max / 2, max].map((v) => Math.round(v / 100) * 100);
+  const PAD = chartPads(fs, ticks.map((t) => formatNumber(t, 0)));
   // Dải riêng phía trên vùng vẽ cho nhãn "Mục tiêu … kcal": nhãn không đè lên lưới, cột hay đường mục tiêu.
-  const BAND = target !== null ? 22 : 0;
+  const BAND = target !== null ? Math.ceil(fs * 1.6) : 0;
   const plotTop = PAD.top + BAND;
-  const H = (series.length <= 7 ? 170 : 220) + BAND;
+  // Chiều cao vùng cột như trước (ít ngày ≤ 7 thì thấp hơn cho gọn); lề trên/dưới cộng thêm theo cỡ chữ
+  const baseH = plotTop + (series.length <= 7 ? 126 : 176) + PAD.bottom;
+  // fill: chiều cao vẽ = chiều cao khung × (720 / bề rộng khung), để 1 đơn vị vẽ luôn bằng nhau theo hai chiều
+  const H = fill && size && size.w > 0 ? Math.max(baseH, Math.round((size.h * W) / size.w)) : baseH;
   const plotW = W - PAD.left - PAD.right;
   const plotH = H - plotTop - PAD.bottom;
   const step = plotW / series.length;
   const barW = Math.max(2, Math.min(28, step * 0.7));
   const y = (v: number) => plotTop + plotH - (v / max) * plotH;
-  const labelEvery = series.length <= 7 ? 1 : series.length <= 30 ? 5 : 15;
-  const ticks = [0, max / 2, max].map((v) => Math.round(v / 100) * 100);
+  const labelEvery = dateLabelEvery(series.length, plotW, fs);
 
   const targetLabel = target !== null ? `Mục tiêu ${formatNumber(target, 0)} kcal` : "";
-  const targetLabelW = targetLabel.length * 6.4; // ước lượng độ rộng chữ cỡ 11, đậm
+  const targetLabelW = textUnits(targetLabel.length, fs, true);
 
   const latest = [...series].reverse().find((d) => d.has_log && d.energy_kcal !== null);
   const logged = series.filter((d) => d.has_log).length;
@@ -44,9 +56,16 @@ export function CalorieChart({ series, target }: CalorieChartProps) {
     (target !== null ? ` Đường mục tiêu ${formatNumber(target, 0)} kcal.` : "");
 
   return (
-    <div>
-      <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[480px]" role="img" aria-label={aria}>
+    <div className={cn(fill && "flex flex-1 flex-col")}>
+      <div className={cn("overflow-x-auto", fill && "flex min-h-[180px] flex-1 flex-col")}>
+        {/* fill: svg nằm tuyệt đối trong khung để kích thước khung không phụ thuộc svg (không lặp đo) */}
+        <div ref={boxRef} className={cn("min-w-[480px]", fill && "relative flex-1")}>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className={cn("w-full min-w-[480px]", fill ? "absolute inset-0 h-full" : "h-auto")}
+          role="img"
+          aria-label={aria}
+        >
           <defs>
             <pattern id="incomplete-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <rect width="6" height="6" fill="#fbbf24" />
@@ -56,7 +75,7 @@ export function CalorieChart({ series, target }: CalorieChartProps) {
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#e5e7eb" />
-              <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#6b7280">
+              <text x={PAD.left - fs * 0.4} y={y(t) + fs * 0.35} textAnchor="end" fontSize={fs} fill="#6b7280">
                 {formatNumber(t, 0)}
               </text>
             </g>
@@ -82,12 +101,12 @@ export function CalorieChart({ series, target }: CalorieChartProps) {
                   </rect>
                 )}
                 {d.has_log && v !== null && d.incomplete_totals && (
-                  <text x={cx} y={y(v) - 4} textAnchor="middle" fontSize="12" fontWeight="bold" fill="#b45309">
+                  <text x={cx} y={y(v) - fs * 0.3} textAnchor="middle" fontSize={fs} fontWeight="bold" fill="#b45309">
                     !
                   </text>
                 )}
                 {i % labelEvery === 0 && (
-                  <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="#6b7280">
+                  <text x={cx} y={plotTop + plotH + fs * 1.3} textAnchor="middle" fontSize={fs} fill="#6b7280">
                     {shortDate(d.date)}
                   </text>
                 )}
@@ -107,19 +126,19 @@ export function CalorieChart({ series, target }: CalorieChartProps) {
               />
               {/* Nhãn trong dải riêng phía trên vùng vẽ, kèm đoạn nét đứt cùng màu để gắn với đường mục tiêu. */}
               <line
-                x1={W - PAD.right - targetLabelW - 30}
-                x2={W - PAD.right - targetLabelW - 8}
-                y1={BAND / 2 + 4}
-                y2={BAND / 2 + 4}
+                x1={W - PAD.right - targetLabelW - fs * 2.6}
+                x2={W - PAD.right - targetLabelW - fs * 0.7}
+                y1={PAD.top + BAND / 2}
+                y2={PAD.top + BAND / 2}
                 stroke={TARGET_COLOR}
                 strokeWidth="2"
                 strokeDasharray="6 4"
               />
               <text
                 x={W - PAD.right}
-                y={BAND / 2 + 8}
+                y={PAD.top + BAND / 2 + fs * 0.35}
                 textAnchor="end"
-                fontSize="11"
+                fontSize={fs}
                 fontWeight="600"
                 fill={TARGET_COLOR}
               >
@@ -129,6 +148,7 @@ export function CalorieChart({ series, target }: CalorieChartProps) {
           )}
           <line x1={PAD.left} x2={W - PAD.right} y1={plotTop + plotH} y2={plotTop + plotH} stroke="#9ca3af" />
         </svg>
+        </div>
       </div>
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm bg-brand-600" /> Calo đã ghi</span>

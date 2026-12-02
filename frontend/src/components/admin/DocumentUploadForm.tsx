@@ -51,7 +51,7 @@ export function DocumentUploadForm({ maxUploadMb, maxPages, onUploaded, onCancel
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
+    <form onSubmit={submit} className="max-w-5xl space-y-4 rounded-xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
       <div>
         <h3 className="text-base font-semibold text-gray-900">Tải lên tài liệu PDF</h3>
         <p className="mt-1 text-sm text-gray-500">

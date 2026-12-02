@@ -52,6 +52,20 @@
   --radius-control: 0.625rem; /* 10px: nút, ô nhập */
   --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
   --shadow-raised: 0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.05);
+
+  /*
+   * Màu dữ liệu (chỉ cho đoạn thanh, chấm chú giải, viền huy hiệu; KHÔNG dùng làm chữ nhỏ — chữ luôn là ink/muted).
+   * Bản app: mobile/src/components/ui.tsx (colors.macro*, colors.bmi*) — giữ cùng mã màu.
+   * Ba chất của "Phân bổ macro mục tiêu": ba sắc độ khác hẳn nhau và khác màu brand.
+   */
+  --color-macro-protein: #0e7490; /* xanh lục lam (cyan-700) */
+  --color-macro-fat: #d97706; /* cam hổ phách (amber-600) */
+  --color-macro-carb: #7c3aed; /* tím (violet-600) */
+  /* Bốn mức "Thang phân loại BMI" (level của API: under / normal / risk / high) */
+  --color-bmi-under: #0284c7; /* xanh da trời (sky-600) */
+  --color-bmi-normal: #059669; /* xanh lá (= brand-600) */
+  --color-bmi-risk: #f59e0b; /* vàng cam (= accent-500) */
+  --color-bmi-high: #dc2626; /* đỏ (red-600) */
 }
 
 /*

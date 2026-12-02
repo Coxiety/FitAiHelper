@@ -25,8 +25,15 @@ export interface StatCardProps {
   progress?: StatCardProgress;
   /** "over": vượt mục tiêu — thanh màu cảnh báo; nội dung chữ cảnh báo đặt trong `hint`. */
   status?: "normal" | "over";
+  /** "md" (mặc định): như cũ. "compact": đệm p-3, nhãn 12px, số text-xl, ô biểu tượng 36px (trang Tổng quan). */
+  size?: "md" | "compact";
   className?: string;
 }
+
+const SIZES = {
+  md: { card: "", icon: "h-10 w-10", label: "text-sm", value: "mt-1 text-2xl", bar: "mt-2", hint: "mt-1.5" },
+  compact: { card: "p-3", icon: "h-9 w-9", label: "text-xs", value: "mt-0.5 text-xl", bar: "mt-1.5", hint: "mt-1" },
+} as const;
 
 /** Mục tiêu dùng được để so sánh: số hữu hạn > 0. */
 export function isValidTarget(max: number | null | undefined): max is number {
@@ -42,26 +49,29 @@ export function StatCard({
   emphasis = "default",
   progress,
   status = "normal",
+  size = "md",
   className,
 }: StatCardProps) {
+  const z = SIZES[size];
   const showBar = progress !== undefined && isValidTarget(progress.max);
   const pct = showBar ? Math.min(100, Math.max(0, (progress.value / (progress.max as number)) * 100)) : 0;
 
   return (
-    <Card padding="sm" className={cn("flex items-start gap-3", className)}>
+    <Card padding="sm" className={cn("flex items-start gap-3", z.card, className)}>
       {icon && (
         <span
           aria-hidden
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-accent-100 text-accent-800"
+          className={cn("flex shrink-0 items-center justify-center rounded-control bg-accent-100 text-accent-800", z.icon)}
         >
           {icon}
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-muted">{label}</p>
+        <p className={cn("font-medium text-muted", z.label)}>{label}</p>
         <p
           className={cn(
-            "mt-1 text-2xl font-bold tabular-nums",
+            "font-bold tabular-nums",
+            z.value,
             emphasis === "accent" ? "text-accent-700" : "text-ink"
           )}
         >
@@ -70,7 +80,7 @@ export function StatCard({
         </p>
         {showBar && (
           <div
-            className="mt-2 h-2 rounded-full bg-gray-100"
+            className={cn("h-2 rounded-full bg-gray-100", z.bar)}
             role="progressbar"
             aria-label={progress.label}
             aria-valuenow={Math.round(pct)}
@@ -83,7 +93,7 @@ export function StatCard({
             />
           </div>
         )}
-        {hint && <div className="mt-1.5 text-xs text-muted">{hint}</div>}
+        {hint && <div className={cn("text-xs text-muted", z.hint)}>{hint}</div>}
       </div>
     </Card>
   );

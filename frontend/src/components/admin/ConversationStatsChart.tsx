@@ -19,8 +19,9 @@ export function ConversationStatsChart({ stats }: { stats: ConversationStats }) 
   const labelEvery = series.length <= 7 ? 1 : series.length <= 30 ? 5 : 15;
   const aria = `Biểu đồ ${series.length} ngày từ ${stats.start} đến ${stats.end}: tổng ${stats.sessions} phiên, ${stats.messages} tin nhắn.`;
 
+  // Biểu đồ co giãn theo bề rộng (viewBox): giới hạn 5xl để ở khung 1440px không cao và chữ không to quá mức
   return (
-    <div className="overflow-x-auto">
+    <div className="max-w-5xl overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[480px]" role="img" aria-label={aria}>
         {[0, max / 2, max].map((t) => (
           <g key={t}>
