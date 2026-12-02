@@ -155,6 +155,21 @@ class HealthMetricReferenceOut(BaseModel):
     notes: str
 
 
+class BmiBandOut(BaseModel):
+    """Một mức của thang BMI: BMI (làm tròn 0,1) thuộc mức khi min ≤ BMI < max; None = không chặn."""
+    level: Literal["under", "normal", "risk", "high"]
+    label: str
+    min: Optional[float] = None
+    max: Optional[float] = None
+
+
+class BmiScaleOut(BaseModel):
+    """Thang BMI theo một chuẩn (services.metrics_service.BMI_SCALES), chỉ để hiển thị."""
+    key: Literal["asia", "global"]
+    name: str
+    bands: list[BmiBandOut]
+
+
 class ProfileMetricsOut(BaseModel):
     """Schema trả về cho endpoint GET /profile/metrics.
     
@@ -177,3 +192,5 @@ class ProfileMetricsOut(BaseModel):
     health_warnings: list[HealthWarningOut] = []
     # Luôn trả (kể cả hồ sơ chưa đủ); không có trong đầu ra công cụ calc_body_metrics của agent
     references: list[HealthMetricReferenceOut] = []
+    # Thang BMI để giao diện vẽ (asia, global); luôn trả, không có trong đầu ra công cụ của agent
+    bmi_scales: list[BmiScaleOut] = []

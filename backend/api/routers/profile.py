@@ -9,7 +9,7 @@ from models.user import User
 from models.profile import UserProfile
 from api.dependencies.auth import get_current_user
 from api.schemas.profile import ProfileOut, ProfileUpdate, ProfileMetricsOut
-from services.metrics_service import get_health_metrics_references, profile_metrics_summary
+from services.metrics_service import get_bmi_scales, get_health_metrics_references, profile_metrics_summary
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
@@ -75,4 +75,5 @@ async def get_profile_metrics(
     return ProfileMetricsOut(
         **profile_metrics_summary(result.scalar_one_or_none()),
         references=get_health_metrics_references(),
+        bmi_scales=get_bmi_scales(),
     )

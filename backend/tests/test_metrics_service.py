@@ -218,3 +218,46 @@ def test_profile_summary_has_asia_label_but_no_references():
                                                 medical_conditions=[]))
     assert s["bmi_asia_category"] == "Có nguy cơ" and s["bmi_category"] == "Bình thường"
     assert "references" not in s and s["health_warnings"] == []
+
+
+# ── Thang BMI để hiển thị (bmi_scales): phải khớp tuyệt đối với hai hàm phân loại ──
+def _band_for(scale: dict, bmi: float) -> dict:
+    found = [b for b in scale["bands"]
+             if (b["min"] is None or bmi >= b["min"]) and (b["max"] is None or bmi < b["max"])]
+    assert len(found) == 1, f"BMI {bmi} phải thuộc đúng một mức của thang {scale['key']}"
+    return found[0]
+
+
+def test_bmi_scales_match_classifiers_everywhere():
+    """Mọi BMI 10,0–45,0 (bước 0,1, có cả hai phía từng ngưỡng): mức chứa BMI trên thang có đúng nhãn mà
+    calculate_bmi (WHO) / calculate_bmi_asia_category trả về → huy hiệu giao diện luôn khớp một mức (không xám)."""
+    from services.metrics_service import calculate_bmi, calculate_bmi_asia_category, get_bmi_scales
+    scales = {s["key"]: s for s in get_bmi_scales()}
+    assert list(scales) == ["asia", "global"]
+    for tenth in range(100, 451):
+        bmi = tenth / 10
+        assert _band_for(scales["asia"], bmi)["label"] == calculate_bmi_asia_category(bmi)
+        # chiều cao 100 cm → BMI = cân nặng
+        assert _band_for(scales["global"], bmi)["label"] == calculate_bmi(100.0, bmi)[1]
+
+
+def test_bmi_scales_shape_and_asia_at_risk_label():
+    from services.metrics_service import BMI_ASIA_AT_RISK, get_bmi_scales
+    for s in get_bmi_scales():
+        bands = s["bands"]
+        assert [b["level"] for b in bands] == ["under", "normal", "risk", "high"]
+        assert bands[0]["min"] is None and bands[-1]["max"] is None
+        assert all(a["max"] == b["min"] for a, b in zip(bands, bands[1:])), "các mức phải nối liền"
+        labels = [b["label"] for b in bands]
+        assert len(set(labels)) == 4
+    asia, glob = get_bmi_scales()
+    assert asia["bands"][2]["label"] == BMI_ASIA_AT_RISK == "Có nguy cơ"
+    assert "Thừa cân" not in [b["label"] for b in asia["bands"]]
+    assert [b["min"] for b in asia["bands"][1:]] == [18.5, 23.0, 25.0]
+    assert [b["min"] for b in glob["bands"][1:]] == [18.5, 25.0, 30.0]
+
+
+def test_bmi_scales_copy_does_not_leak_mutation():
+    from services.metrics_service import get_bmi_scales
+    get_bmi_scales()[0]["bands"][0]["label"] = "x"
+    assert get_bmi_scales()[0]["bands"][0]["label"] == "Thiếu cân"

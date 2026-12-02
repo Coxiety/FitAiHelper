@@ -122,6 +122,40 @@ def calculate_bmi_asia_category(bmi: float) -> str:
     return "Béo phì"
 
 
+# ── 8b. Thang phân loại BMI để HIỂN THỊ (GET /profile/metrics trả kèm bmi_scales) ──
+# Mỗi mức: level (khoá màu cố định: under / normal / risk / high), label (đúng chữ hai hàm phân loại ở trên trả về),
+# min (≥, None = không chặn dưới), max (<, None = không chặn trên), xét trên BMI đã làm tròn 0,1.
+# Chỉ để giao diện vẽ thang và tô huy hiệu, KHÔNG dùng để phân loại: calculate_bmi và calculate_bmi_asia_category
+# vẫn là nơi phân loại. test_metrics_service kiểm hai nơi luôn khớp (mọi BMI 10,0–45,0, cả hai phía mỗi ngưỡng).
+BMI_SCALES: tuple[dict, ...] = (
+    {
+        "key": "asia",
+        "name": "WHO Châu Á – Thái Bình Dương",
+        "bands": (
+            {"level": "under", "label": "Thiếu cân", "min": None, "max": 18.5},
+            {"level": "normal", "label": "Bình thường", "min": 18.5, "max": 23.0},
+            {"level": "risk", "label": BMI_ASIA_AT_RISK, "min": 23.0, "max": 25.0},
+            {"level": "high", "label": "Béo phì", "min": 25.0, "max": None},
+        ),
+    },
+    {
+        "key": "global",
+        "name": "WHO Quốc tế",
+        "bands": (
+            {"level": "under", "label": "Thiếu cân", "min": None, "max": 18.5},
+            {"level": "normal", "label": "Bình thường", "min": 18.5, "max": 25.0},
+            {"level": "risk", "label": "Thừa cân", "min": 25.0, "max": 30.0},
+            {"level": "high", "label": "Béo phì", "min": 30.0, "max": None},
+        ),
+    },
+)
+
+
+def get_bmi_scales() -> list[dict]:
+    """Bản sao thang BMI (asia trước, global sau) để trả qua API."""
+    return [{**s, "bands": [dict(b) for b in s["bands"]]} for s in BMI_SCALES]
+
+
 # ── 9. Căn cứ tài liệu của các chỉ số (chỉ để hiển thị; GET /profile/metrics trả kèm) ──
 # Chép nguyên văn từ Coxiety/FitAiHelper@f097112 (Hai Dong Nguyen), CHƯA được nhóm kiểm lại; chỉ đổi chữ
 # "Thừa cân" → "Có nguy cơ" ở mức 23,0–24,9 của bmi_asia cho khớp nhãn ở trên. Không nạp vào kho RAG.

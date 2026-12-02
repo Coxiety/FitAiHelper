@@ -174,6 +174,25 @@ async def test_metrics_include_asia_label_and_references(async_client: AsyncClie
     assert all(r["url"].startswith("https://") for r in data["references"])
 
 
+def _band_label(scale: dict, bmi: float) -> str:
+    return next(b["label"] for b in scale["bands"]
+                if (b["min"] is None or bmi >= b["min"]) and (b["max"] is None or bmi < b["max"]))
+
+
+@pytest.mark.asyncio
+async def test_metrics_include_bmi_scales_matching_labels(async_client: AsyncClient):
+    """Hồ sơ mẫu BMI 24,1: mức trên thang châu Á là "Có nguy cơ", thang quốc tế là "Bình thường", trùng nhãn API."""
+    token = await register_and_login(async_client, "_scales")
+    await async_client.put(PROFILE_URL, json=SAMPLE, headers=auth_headers(token))
+    data = (await async_client.get(METRICS_URL, headers=auth_headers(token))).json()
+    scales = {s["key"]: s for s in data["bmi_scales"]}
+    assert list(scales) == ["asia", "global"]
+    assert _band_label(scales["asia"], data["bmi"]) == data["bmi_asia_category"] == "Có nguy cơ"
+    assert _band_label(scales["global"], data["bmi"]) == data["bmi_category"] == "Bình thường"
+    assert [b["level"] for b in scales["asia"]["bands"]] == ["under", "normal", "risk", "high"]
+    assert (data["target_calories"], data["protein_g"], data["fat_g"], data["carb_g"]) == (2104, 156, 58, 240)
+
+
 @pytest.mark.asyncio
 async def test_incomplete_profile_still_returns_references(async_client: AsyncClient):
     token = await register_and_login(async_client, "_refs_empty")
@@ -181,6 +200,7 @@ async def test_incomplete_profile_still_returns_references(async_client: AsyncCl
     assert data["is_complete"] is False
     assert data["bmi_asia_category"] is None
     assert [r["key"] for r in data["references"]] == REF_KEYS
+    assert [s["key"] for s in data["bmi_scales"]] == ["asia", "global"]
 
 
 @pytest.mark.asyncio
