@@ -67,6 +67,7 @@ class ProgramOption:
     goal_tag: str
     duration_days: int
     title: str = ""
+    equipment: tuple[str, ...] = ("bodyweight",)
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,7 @@ class ProfileFacts:
     activity_level: str | None = None
     fitness_goal: str | None = None
     medical_conditions: tuple[str, ...] = ()
+    available_equipment: tuple[str, ...] = ()
 
 
 @dataclass
@@ -102,11 +104,18 @@ def _join(facts: list[str]) -> str:
     return facts[0] if len(facts) == 1 else ", ".join(facts[:-1]) + " và " + facts[-1]
 
 
+def _equipment_compatible(program: ProgramOption, accessible: set[str] | None) -> bool:
+    if not accessible:
+        return True
+    reqs = program.equipment or ("bodyweight",)
+    return all(req in accessible for req in reqs)
+
+
 def _pick(candidates: list[ProgramOption], level: str, goal_tag: str | None,
-          exclude: str | None = None) -> ProgramOption | None:
-    """Cùng level; ưu tiên goal_tag trùng mục tiêu, rồi chương trình ngắn hơn, rồi slug."""
+          exclude: str | None = None, accessible: set[str] | None = None) -> ProgramOption | None:
+    """Cùng level; ưu tiên khớp goal_tag mục tiêu, sau đó tương thích thiết bị hiện có, rồi ngắn hơn, rồi slug."""
     pool = [p for p in candidates if p.level == level and p.slug != exclude]
-    pool.sort(key=lambda p: (p.goal_tag != goal_tag, p.duration_days, p.slug))
+    pool.sort(key=lambda p: (p.goal_tag != goal_tag, not _equipment_compatible(p, accessible), p.duration_days, p.slug))
     return pool[0] if pool else None
 
 
@@ -120,6 +129,11 @@ def recommend_program(profile: ProfileFacts | None, experience: str | None,
     goal_tag = GOAL_TO_TAG.get(goal) if goal else None
     bmi = _bmi(profile)
     medical = bool(declared_conditions(profile.medical_conditions))  # mã lạ/cũ không bật nhánh bệnh
+    accessible_eq: set[str] | None = None
+    if profile.available_equipment:
+        accessible_eq = {"bodyweight", *profile.available_equipment}
+        if "gym_full" in accessible_eq:
+            accessible_eq.update({"dumbbells", "kettlebell", "bench", "pullup_bar", "resistance_bands", "mat"})
     notes: list[str] = [NOTE_MEDICAL_CLEARANCE] if medical else []
     if bmi is None:
         notes.append(NOTE_NO_BMI)
@@ -141,10 +155,10 @@ def recommend_program(profile: ProfileFacts | None, experience: str | None,
         return done(None, None, "chua_co_chuong_trinh", REASON_NO_PROGRAM)
 
     if medical:                                                                   # 0b
-        primary = _pick(candidates, BEGINNER, goal_tag)
+        primary = _pick(candidates, BEGINNER, goal_tag, accessible=accessible_eq)
         if primary is None:
             return done(None, None, "benh_ly_chua_co_muc_nguoi_moi", REASON_MEDICAL_NO_BEGINNER)
-        alternative = _pick(candidates, BEGINNER, goal_tag, exclude=primary.slug)
+        alternative = _pick(candidates, BEGINNER, goal_tag, exclude=primary.slug, accessible=accessible_eq)
         if goal in GOAL_TO_TAG and goal != "weight_loss" and not any(p.goal_tag == goal_tag for p in candidates):
             notes.append(NOTE_NO_GOAL_PROGRAM)
         return done(primary.slug, alternative.slug if alternative else None, "benh_ly_khai_bao", REASON_MEDICAL)
@@ -175,13 +189,13 @@ def recommend_program(profile: ProfileFacts | None, experience: str | None,
             level, alt_level, code = INTERMEDIATE, BEGINNER, "muc_van_dong_vua_tro_len"
             because = f"vì mức vận động của bạn là {ACTIVITY_LABELS[activity]}"
 
-    primary = _pick(candidates, level, goal_tag)
+    primary = _pick(candidates, level, goal_tag, accessible=accessible_eq)
     if primary is None:
         other = INTERMEDIATE if level == BEGINNER else BEGINNER
-        primary = _pick(candidates, other, goal_tag)
+        primary = _pick(candidates, other, goal_tag, accessible=accessible_eq)
         notes.append(f"chưa có chương trình mức {LEVEL_LABELS[level]} nên gợi ý chương trình gần nhất "
                      f"(mức {LEVEL_LABELS[other]})")
-    alternative = _pick(candidates, alt_level, goal_tag, exclude=primary.slug) if alt_level else None
+    alternative = _pick(candidates, alt_level, goal_tag, exclude=primary.slug, accessible=accessible_eq) if alt_level else None
     if goal in GOAL_TO_TAG and goal != "weight_loss" and not any(p.goal_tag == goal_tag for p in candidates):
         notes.append(NOTE_NO_GOAL_PROGRAM)
     reason = f"Nên bắt đầu ở mức {LEVEL_LABELS[level]} {because}."
@@ -202,7 +216,8 @@ async def recommendation_for_user(db: AsyncSession, user_id: uuid.UUID, experien
     row = await db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
     facts = ProfileFacts(age=row.age, height_cm=row.height_cm, weight_kg=row.weight_kg,
                          activity_level=row.activity_level, fitness_goal=row.fitness_goal,
-                         medical_conditions=tuple(row.medical_conditions or ())) if row else ProfileFacts()
+                         medical_conditions=tuple(row.medical_conditions or ()),
+                         available_equipment=tuple(getattr(row, "available_equipment", None) or ())) if row else ProfileFacts()
     programs = [ProgramOption(slug=p.slug, level=p.level.value, goal_tag=p.goal_tag.value,
                               duration_days=p.duration_days, title=p.title)
                 for p in (await db.scalars(select(TrainingProgram).where(

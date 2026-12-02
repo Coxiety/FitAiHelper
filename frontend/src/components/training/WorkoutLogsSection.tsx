@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { MuscleBodyMap } from "@/components/training/MuscleBodyMap";
 import { WorkoutLogModal } from "@/components/training/WorkoutLogModal";
 import {
+  MUSCLE_GROUP_LABELS,
   WORKOUT_CATEGORY_LABELS,
   WORKOUT_INTENSITY_LABELS,
   friendlyTrainingError,
   trainingApi,
+  type MuscleGroupCode,
   type WorkoutLogIntensity,
   type WorkoutLogItem,
 } from "@/lib/training";
@@ -33,6 +36,7 @@ export function WorkoutLogsSection({
   const [error, setError] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [expandedMapId, setExpandedMapId] = useState<string | null>(null);
 
   const loadLogs = useCallback(() => {
     trainingApi
@@ -101,29 +105,62 @@ export function WorkoutLogsSection({
 
       {items && items.length > 0 && (
         <ul className="mt-4 divide-y divide-line">
-          {items.map((w) => (
-            <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-ink">{w.activity_name}</span>
-                  <Badge tone="neutral">{WORKOUT_CATEGORY_LABELS[w.category] ?? w.category}</Badge>
-                  <Badge tone={INTENSITY_TONE[w.intensity]}>{WORKOUT_INTENSITY_LABELS[w.intensity]}</Badge>
+          {items.map((w) => {
+            const muscles = (w.muscle_groups ?? []) as MuscleGroupCode[];
+            const isMapOpen = expandedMapId === w.id;
+            return (
+              <li key={w.id} className="space-y-2 py-2.5 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-ink">{w.activity_name}</span>
+                      <Badge tone="neutral">{WORKOUT_CATEGORY_LABELS[w.category] ?? w.category}</Badge>
+                      <Badge tone={INTENSITY_TONE[w.intensity]}>{WORKOUT_INTENSITY_LABELS[w.intensity]}</Badge>
+                    </div>
+                    <p className="text-xs text-muted">
+                      {fullDate(w.trained_on)} · <strong>{w.duration_min} phút</strong>
+                      {w.notes ? ` · ${w.notes}` : ""}
+                    </p>
+                    {muscles.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                        {muscles.map((m) => (
+                          <span
+                            key={m}
+                            className="rounded bg-[#fef2f2] px-1.5 py-0.5 text-[10px] font-medium text-[#b91c1c]"
+                          >
+                            {MUSCLE_GROUP_LABELS[m] ?? m}
+                          </span>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedMapId(isMapOpen ? null : w.id)}
+                          className="ml-1 text-[11px] font-semibold text-brand-700 hover:underline"
+                        >
+                          {isMapOpen ? "Ẩn hình nhân cơ" : "Xem hình nhân cơ"}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(w.id)}
+                    disabled={deletingId === w.id}
+                    className="rounded-control px-2 py-1 text-xs text-muted transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                  >
+                    {deletingId === w.id ? "Đang xoá…" : "Xoá"}
+                  </button>
                 </div>
-                <p className="text-xs text-muted">
-                  {fullDate(w.trained_on)} · <strong>{w.duration_min} phút</strong>
-                  {w.notes ? ` · ${w.notes}` : ""}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleDelete(w.id)}
-                disabled={deletingId === w.id}
-                className="rounded-control px-2 py-1 text-xs text-muted transition-colors hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
-              >
-                {deletingId === w.id ? "Đang xoá…" : "Xoá"}
-              </button>
-            </li>
-          ))}
+                {isMapOpen && muscles.length > 0 ? (
+                  <MuscleBodyMap
+                    compact
+                    primaryMuscles={muscles}
+                    title="Nhóm cơ đã tập trong buổi này"
+                    subtitle={w.activity_name}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
 

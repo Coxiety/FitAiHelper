@@ -9,6 +9,8 @@ Bảng cho tài liệu đồ án: `python scripts/export_health_rules.py` (docs/
 Câu cảnh báo không kèm năm hay định dạng trích dẫn kiểu "WHO (2026)" (lớp chống trích dẫn không nguồn ở
 frontend/src/lib/citations.ts sẽ bắt mẫu đó). Không ghi tên bệnh hay ghi chú ra log.
 """
+import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Iterable, Literal
 
@@ -167,3 +169,239 @@ def rules_table() -> list[dict]:
         }
         for r in HEALTH_RULES
     ]
+
+
+# ── Cảnh báo ngữ cảnh thực tế: dị ứng / kiêng cữ & thói quen ăn uống theo ngày ──
+def _norm_vn(text: str) -> str:
+    """Chuẩn hoá chữ thường, bỏ dấu tiếng Việt (kể cả đ → d) và gom dấu câu thành khoảng trắng."""
+    replaced = text.replace("đ", "d").replace("Đ", "d").lower()
+    decomposed = "".join(
+        ch for ch in unicodedata.normalize("NFD", replaced)
+        if unicodedata.category(ch) != "Mn"
+    )
+    cleaned = re.sub(r"[^a-z0-9]+", " ", decomposed).strip()
+    return f" {cleaned} " if cleaned else " "
+
+
+def _has_phrase(haystack_norm: str, phrase: str) -> bool:
+    needle = _norm_vn(phrase).strip()
+    return bool(needle) and f" {needle} " in haystack_norm
+
+
+_ALLERGEN_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    # (Từ khoá trong dietary_restrictions, từ khoá trong tên món ăn)
+    (
+        ("hai san", "seafood", "shellfish", "tom cua", "giap xac", "tom", "cua", "muc", "so", "oc", "ngao", "hau"),
+        ("tom", "cua", "ghe", "muc", "bach tuoc", "oc", "so", "ngao", "ngheu", "hau", "hai san", "shrimp", "prawn", "crab", "lobster", "squid", "mussel", "clam", "oyster", "mam tom"),
+    ),
+    (
+        ("ca", "fish"),
+        ("ca", "ca hoi", "ca thu", "ca ngu", "ca ro", "ca chep", "ca loc", "ca qua", "ca basa", "cha ca", "nuoc mam", "fish", "salmon", "tuna"),
+    ),
+    (
+        ("dau phong", "lac", "peanut", "hat", "nut", "tree nut"),
+        ("dau phong", "lac", "peanut", "bo dau phong", "hanh nhan", "oc cho", "hat dieu", "almond", "walnut", "cashew"),
+    ),
+    (
+        ("sua", "lactose", "dairy", "bo sua", "pho mai", "milk"),
+        ("sua", "pho mai", "cheese", "butter", "whey", "sua chua", "yogurt", "kem tuoi", "milk"),
+    ),
+    (
+        ("trung", "egg"),
+        ("trung", "hot ga", "hot vit", "egg", "omelet", "mayonnaise"),
+    ),
+    (
+        ("gluten", "lua mi", "bot mi", "wheat"),
+        ("banh mi", "banh my", "bot mi", "mi soi", "mi tom", "mi goi", "pasta", "wheat", "bread", "noodle", "gluten"),
+    ),
+    (
+        ("dau nanh", "dau tuong", "soy"),
+        ("dau nanh", "dau phu", "tau hu", "sua dau nanh", "tuong", "tofu", "soy"),
+    ),
+    (
+        ("an chay", "chay", "kieng thit", "vegetarian", "vegan", "thit do"),
+        ("thit", "bo", "lon", "heo", "ga", "vit", "suon", "cha lua", "gio lua", "xuc xich", "lap xuong", "beef", "pork", "chicken", "duck", "meat", "bacon", "sausage"),
+    ),
+    (
+        ("thit bo", "beef"),
+        ("thit bo", "bo", "pho bo", "beef"),
+    ),
+    (
+        ("thit heo", "thit lon", "pork"),
+        ("thit lon", "thit heo", "suon", "cha lua", "gio lua", "lap xuong", "pork", "bacon", "ham"),
+    ),
+)
+
+_IGNORE_CUSTOM_WORDS = frozenset({"di", "ung", "kieng", "khong", "an", "uong", "tranh", "han", "che", "cac", "mon", "thuc", "pham", "va", "hoac", "voi"})
+_SALTY_PROCESSED_HINTS = (
+    "muoi", "mam", "nuoc mam", "xuc xich", "lap xuong", "thit nguoi",
+    "dua muoi", "ca muoi", "mi an lien", "mi tom", "kho man", "cha lua", "gio lua",
+)
+
+
+def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iterable[str]) -> list[dict]:
+    """Đối chiếu danh sách món ăn với chuỗi dị ứng / kiêng cữ để phát cảnh báo an toàn tức thì."""
+    restriction_text = (dietary_restrictions or "").strip()
+    if not restriction_text:
+        return []
+    restr_norm = _norm_vn(restriction_text)
+    foods = [f.strip() for f in food_names if f and f.strip()]
+    if not foods:
+        return []
+
+    matched_foods: list[str] = []
+    seen_foods: set[str] = set()
+
+    # Tách thêm các cụm tuỳ biến theo dấu phẩy / chấm phẩy
+    custom_phrases = []
+    for raw_part in re.split(r"[,;/\n]+", restriction_text):
+        tokens = [t for t in _norm_vn(raw_part).split() if t not in _IGNORE_CUSTOM_WORDS and len(t) >= 2]
+        if tokens:
+            custom_phrases.append(" ".join(tokens))
+
+    for food_name in foods:
+        f_norm = _norm_vn(food_name)
+        hit = False
+        for restr_kws, food_kws in _ALLERGEN_GROUPS:
+            if any(_has_phrase(restr_norm, rk) for rk in restr_kws):
+                if any(_has_phrase(f_norm, fk) for fk in food_kws):
+                    hit = True
+                    break
+        if not hit:
+            for phrase in custom_phrases:
+                if _has_phrase(f_norm, phrase):
+                    hit = True
+                    break
+        if hit and food_name not in seen_foods:
+            seen_foods.add(food_name)
+            matched_foods.append(food_name)
+
+    if not matched_foods:
+        return []
+    preview = ", ".join(matched_foods[:3]) + ("..." if len(matched_foods) > 3 else "")
+    return [
+        {
+            "id": "allergy_conflict",
+            "domain": "nutrition",
+            "codes": ["dietary_restriction"],
+            "message": (
+                f"Món đã ghi ({preview}) có thể chứa thành phần bạn khai báo kiêng cữ hoặc dị ứng; "
+                "hãy kiểm tra kỹ nguyên liệu và hỏi bác sĩ nếu có biểu hiện bất thường"
+            ),
+            "source": DESIGN_RULE,
+            "source_short": None,
+            "source_url": None,
+        }
+    ]
+
+
+def eating_habit_warnings(
+    conditions,
+    eaten: dict | None,
+    target: dict | None,
+    food_names: Iterable[str],
+    entries_count: int = 0,
+) -> list[dict]:
+    """Chiếu thói quen ăn uống thực tế trong ngày với bệnh lý và mục tiêu dinh dưỡng để cảnh báo tức thì."""
+    if not entries_count:
+        return []
+    declared = declared_conditions(conditions)
+    declared_set = set(declared)
+    eaten = eaten or {}
+    target = target or {}
+    out: list[dict] = []
+
+    def _add(wid: str, codes: list[str], message: str) -> None:
+        out.append({
+            "id": wid,
+            "domain": "nutrition",
+            "codes": codes,
+            "message": message,
+            "source": DESIGN_RULE,
+            "source_short": None,
+            "source_url": None,
+        })
+
+    # 1. Món nhiều muối / chế biến sẵn khi có bệnh tim mạch, tăng huyết áp, đột quỵ
+    salt_codes = [c for c in ("cardiovascular", "hypertension", "stroke") if c in declared_set]
+    if salt_codes:
+        salty_foods = [
+            f.strip() for f in food_names
+            if f and f.strip() and any(_has_phrase(_norm_vn(f), kw) for kw in _SALTY_PROCESSED_HINTS)
+        ]
+        if salty_foods:
+            sample = ", ".join(dict.fromkeys(salty_foods[:2]))
+            _add(
+                "habit_high_sodium",
+                salt_codes,
+                f"Nhật ký hôm nay có món dễ chứa nhiều muối hoặc chế biến sẵn ({sample}); "
+                "nên tiết chế gia vị mặn và hỏi bác sĩ về khẩu phần phù hợp",
+            )
+
+    # 2. Tổng chất béo vượt > 15% mục tiêu với bệnh tim mạch
+    fat_eaten = eaten.get("fat_g")
+    fat_target = target.get("fat_g")
+    if "cardiovascular" in declared_set and fat_eaten is not None and fat_target and fat_eaten > fat_target * 1.15:
+        _add(
+            "habit_high_fat",
+            ["cardiovascular"],
+            "Lượng chất béo hôm nay đã vượt ngưỡng mục tiêu ngày; "
+            "cần lưu ý nguồn chất béo bão hòa và hỏi bác sĩ nếu cần điều chỉnh thực đơn",
+        )
+
+    # 3. Bệnh chuyển hóa (tiểu đường): tinh bột vượt > 15% mục tiêu HOẶC ăn quá ít calo (< 45% mục tiêu khi >= 2 món)
+    if "metabolic" in declared_set:
+        carb_eaten = eaten.get("carb_g")
+        carb_target = target.get("carb_g")
+        if carb_eaten is not None and carb_target and carb_eaten > carb_target * 1.15:
+            _add(
+                "habit_high_carb",
+                ["metabolic"],
+                "Lượng tinh bột (carb) hôm nay đang vượt mức mục tiêu ngày; "
+                "nên chia nhỏ bữa, ưu tiên nguồn giàu xơ và hỏi bác sĩ cách theo dõi đường huyết",
+            )
+        kcal_eaten = eaten.get("energy_kcal")
+        kcal_target = target.get("energy_kcal")
+        if entries_count >= 2 and kcal_eaten is not None and kcal_target and kcal_eaten < kcal_target * 0.45:
+            _add(
+                "habit_low_kcal_metabolic",
+                ["metabolic"],
+                "Tổng năng lượng ghi nhận còn rất thấp so với mục tiêu trong khi bạn có bệnh chuyển hóa; "
+                "tránh nhịn đói quá mức để phòng hạ đường huyết và hãy hỏi bác sĩ",
+            )
+
+    # 4. Năng lượng ngày vượt > 20% mục tiêu (cảnh báo thói quen ăn vượt mức chung)
+    kcal_eaten = eaten.get("energy_kcal")
+    kcal_target = target.get("energy_kcal")
+    if kcal_eaten is not None and kcal_target and kcal_eaten > kcal_target * 1.2:
+        _add(
+            "habit_calorie_surplus",
+            declared or ["general"],
+            "Tổng năng lượng hôm nay đã vượt hơn 20% so với mục tiêu ngày; "
+            "bạn có thể cân đối lại khẩu phần các bữa còn lại",
+        )
+
+    return out
+
+
+def contextual_meal_warnings(
+    conditions,
+    dietary_restrictions: str | None,
+    eaten: dict | None,
+    target: dict | None,
+    food_names: Iterable[str],
+    entries_count: int = 0,
+    domains: Iterable[str] = ("nutrition", "general"),
+) -> list[dict]:
+    """Tổng hợp cảnh báo bệnh lý nền + cảnh báo dị ứng/kiêng cữ + cảnh báo thói quen ăn uống thực tế."""
+    foods = list(food_names)
+    base = health_warnings(conditions, domains)
+    allergens = dietary_allergen_warnings(dietary_restrictions, foods)
+    habits = eating_habit_warnings(conditions, eaten, target, foods, entries_count=entries_count)
+    merged: list[dict] = []
+    seen_ids: set[str] = set()
+    for w in [*allergens, *habits, *base]:
+        if w["id"] not in seen_ids:
+            seen_ids.add(w["id"])
+            merged.append(w)
+    return merged

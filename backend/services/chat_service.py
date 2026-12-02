@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException, status
 
 from models.chat import ChatSession, ChatMessage
-from models.profile import MEDICAL_CONDITION_LABELS, UserProfile
+from models.profile import EQUIPMENT_LABELS, MEDICAL_CONDITION_LABELS, UserProfile
 from services import agent_actions
 from services.agent_actions import log_workout_for_user
 from services.ai_agents.fitness_advisor import AgentToolContext, ChatAgentException, fitness_agent
@@ -16,6 +16,7 @@ from services.intent_classifier import try_fast_route
 from services.meals import daily_summary
 from services.health_rules import declared_conditions
 from services.progress import progress_summary_for_agent
+from services.training.personalization import personalize_training_for_user
 from services.training.progress import training_summary_for_agent
 from services.training.recommend import recommendation_for_user
 
@@ -91,6 +92,8 @@ class ChatService:
                 "medical_conditions": [MEDICAL_CONDITION_LABELS[c]
                                        for c in declared_conditions(profile.medical_conditions)],
                 "medical_notes": profile.medical_notes,
+                "available_equipment": [EQUIPMENT_LABELS.get(c, c)
+                                        for c in (getattr(profile, "available_equipment", None) or ())],
             }
 
         # ── Bước 4: Intent Classifier Fast-Path & FitnessAdvisorAgent ──
@@ -107,6 +110,9 @@ class ChatService:
                 self.db, user_id, weight, waist, replace),
             log_workout=lambda act, mins, inten, cat, notes: log_workout_for_user(
                 self.db, user_id, act, mins, inten, cat, notes
+            ),
+            personalize_training=lambda eq, fb, exp: personalize_training_for_user(
+                self.db, user_id, equipment_text=eq, feedback_text=fb, experience=exp
             ),
         )
         writes: list[dict[str, str]] = []

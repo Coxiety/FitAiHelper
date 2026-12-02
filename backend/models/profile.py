@@ -52,6 +52,27 @@ MEDICAL_CONDITION_LABELS: dict[str, str] = {
 }
 MEDICAL_NOTES_MAX_LENGTH = 500
 
+EQUIPMENT_CODES: tuple[str, ...] = (
+    "bodyweight",
+    "mat",
+    "dumbbells",
+    "resistance_bands",
+    "pullup_bar",
+    "kettlebell",
+    "bench",
+    "gym_full",
+)
+EQUIPMENT_LABELS: dict[str, str] = {
+    "bodyweight": "Không dụng cụ (Thể trọng)",
+    "mat": "Thảm tập",
+    "dumbbells": "Tạ đơn (Dumbbells)",
+    "resistance_bands": "Dây kháng lực",
+    "pullup_bar": "Xà đơn",
+    "kettlebell": "Tạ ấm (Kettlebell)",
+    "bench": "Ghế tập",
+    "gym_full": "Phòng tập Gym đầy đủ",
+}
+
 
 class UserProfile(Base):
     """Extended fitness/nutrition profile for a user."""
@@ -75,6 +96,10 @@ class UserProfile(Base):
         ARRAY(String(40)), nullable=False, default=list, server_default=text("'{}'::varchar[]")
     )
     medical_notes: Mapped[str | None] = mapped_column(String(MEDICAL_NOTES_MAX_LENGTH), nullable=True)
+    # Thiết bị tập hiện có của người dùng (mã trong EQUIPMENT_CODES); rỗng = chưa khai báo.
+    available_equipment: Mapped[list[str]] = mapped_column(
+        ARRAY(String(40)), nullable=False, default=list, server_default=text("'{}'::varchar[]")
+    )
     # Thời điểm người dùng đồng ý lưu thông tin bệnh lý (lần lưu gần nhất có bệnh); null khi không có bệnh
     medical_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Lần gần nhất đồng ý gửi ảnh bữa ăn tới nhà cung cấp mô hình (Google Gemini); null = chưa đồng ý / đã rút lại

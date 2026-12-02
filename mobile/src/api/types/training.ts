@@ -107,6 +107,71 @@ export const WORKOUT_INTENSITY_LABELS: Record<WorkoutLogIntensity, string> = {
   vigorous: "Nặng",
 };
 
+export type MuscleGroupCode =
+  | "chest"
+  | "shoulders"
+  | "biceps"
+  | "triceps"
+  | "forearms"
+  | "abs"
+  | "upper_back"
+  | "lower_back"
+  | "glutes"
+  | "quads"
+  | "hamstrings"
+  | "calves";
+
+export const MUSCLE_GROUP_LABELS: Record<MuscleGroupCode, string> = {
+  chest: "Ngực",
+  shoulders: "Vai",
+  biceps: "Bắp tay trước",
+  triceps: "Tay sau",
+  forearms: "Cẳng tay & lực nắm",
+  abs: "Cơ lõi / Bụng",
+  upper_back: "Lưng xô / Lưng trên",
+  lower_back: "Lưng dưới",
+  glutes: "Mông",
+  quads: "Đùi trước",
+  hamstrings: "Đùi sau",
+  calves: "Bắp chân",
+};
+
+export interface CuratedExercise {
+  id: string;
+  name: string;
+  pattern: string;
+  track: "calisthenics" | "weights" | "cardio" | "mobility" | string;
+  level: string;
+  equipment_code: string;
+  equipment: string;
+  impact: string;
+  spine_load: string;
+  notes: string;
+  primary_muscles: MuscleGroupCode[];
+  secondary_muscles: MuscleGroupCode[];
+  default_sets: number;
+  default_reps: string;
+  est_min_per_set: number;
+}
+
+export interface DailyWorkoutPlan {
+  focus: "auto" | "full_body" | "upper" | "lower" | "calisthenics" | "weights" | string;
+  recommended_level: Level;
+  recommended_exercise_count: number;
+  recommended_sets_per_exercise: number;
+  recommended_duration_min: number;
+  recommended_intensity: WorkoutLogIntensity;
+  rationale: string;
+  profile_equipment: string[];
+  safety_restrictions: string[];
+  health_warnings: HealthWarning[];
+  primary_muscles: MuscleGroupCode[];
+  secondary_muscles: MuscleGroupCode[];
+  muscle_labels: Record<string, string>;
+  recommended_exercises: CuratedExercise[];
+  all_exercises: CuratedExercise[];
+}
+
 export interface WorkoutLogItem {
   id: string;
   trained_on: string;
@@ -115,6 +180,7 @@ export interface WorkoutLogItem {
   duration_min: number;
   intensity: WorkoutLogIntensity;
   notes: string | null;
+  muscle_groups?: MuscleGroupCode[];
   created_at: string;
 }
 
@@ -131,6 +197,7 @@ export interface WorkoutLogCreateInput {
   intensity: WorkoutLogIntensity;
   trained_on?: string;
   notes?: string;
+  muscle_groups?: MuscleGroupCode[];
 }
 
 export interface DayItem {
@@ -185,6 +252,37 @@ export function minutesText(total: number | null, required: number | null, witho
 export function itemsText(count: number, total: number | null, required: number | null, withoutDuration: number) {
   const minutes = minutesText(total, required, withoutDuration);
   return minutes ? `${count} bài · ${minutes}` : `${count} bài`;
+}
+
+export interface CalendarEntry {
+  id: string;
+  source: "log" | "program" | string;
+  title: string;
+  duration_min: number;
+  category: string;
+  intensity: string;
+  muscle_groups: MuscleGroupCode[];
+  notes: string | null;
+}
+
+export interface CalendarDaySummary {
+  date: string;
+  sessions_count: number;
+  total_minutes: number;
+  muscle_groups: MuscleGroupCode[];
+  entries: CalendarEntry[];
+}
+
+export interface TrainingCalendar {
+  month: string;
+  today: string;
+  start_date: string;
+  end_date: string;
+  trained_days_count: number;
+  total_sessions: number;
+  total_minutes: number;
+  current_streak_days: number;
+  days: CalendarDaySummary[];
 }
 
 export type Experience = "regular" | "new";

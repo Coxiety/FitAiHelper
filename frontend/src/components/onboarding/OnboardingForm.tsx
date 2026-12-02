@@ -6,7 +6,7 @@ import { useAuthStore } from "@/store/auth-store";
 import { authApi, type ProfileUpdateRequest } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { AppHeader } from "@/components/layout/AppHeader";
-import { MEDICAL_CONDITIONS, MEDICAL_NOTES_MAX_LENGTH } from "@/lib/medical";
+import { EQUIPMENT_OPTIONS, MEDICAL_CONDITIONS, MEDICAL_NOTES_MAX_LENGTH } from "@/lib/medical";
 
 // ── Enum options ──────────────────────────────────────────────────────────────
 const ACTIVITY_OPTIONS = [
@@ -110,6 +110,11 @@ export function OnboardingForm() {
     notes: "",
     consent: false,
   });
+  const [equipment, setEquipment] = useState<string[]>([]);
+
+  const toggleEquipment = (code: string) => {
+    setEquipment((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
+  };
 
   const toggleCondition = (code: string) => {
     setMedical((m) => {
@@ -191,6 +196,9 @@ export function OnboardingForm() {
         payload.medical_conditions = medical.conditions;
         payload.medical_notes = otherChecked ? medical.notes.trim() || null : null;
         if (hasConditions) payload.medical_consent = medical.consent;
+      }
+      if (equipment.length > 0) {
+        payload.available_equipment = equipment;
       }
 
       await authApi.updateProfile(payload);
@@ -466,6 +474,34 @@ export function OnboardingForm() {
                   <FieldErr field="medical_consent" />
                 </div>
               )}
+
+              <div>
+                <p className="block text-sm font-medium text-gray-700 mb-1">
+                  Thiết bị tập luyện hiện có
+                </p>
+                <p className="mb-2 text-xs text-gray-500">
+                  Để AI chọn bài tập &amp; chương trình tương thích tại nhà hoặc phòng gym.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {EQUIPMENT_OPTIONS.map((item) => {
+                    const active = equipment.includes(item.code);
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => toggleEquipment(item.code)}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          active
+                            ? "border-brand-600 bg-brand-50 text-brand-800"
+                            : "border-gray-200 bg-white text-gray-700 hover:border-brand-300"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div>
                 <label htmlFor="dietary" className="block text-sm font-medium text-gray-700 mb-1.5">

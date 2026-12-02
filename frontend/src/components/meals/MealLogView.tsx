@@ -7,7 +7,9 @@ import { useAuthStore } from "@/store/auth-store";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/Button";
+import { HealthNotice } from "@/components/health/HealthNotice";
 import { AddMealForm, friendlyError } from "@/components/meals/AddMealForm";
+import { NUTRITION_DOMAINS } from "@/lib/medical";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/Card";
 import { Beef, Cookie, Droplet, Flame, Moon, Plus, Sun, Sunrise, TriangleAlert, Wheat } from "lucide-react";
@@ -338,7 +340,12 @@ export function MealLogView() {
         {loading && !summary ? (
           <p className="text-sm text-gray-400">Đang tải…</p>
         ) : (
-          summary && <SummaryCard summary={summary} />
+          summary && (
+            <>
+              <HealthNotice warnings={summary.health_warnings} domains={NUTRITION_DOMAINS} />
+              <SummaryCard summary={summary} />
+            </>
+          )
         )}
 
         {adding ? (

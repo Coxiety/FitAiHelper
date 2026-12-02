@@ -1,11 +1,13 @@
 import { apiClient } from "./client";
 import type {
+  DailyWorkoutPlan,
   Enrollment,
   Experience,
   ProgramDay,
   ProgramDetail,
   ProgramSummary,
   Recommendation,
+  TrainingCalendar,
   WorkoutLogCreateInput,
   WorkoutLogItem,
   WorkoutLogsResponse,
@@ -38,4 +40,13 @@ export const trainingApi = {
   },
   createWorkout: (data: WorkoutLogCreateInput) => apiClient.post<WorkoutLogItem>("/training/logs", data),
   deleteWorkout: (id: string) => apiClient.delete<void>(`/training/logs/${id}`),
+  dailyPlan: (focus = "auto", equipmentText?: string) => {
+    const q = new URLSearchParams({ focus });
+    if (equipmentText && equipmentText.trim()) q.set("equipment_text", equipmentText.trim());
+    return apiClient.get<DailyWorkoutPlan>(`/training/daily-plan?${q.toString()}`);
+  },
+  calendar: (month?: string) => {
+    const q = month ? `?month=${encodeURIComponent(month)}` : "";
+    return apiClient.get<TrainingCalendar>(`/training/calendar${q}`);
+  },
 };

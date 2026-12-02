@@ -6,13 +6,24 @@
 """
 from __future__ import annotations
 
+import calendar
 import uuid
+from collections import defaultdict
 from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.training_progress import MAX_MINUTES_DONE, WorkoutCategory, WorkoutIntensity, WorkoutLog
+from models.training import TrainingProgram
+from models.training_progress import (
+    MAX_MINUTES_DONE,
+    MUSCLE_GROUP_CODES,
+    ProgramDayCompletion,
+    ProgramEnrollment,
+    WorkoutCategory,
+    WorkoutIntensity,
+    WorkoutLog,
+)
 from services import meals as meal_service
 from services.progress import monday_of
 
@@ -112,6 +123,49 @@ async def _get_own_workout(db: AsyncSession, user_id: uuid.UUID, workout_id: uui
     return workout
 
 
+_MUSCLE_TEXT_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("push-up", "pushup", "chống đẩy", "hít đất", "bench press", "đẩy ngực", "ngực", "floor press"), ("chest", "triceps", "shoulders")),
+    (("dip", "xà kép"), ("chest", "triceps", "shoulders")),
+    (("pull-up", "pullup", "chin-up", "kéo xà", "lat pulldown", "kéo cáp", "row", "lưng", "xô"), ("upper_back", "biceps", "forearms")),
+    (("deadlift", "nâng tạ đòn"), ("lower_back", "glutes", "hamstrings", "forearms", "upper_back")),
+    (("squat", "leg press", "lunge", "chùng chân", "đùi trước", "chân", "mông"), ("quads", "glutes", "hamstrings")),
+    (("leg curl", "đùi sau", "glute bridge", "nâng hông"), ("hamstrings", "glutes")),
+    (("curl", "cuốn tạ", "bắp tay trước", "tay trước"), ("biceps", "forearms")),
+    (("triceps", "duỗi tạ", "tay sau"), ("triceps", "shoulders")),
+    (("shoulder", "vai", "overhead"), ("shoulders", "triceps")),
+    (("plank", "dead bug", "bird-dog", "bụng", "core", "gập bụng"), ("abs", "lower_back")),
+    (("chạy", "run", "đạp xe", "cycling", "đi bộ", "walk", "nhón bắp chân", "calf", "cardio"), ("quads", "hamstrings", "calves", "glutes")),
+)
+
+
+def infer_muscle_groups(
+    activity_name: str,
+    category: WorkoutCategory,
+    notes: str | None = None,
+    explicit: list[str] | tuple[str, ...] | None = None,
+) -> list[str]:
+    """Chuẩn hoá danh sách nhóm cơ được tập; tự suy từ tên bài/ghi chú nếu không truyền sẵn."""
+    clean = [m for m in dict.fromkeys(explicit or []) if m in MUSCLE_GROUP_CODES]
+    if clean:
+        return clean
+    text = f"{activity_name} {notes or ''}".lower()
+    inferred: list[str] = []
+    for kws, muscles in _MUSCLE_TEXT_RULES:
+        if any(kw in text for kw in kws):
+            for m in muscles:
+                if m not in inferred:
+                    inferred.append(m)
+    if inferred:
+        return inferred
+    if category == WorkoutCategory.CARDIO:
+        return ["quads", "hamstrings", "calves"]
+    if category == WorkoutCategory.STRENGTH:
+        return ["chest", "upper_back", "quads", "abs"]
+    if category == WorkoutCategory.MOBILITY:
+        return ["lower_back", "shoulders", "hamstrings"]
+    return []
+
+
 async def create_workout(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -121,10 +175,12 @@ async def create_workout(
     intensity: WorkoutIntensity = WorkoutIntensity.MODERATE,
     trained_on: date | None = None,
     notes: str | None = None,
+    muscle_groups: list[str] | tuple[str, ...] | None = None,
 ) -> WorkoutLog:
     name = (activity_name or "").strip()
     if not name:
         raise WorkoutValidationError("Tên hoạt động không được để trống.")
+    clean_notes = notes.strip()[:300] if notes and notes.strip() else None
     workout = WorkoutLog(
         user_id=user_id,
         trained_on=_check_trained_on(trained_on),
@@ -132,7 +188,8 @@ async def create_workout(
         category=category,
         duration_min=_validate_duration(duration_min),
         intensity=intensity,
-        notes=notes.strip()[:300] if notes and notes.strip() else None,
+        notes=clean_notes,
+        muscle_groups=infer_muscle_groups(name, category, clean_notes, explicit=muscle_groups),
     )
     db.add(workout)
     await db.flush()
@@ -178,6 +235,7 @@ async def update_workout(
     intensity: WorkoutIntensity | None = None,
     notes: str | None = None,
     clear_notes: bool = False,
+    muscle_groups: list[str] | tuple[str, ...] | None = None,
 ) -> WorkoutLog:
     workout = await _get_own_workout(db, user_id, workout_id)
     if activity_name is not None:
@@ -195,6 +253,8 @@ async def update_workout(
         workout.notes = None
     elif notes is not None:
         workout.notes = notes.strip()[:300] or None
+    if muscle_groups is not None:
+        workout.muscle_groups = [m for m in dict.fromkeys(muscle_groups) if m in MUSCLE_GROUP_CODES]
     await db.flush()
     await db.refresh(workout)
     return workout
@@ -204,3 +264,153 @@ async def delete_workout(db: AsyncSession, user_id: uuid.UUID, workout_id: uuid.
     workout = await _get_own_workout(db, user_id, workout_id)
     await db.delete(workout)
     await db.flush()
+
+
+async def get_training_calendar(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    month: str | None = None,
+) -> dict:
+    """Tổng hợp lịch ngày đã tập trong tháng (WorkoutLog + ngày hoàn thành của chương trình)."""
+    today = meal_service.today_vn()
+    if month is None:
+        year, mon = today.year, today.month
+    else:
+        parts = month.strip().split("-")
+        if len(parts) != 2 or not (parts[0].isdigit() and parts[1].isdigit()):
+            raise WorkoutValidationError("Tham số month phải có dạng YYYY-MM.")
+        year, mon = int(parts[0]), int(parts[1])
+        if not (2000 <= year <= 2100 and 1 <= mon <= 12):
+            raise WorkoutValidationError("Tháng hoặc năm không hợp lệ.")
+
+    month_key = f"{year:04d}-{mon:02d}"
+    last_dom = calendar.monthrange(year, mon)[1]
+    start_day = date(year, mon, 1)
+    end_day = date(year, mon, last_dom)
+
+    logs = list(
+        (
+            await db.execute(
+                select(WorkoutLog)
+                .where(
+                    WorkoutLog.user_id == user_id,
+                    WorkoutLog.trained_on >= start_day,
+                    WorkoutLog.trained_on <= end_day,
+                )
+                .order_by(WorkoutLog.trained_on.asc(), WorkoutLog.created_at.asc())
+            )
+        ).scalars().all()
+    )
+
+    program_rows = (
+        await db.execute(
+            select(ProgramDayCompletion, TrainingProgram.title)
+            .join(ProgramEnrollment, ProgramDayCompletion.enrollment_id == ProgramEnrollment.id)
+            .join(TrainingProgram, ProgramEnrollment.program_id == TrainingProgram.id)
+            .where(
+                ProgramEnrollment.user_id == user_id,
+                ProgramDayCompletion.completed_on >= start_day,
+                ProgramDayCompletion.completed_on <= end_day,
+            )
+            .order_by(ProgramDayCompletion.completed_on.asc(), ProgramDayCompletion.day_number.asc())
+        )
+    ).all()
+
+    by_day: dict[date, list[dict]] = defaultdict(list)
+    for w in logs:
+        muscles = [m for m in (w.muscle_groups or []) if m in MUSCLE_GROUP_CODES]
+        by_day[w.trained_on].append(
+            {
+                "id": str(w.id),
+                "source": "log",
+                "title": w.activity_name,
+                "duration_min": w.duration_min,
+                "category": w.category.value,
+                "intensity": w.intensity.value,
+                "muscle_groups": muscles,
+                "notes": w.notes,
+            }
+        )
+
+    for comp, prog_title in program_rows:
+        inferred = infer_muscle_groups(prog_title or "", WorkoutCategory.STRENGTH)
+        by_day[comp.completed_on].append(
+            {
+                "id": f"prog-{comp.id}",
+                "source": "program",
+                "title": f"{prog_title} — Ngày {comp.day_number}",
+                "duration_min": comp.minutes_done or 20,
+                "category": "program",
+                "intensity": "moderate",
+                "muscle_groups": inferred,
+                "notes": None,
+            }
+        )
+
+    days_out: list[dict] = []
+    total_sessions = 0
+    total_minutes = 0
+    for d in sorted(by_day.keys()):
+        entries = by_day[d]
+        day_mins = sum(e["duration_min"] for e in entries)
+        day_muscles: list[str] = []
+        for e in entries:
+            for m in e["muscle_groups"]:
+                if m not in day_muscles:
+                    day_muscles.append(m)
+        total_sessions += len(entries)
+        total_minutes += day_mins
+        days_out.append(
+            {
+                "date": d,
+                "sessions_count": len(entries),
+                "total_minutes": day_mins,
+                "muscle_groups": day_muscles,
+                "entries": entries,
+            }
+        )
+
+    # Chuỗi ngày tập liên tiếp (streak) tính tới hôm nay hoặc hôm qua
+    lookback = today - timedelta(days=90)
+    recent_log_days = set(
+        (
+            await db.execute(
+                select(WorkoutLog.trained_on).where(
+                    WorkoutLog.user_id == user_id,
+                    WorkoutLog.trained_on >= lookback,
+                    WorkoutLog.trained_on <= today,
+                )
+            )
+        ).scalars().all()
+    )
+    recent_prog_days = set(
+        (
+            await db.execute(
+                select(ProgramDayCompletion.completed_on)
+                .join(ProgramEnrollment, ProgramDayCompletion.enrollment_id == ProgramEnrollment.id)
+                .where(
+                    ProgramEnrollment.user_id == user_id,
+                    ProgramDayCompletion.completed_on >= lookback,
+                    ProgramDayCompletion.completed_on <= today,
+                )
+            )
+        ).scalars().all()
+    )
+    all_recent = recent_log_days | recent_prog_days
+    streak = 0
+    cursor = today if today in all_recent else (today - timedelta(days=1) if (today - timedelta(days=1)) in all_recent else None)
+    while cursor is not None and cursor in all_recent:
+        streak += 1
+        cursor -= timedelta(days=1)
+
+    return {
+        "month": month_key,
+        "today": today,
+        "start_date": start_day,
+        "end_date": end_day,
+        "trained_days_count": len(days_out),
+        "total_sessions": total_sessions,
+        "total_minutes": total_minutes,
+        "current_streak_days": streak,
+        "days": days_out,
+    }

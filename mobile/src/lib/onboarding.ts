@@ -154,7 +154,11 @@ export function validateSubmit(step: number, form: ProfileForm, m: MedicalState)
 }
 
 /** Payload PUT /profile: chỉ gửi trường đã điền; phần bệnh lý chỉ khi đã thao tác. */
-export function buildPayload(form: ProfileForm, m: MedicalState): ProfileUpdateRequest {
+export function buildPayload(
+  form: ProfileForm,
+  m: MedicalState,
+  availableEquipment: string[] = [],
+): ProfileUpdateRequest {
   const payload: ProfileUpdateRequest = {};
   if (form.age.trim()) payload.age = parseAge(form.age);
   if (form.gender) payload.gender = form.gender;
@@ -167,6 +171,9 @@ export function buildPayload(form: ProfileForm, m: MedicalState): ProfileUpdateR
     payload.medical_conditions = m.conditions;
     payload.medical_notes = otherChecked(m) ? m.notes.trim() || null : null;
     if (hasConditions(m)) payload.medical_consent = m.consent;
+  }
+  if (availableEquipment.length > 0) {
+    payload.available_equipment = availableEquipment;
   }
   return payload;
 }

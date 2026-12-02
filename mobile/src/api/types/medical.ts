@@ -19,6 +19,17 @@ export type MedicalCondition = (typeof MEDICAL_CONDITIONS)[number]["code"];
 
 export const MEDICAL_NOTES_MAX_LENGTH = 500;
 
+export const EQUIPMENT_OPTIONS = [
+  { code: "bodyweight", label: "Không dụng cụ" },
+  { code: "mat", label: "Thảm tập" },
+  { code: "dumbbells", label: "Tạ đơn" },
+  { code: "resistance_bands", label: "Dây kháng lực" },
+  { code: "pullup_bar", label: "Xà đơn" },
+  { code: "kettlebell", label: "Tạ ấm" },
+  { code: "bench", label: "Ghế tập" },
+  { code: "gym_full", label: "Phòng Gym" },
+] as const;
+
 const LABELS: Record<string, string> = Object.fromEntries(MEDICAL_CONDITIONS.map((c) => [c.code, c.label]));
 
 /** Tên tiếng Việt theo thứ tự chuẩn; mã lạ bị bỏ qua. */

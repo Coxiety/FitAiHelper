@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { TriangleAlert } from "lucide-react";
+import { CalendarDays, Dumbbell, Layers, TriangleAlert } from "lucide-react";
 import { useAuthStore } from "@/store/auth-store";
 import { TrainingShell, useTrainingUnauthorized } from "@/components/training/TrainingShell";
+import { DailyWorkoutPlanner } from "@/components/training/DailyWorkoutPlanner";
 import { GuidedRoutinesSection } from "@/components/training/GuidedRoutinesSection";
+import { TrainingCalendarSection } from "@/components/training/TrainingCalendarSection";
 import { WorkoutLogsSection } from "@/components/training/WorkoutLogsSection";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/Badge";
@@ -26,6 +28,14 @@ const EXPERIENCE_CHOICES: { value: Experience; label: string }[] = [
   { value: "new", label: "Mới bắt đầu" },
 ];
 
+type TrainingSubTab = "daily" | "calendar" | "programs";
+
+const TRAINING_TABS: { key: TrainingSubTab; label: string; Icon: typeof Dumbbell }[] = [
+  { key: "daily", label: "Hôm nay", Icon: Dumbbell },
+  { key: "calendar", label: "Lịch tập & Nhật ký", Icon: CalendarDays },
+  { key: "programs", label: "Chương trình", Icon: Layers },
+];
+
 /** Danh sách chương trình published dạng thẻ chữ (không ảnh). Mọi người dùng thấy mọi chương trình. */
 export function ProgramList() {
   const { isAuthenticated } = useAuthStore();
@@ -38,6 +48,7 @@ export function ProgramList() {
   const [experience, setExperience] = useState<Experience | null>(null);
   const [rec, setRec] = useState<Recommendation | null>(null);
   const [logRefreshKey, setLogRefreshKey] = useState(0);
+  const [activeTab, setActiveTab] = useState<TrainingSubTab>("daily");
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -68,13 +79,64 @@ export function ProgramList() {
     <TrainingShell>
       <div>
         <h1 className="text-2xl font-bold text-ink">Tập luyện</h1>
-        <p className="text-sm text-muted">Thực hành hướng dẫn từng bước trực quan, ghi buổi tập tự do hoặc chọn chương trình theo ngày.</p>
+        <p className="text-sm text-muted">Chọn mục bên dưới: giáo án AI hôm nay, lịch điểm danh theo tháng, hướng dẫn/nhật ký hoặc chương trình nhiều ngày.</p>
       </div>
-      <GuidedRoutinesSection
-        onWorkoutLogged={() => setLogRefreshKey((k) => k + 1)}
-        onUnauthorized={onUnauthorized}
-      />
-      <WorkoutLogsSection onUnauthorized={onUnauthorized} refreshKey={logRefreshKey} />
+
+      {/* Thanh tab con chia chức năng rõ ràng */}
+      <nav
+        aria-label="Chức năng tập luyện"
+        role="tablist"
+        className="flex flex-wrap gap-2 rounded-2xl border border-line/80 bg-white/80 p-1.5 shadow-xs"
+      >
+        {TRAINING_TABS.map(({ key, label, Icon }) => {
+          const active = activeTab === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(key)}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
+                active
+                  ? "bg-brand-700 text-white shadow-sm"
+                  : "text-muted hover:bg-gray-100 hover:text-ink"
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {activeTab === "daily" ? (
+        <div className="space-y-6">
+          <DailyWorkoutPlanner
+            onWorkoutLogged={() => setLogRefreshKey((k) => k + 1)}
+            onUnauthorized={onUnauthorized}
+          />
+          <GuidedRoutinesSection
+            onWorkoutLogged={() => setLogRefreshKey((k) => k + 1)}
+            onUnauthorized={onUnauthorized}
+          />
+        </div>
+      ) : null}
+
+      {activeTab === "calendar" ? (
+        <div className="space-y-6">
+          <TrainingCalendarSection
+            refreshKey={logRefreshKey}
+            onWorkoutLogged={() => setLogRefreshKey((k) => k + 1)}
+            onUnauthorized={onUnauthorized}
+          />
+          <WorkoutLogsSection onUnauthorized={onUnauthorized} refreshKey={logRefreshKey} />
+        </div>
+      ) : null}
+
+      {activeTab === "programs" ? (
+        <>
       {rec && programs && programs.length > 0 && (
         <section className="rounded-card border border-brand-200 bg-brand-50 p-5 shadow-card sm:p-6" aria-labelledby="rec-title">
           <h2 id="rec-title" className="text-base font-semibold text-ink">
@@ -203,6 +265,8 @@ export function ProgramList() {
           })}
         </ul>
       )}
+        </>
+      ) : null}
     </TrainingShell>
   );
 }

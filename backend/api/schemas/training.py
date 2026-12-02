@@ -140,6 +140,7 @@ class WorkoutLogCreate(BaseModel):
     intensity: WorkoutIntensity = WorkoutIntensity.MODERATE
     trained_on: Optional[date] = None
     notes: Optional[str] = Field(None, max_length=300)
+    muscle_groups: list[str] = Field(default_factory=list, max_length=12)
 
 
 class WorkoutLogUpdate(BaseModel):
@@ -150,6 +151,7 @@ class WorkoutLogUpdate(BaseModel):
     category: Optional[WorkoutCategory] = None
     intensity: Optional[WorkoutIntensity] = None
     notes: Optional[str] = Field(None, max_length=300)
+    muscle_groups: Optional[list[str]] = Field(None, max_length=12)
 
 
 class WorkoutLogOut(BaseModel):
@@ -162,6 +164,7 @@ class WorkoutLogOut(BaseModel):
     duration_min: int
     intensity: WorkoutIntensity
     notes: Optional[str]
+    muscle_groups: list[str] = []
     created_at: datetime
 
 
@@ -169,3 +172,34 @@ class WorkoutLogsOut(BaseModel):
     start_date: date
     end_date: date
     items: list[WorkoutLogOut]
+
+
+class CalendarEntryOut(BaseModel):
+    id: str
+    source: str
+    title: str
+    duration_min: int
+    category: str
+    intensity: str
+    muscle_groups: list[str] = []
+    notes: Optional[str] = None
+
+
+class CalendarDayOut(BaseModel):
+    date: date
+    sessions_count: int
+    total_minutes: int
+    muscle_groups: list[str] = []
+    entries: list[CalendarEntryOut]
+
+
+class TrainingCalendarOut(BaseModel):
+    month: str
+    today: date
+    start_date: date
+    end_date: date
+    trained_days_count: int
+    total_sessions: int
+    total_minutes: int
+    current_streak_days: int
+    days: list[CalendarDayOut]

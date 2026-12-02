@@ -19,13 +19,16 @@ import {
 import { ApiError } from "@/api/client";
 import { trainingApi } from "@/api/training";
 import {
+  MUSCLE_GROUP_LABELS,
   WORKOUT_CATEGORY_LABELS,
   WORKOUT_INTENSITY_LABELS,
   friendlyTrainingError,
+  type MuscleGroupCode,
   type WorkoutLogCategory,
   type WorkoutLogIntensity,
   type WorkoutLogItem,
 } from "@/api/types/training";
+import { MuscleBodyMap } from "@/components/training/MuscleBodyMap";
 import { Badge, Button, colors, styles } from "@/components/ui";
 import { fullDate } from "@/lib/dates";
 
@@ -272,6 +275,7 @@ export function WorkoutLogsSection({
   const [error, setError] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [expandedMapId, setExpandedMapId] = useState<string | null>(null);
 
   const loadLogs = useCallback(() => {
     trainingApi
@@ -391,45 +395,83 @@ export function WorkoutLogsSection({
 
       {items && items.length > 0 ? (
         <View style={{ gap: 8 }}>
-          {items.map((w) => (
-            <View
-              key={w.id}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 10,
-                borderRadius: 14,
-                borderWidth: 1,
-                borderColor: colors.line,
-                backgroundColor: colors.canvas,
-                padding: 10,
-              }}
-            >
-              <View style={{ flex: 1, gap: 4 }}>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                  <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>{w.activity_name}</Text>
-                  <Badge text={WORKOUT_CATEGORY_LABELS[w.category] ?? w.category} bg="#ffffff" fg={colors.muted} />
-                  <Badge text={WORKOUT_INTENSITY_LABELS[w.intensity]} {...INTENSITY_BADGE[w.intensity]} />
-                </View>
-                <Text style={[styles.muted, { fontSize: 12 }]}>
-                  {fullDate(w.trained_on)} · <Text style={{ fontWeight: "700", color: colors.text }}>{w.duration_min} phút</Text>
-                  {w.notes ? ` · ${w.notes}` : ""}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                disabled={deletingId === w.id}
-                onPress={() => handleDelete(w)}
-                hitSlop={8}
-                style={{ paddingHorizontal: 8, paddingVertical: 6 }}
+          {items.map((w) => {
+            const muscles = (w.muscle_groups ?? []) as MuscleGroupCode[];
+            const isMapOpen = expandedMapId === w.id;
+            return (
+              <View
+                key={w.id}
+                style={{
+                  gap: 8,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: colors.line,
+                  backgroundColor: colors.canvas,
+                  padding: 10,
+                }}
               >
-                <Text style={{ fontSize: 12, fontWeight: "600", color: colors.errorText }}>
-                  {deletingId === w.id ? "Đang xoá…" : "Xoá"}
-                </Text>
-              </Pressable>
-            </View>
-          ))}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                      <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>{w.activity_name}</Text>
+                      <Badge text={WORKOUT_CATEGORY_LABELS[w.category] ?? w.category} bg="#ffffff" fg={colors.muted} />
+                      <Badge text={WORKOUT_INTENSITY_LABELS[w.intensity]} {...INTENSITY_BADGE[w.intensity]} />
+                    </View>
+                    <Text style={[styles.muted, { fontSize: 12 }]}>
+                      {fullDate(w.trained_on)} ·{" "}
+                      <Text style={{ fontWeight: "700", color: colors.text }}>{w.duration_min} phút</Text>
+                      {w.notes ? ` · ${w.notes}` : ""}
+                    </Text>
+                    {muscles.length > 0 ? (
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 2 }}>
+                        {muscles.map((m) => (
+                          <View
+                            key={m}
+                            style={{ borderRadius: 6, backgroundColor: "#fef2f2", paddingHorizontal: 6, paddingVertical: 2 }}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: "600", color: "#b91c1c" }}>
+                              {MUSCLE_GROUP_LABELS[m] ?? m}
+                            </Text>
+                          </View>
+                        ))}
+                        <Pressable onPress={() => setExpandedMapId(isMapOpen ? null : w.id)} hitSlop={6}>
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.brand, marginLeft: 4 }}>
+                            {isMapOpen ? "Ẩn hình nhân cơ" : "Xem hình nhân cơ"}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={deletingId === w.id}
+                    onPress={() => handleDelete(w)}
+                    hitSlop={8}
+                    style={{ paddingHorizontal: 8, paddingVertical: 6 }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: colors.errorText }}>
+                      {deletingId === w.id ? "Đang xoá…" : "Xoá"}
+                    </Text>
+                  </Pressable>
+                </View>
+                {isMapOpen && muscles.length > 0 ? (
+                  <MuscleBodyMap
+                    compact
+                    primaryMuscles={muscles}
+                    title="Nhóm cơ đã tập trong buổi này"
+                    subtitle={w.activity_name}
+                  />
+                ) : null}
+              </View>
+            );
+          })}
         </View>
       ) : null}
 

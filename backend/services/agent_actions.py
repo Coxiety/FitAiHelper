@@ -52,7 +52,7 @@ from services.foods.resolve import NOT_FOUND as NOT_FOUND_SHARED
 from services.foods.resolve import RAW_ONLY as RAW_ONLY_SHARED
 from services.foods.resolve import resolve_food as resolve_shared
 from services.foods.sources import ADMIN_MANUAL, ADMIN_REF_PREFIX, SHORT_LABELS, USDA_SR, VN2007, citation, source_code
-from services.health_rules import health_warnings
+from services.health_rules import contextual_meal_warnings, health_warnings
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +215,29 @@ async def _warnings(db: AsyncSession, user_id: uuid.UUID, domains: tuple[str, ..
     return health_warnings(conditions, domains)
 
 
+async def _meal_warnings(db: AsyncSession, user_id: uuid.UUID, food_name: str) -> list[dict]:
+    async with db.begin_nested():
+        profile = await db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
+        summary = await meal_service.daily_summary(db, user_id, meal_service.today_vn())
+    conditions = list(profile.medical_conditions or ()) if profile is not None else []
+    dietary = profile.dietary_restrictions if profile is not None else None
+    merged = contextual_meal_warnings(
+        conditions,
+        dietary,
+        summary.get("eaten"),
+        summary.get("target"),
+        [food_name],
+        entries_count=int(summary.get("entries_count") or 1),
+    )
+    # Gộp cảnh báo từ toàn nhật ký ngày (nếu có món trước đó vượt ngưỡng)
+    seen = {w["id"] for w in merged}
+    for w in summary.get("health_warnings") or ():
+        if w["id"] not in seen:
+            seen.add(w["id"])
+            merged.append(w)
+    return merged
+
+
 # ── Ghi bữa ăn ───────────────────────────────────────────────────────────────
 async def log_meal(
     db: AsyncSession,
@@ -243,7 +266,7 @@ async def log_meal(
             return {"status": status, **extra, "da_ghi": False}
         async with db.begin_nested():
             meal = await meal_service.create_meal(db, user_id, food.id, g, mt)
-        warnings = await _warnings(db, user_id, ("nutrition", "general"))
+        warnings = await _meal_warnings(db, user_id, food.name_vi)
     except (SQLAlchemyError, FoodLookupError, meal_service.MealFoodNotFoundError) as exc:
         logger.error("agent log_meal failed: %s", type(exc).__name__)
         return {"status": UNAVAILABLE, "loi": UNAVAILABLE_MEAL, "da_ghi": False}

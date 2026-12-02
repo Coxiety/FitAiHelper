@@ -10,7 +10,7 @@ from enum import Enum
 from sqlalchemy import (
     CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, UniqueConstraint, func, text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -18,6 +18,36 @@ from models.training import TrainingProgram
 from models.user import User  # noqa: F401 — để FK user_id → users.id phân giải được khi dùng ngoài app
 
 MAX_MINUTES_DONE = 600
+
+MUSCLE_GROUP_CODES: tuple[str, ...] = (
+    "chest",
+    "shoulders",
+    "biceps",
+    "triceps",
+    "forearms",
+    "abs",
+    "upper_back",
+    "lower_back",
+    "glutes",
+    "quads",
+    "hamstrings",
+    "calves",
+)
+
+MUSCLE_GROUP_LABELS: dict[str, str] = {
+    "chest": "Ngực",
+    "shoulders": "Vai",
+    "biceps": "Tay trước",
+    "triceps": "Tay sau",
+    "forearms": "Cẳng tay",
+    "abs": "Bụng / Core",
+    "upper_back": "Lưng trên / Xô",
+    "lower_back": "Lưng dưới",
+    "glutes": "Mông",
+    "quads": "Đùi trước",
+    "hamstrings": "Đùi sau",
+    "calves": "Bắp chân",
+}
 
 
 class EnrollmentStatus(str, Enum):
@@ -109,6 +139,8 @@ class WorkoutLog(Base):
         SAEnum(WorkoutIntensity, name="workout_log_intensity", values_callable=lambda e: [m.value for m in e]),
         nullable=False, default=WorkoutIntensity.MODERATE, server_default=WorkoutIntensity.MODERATE.value)
     notes: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    muscle_groups: Mapped[list[str]] = mapped_column(
+        ARRAY(String(32)), nullable=False, default=list, server_default=text("'{}'::varchar[]"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp(), nullable=False)
 

@@ -22,6 +22,7 @@ from models.food import Food
 from models.meal_log import LABEL_PER_100, MealLog, MealType
 from models.profile import UserProfile
 from services.foods.lookup import scale
+from services.health_rules import contextual_meal_warnings
 from services.metrics_service import profile_metrics_summary
 
 VN_OFFSET = timedelta(hours=7)
@@ -241,7 +242,15 @@ async def get_meal_with_food(
     return meal, (None if meal.is_label else await _get_food(db, meal.food_id))
 
 
-def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:
+def summarize(
+    meals: list[MealLog],
+    metrics: dict,
+    day: date,
+    *,
+    food_names: list[str] | None = None,
+    conditions=(),
+    dietary_restrictions: str | None = None,
+) -> dict:
     """Tổng ngày chỉ cộng các mục CÓ số liệu; mục thiếu số liệu được đếm riêng."""
     eaten: dict[str, float] = {}
     missing_by_nutrient: dict[str, int] = {}
@@ -253,6 +262,19 @@ def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:
             missing_by_nutrient[field_name] = missing
     incomplete_entries = sum(any(getattr(m, f) is None for f in SNAPSHOT_FIELDS) for m in meals)
 
+    target = {k: metrics[src] for k, src in TARGET_FIELDS.items()} if metrics.get("is_complete") else None
+    warnings = list(metrics.get("health_warnings") or [])
+    if food_names is not None or dietary_restrictions:
+        names_list = list(food_names or [getattr(m, "label_name", None) or getattr(m, "custom_food_name", None) or "" for m in meals])
+        warnings = contextual_meal_warnings(
+            conditions,
+            dietary_restrictions,
+            eaten,
+            target,
+            names_list,
+            entries_count=len(meals),
+        )
+
     summary = {
         "date": day.isoformat(),
         "entries_count": len(meals),
@@ -262,21 +284,28 @@ def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:
         "missing_by_nutrient": missing_by_nutrient,
         "is_complete": bool(metrics.get("is_complete")),
         "missing_fields": list(metrics.get("missing_fields") or []),
-        "target": None,
-        "remaining": None,
+        "target": target,
+        "remaining": {k: round(target[k] - eaten[k], 1) for k in TARGET_FIELDS} if target is not None else None,
         "carb_note": CARB_NOTE + (f" Món từ nhãn bao bì: {LABEL_CARB_NOTE.lower()}"
                                   if any(getattr(m, "label_name", None) is not None for m in meals) else ""),
-        "health_warnings": list(metrics.get("health_warnings") or []),
+        "health_warnings": warnings,
     }
-    if summary["is_complete"]:
-        target = {k: metrics[src] for k, src in TARGET_FIELDS.items()}
-        summary["target"] = target
-        # Cho phép âm (đã vượt mục tiêu), không chặn
-        summary["remaining"] = {k: round(target[k] - eaten[k], 1) for k in TARGET_FIELDS}
     return summary
 
 
 async def daily_summary(db: AsyncSession, user_id: uuid.UUID, day: date) -> dict:
-    meals = [m for m, _ in await list_meals(db, user_id, day)]
+    rows = await list_meals(db, user_id, day)
+    meals = [m for m, _ in rows]
+    food_names = [
+        (f.name_vi if f is not None else (m.label_name or m.custom_food_name or ""))
+        for m, f in rows
+    ]
     profile = (await db.execute(select(UserProfile).where(UserProfile.user_id == user_id))).scalar_one_or_none()
-    return summarize(meals, profile_metrics_summary(profile), day)
+    return summarize(
+        meals,
+        profile_metrics_summary(profile),
+        day,
+        food_names=food_names,
+        conditions=profile.medical_conditions if profile is not None else (),
+        dietary_restrictions=profile.dietary_restrictions if profile is not None else None,
+    )
