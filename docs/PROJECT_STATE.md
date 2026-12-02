@@ -34,12 +34,16 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Duyệt danh mục thực phẩm (lấy từ bạn, hạng mục F) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | GET /foods/browse (cần đăng nhập; lọc theo nhóm, page_size 1–50, trả total, has_more, danh sách nhóm kèm số mục; không có q); thẻ "Duyệt danh mục" cạnh "Tìm theo tên" trong form thêm món web và màn thêm món app, chọn mục thì vào đúng bước nhập số gam cũ. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
 | Quét ảnh món ăn (lấy từ bạn, hạng mục G) | d0a6585 (tách resolve.py), 1569786 (đồng ý, lượt quét, làm sạch ảnh, migration 7b2e9c4d1f30), b2ba98e (POST /meals/analyze-photo), lát G4 (web), G5 (app); G7 (so dấu khi tìm), G8 (60 mục USDA đã nấu), G9–G11 (tách thành phần, tự chọn mục, khẩu phần mặc định, tổng kcal); nhánh lay-tu-ban-2 | Quét ảnh bữa ăn trên web và app: đồng ý gửi ảnh tới Google Gemini (rút lại được), ảnh xoá EXIF/GPS và thu nhỏ ở server, 10 lượt/ngày và 5 MB. Mô hình trả tên món, thành phần chính và đồ ăn kèm; mỗi thành phần được CHỌN SẴN một mục khi đủ chắc (Đổi / Bỏ được; từ nhiều nghĩa, mục gần giống, dạng sống không chọn sẵn); số gam ước lượng chỉ sửa bằng ô nhập tay; tổng kcal ở đầu, đồ ăn kèm chưa tính; món gộp là lựa chọn "Ghi cả món"; lưu qua POST /meals. Không lưu ảnh. Ý tưởng và prompt từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
 | Nhận diện nhãn dinh dưỡng (lấy từ bạn, hạng mục H) | 673d69c (H1: migration 1b04275102ac, sửa hồi quy food_id), 145ec61 (H2: POST /meals/from-label), 0797833 (H3: POST /meals/analyze-label), a33cd2c (H4b: ô tên), bf80334 (H5b: trả đúng số in theo khẩu phần), 3112473, 91ab285, f131a39 (web H4–H4d), 5342f33, 6d32b89 (app H5–H5c); nhánh nhan-dinh-duong | Thẻ thứ tư "Quét nhãn" trên web và app: chụp bảng "Thông tin dinh dưỡng" → server đọc, quy đổi và kiểm tra → biểu mẫu xác nhận (người dùng luôn xem và sửa) → lưu thẳng vào nhật ký thành món không có food_id (món từ nhãn). Dùng chung đồng ý gửi ảnh và 10 lượt/ngày với quét ảnh; không lưu ảnh. Ý tưởng từ Coxiety/FitAiHelper@4e8dafb, viết lại (xem mục 8) |
+| Bố cục Tổng quan + thang BMI + phân bổ macro (tham khảo bạn) | nhánh giao-dien-tong-quan, CHƯA commit | GET /profile/metrics trả thêm `bmi_scales` (2 thang asia/global, mỗi mức level/label/min/max; hằng `BMI_SCALES`, chỉ để hiển thị, không đổi hàm phân loại hay công thức). Web: hàng trên 2 cột (lời chào + 4 StatCard 2×2 + nút "Ghi bữa ăn hôm nay" \| calo theo ngày), hàng giữa "Chỉ số sức khỏe" (4 ô; "Thang phân loại BMI trực quan" có nút WHO Châu Á (VN) / Quốc tế; "Phân bổ macro mục tiêu" kèm gam và % calo, Atwater 4-9-4; bảng căn cứ mở sẵn, nút "Ẩn căn cứ tài liệu"), hàng dưới Cân nặng \| Ghi cân nặng, Báo cáo tuần \| Tập luyện tuần này. App: hai khối thêm vào thẻ Chỉ số cơ thể (thay dòng chữ macro), bố cục khác giữ nguyên. Token màu mới: web `--color-macro-{protein,fat,carb}`, `--color-bmi-{under,normal,risk,high}`; app `colors.macro*`, `colors.bmi*` (cùng mã). Tham khảo Coxiety/FitAiHelper@dd1b41f (xem mục 8) |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 1453 passed, 0 failed, 1 skipped (sau lát H5b quét nhãn trả đúng số in theo khẩu phần,
-  2026-12-01; hạng mục H +106 test: H1 +21 ở tests/test_meals_label_db.py, H2 +24 ở tests/test_meals_label_api.py,
+- pytest hiện tại: 1457 passed, 0 failed, 1 skipped (sau lát thang BMI `bmi_scales`, 2026-12-02: +4 test — 3 ở
+  tests/test_metrics_service.py (thang khớp calculate_bmi / calculate_bmi_asia_category với mọi BMI 10,0–45,0;
+  hình dạng thang, mức 23–24,9 châu Á là "Có nguy cơ"; bản sao không lộ hằng), 1 ở tests/test_profile_metrics_api.py
+  (hồ sơ mẫu: mức trên thang trùng nhãn API ở cả hai chuẩn, số 2104 / 156 / 58 / 240 giữ nguyên). Trước đó 1453 sau
+  lát H5b quét nhãn trả đúng số in theo khẩu phần, 2026-12-01; hạng mục H +106 test: H1 +21 ở tests/test_meals_label_db.py, H2 +24 ở tests/test_meals_label_api.py,
   H3 +45, H4b +13, H5b +3 ở tests/test_label_vision.py. 1 skipped là phần downgrade/upgrade của test migration H1:
   tự bỏ qua khi DB dev đã có món từ nhãn thật (không xoá nhật ký của người dùng để thử). Trước đó 1348 sau lát G14
   tính đồ chua, mỡ hành, hành lá khi quét ảnh, 2026-12-01: +10 test ở tests/test_meal_vision_pick.py; trước đó 1338 sau lát G9 tự chọn mục cho quét ảnh, 2026-11-30: +27 test (gồm 2 test loại món gộp khỏi gợi ý Đổi) ở
@@ -667,7 +671,7 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
 - Token lưu bằng expo-secure-store (Keychain/Keystore), không AsyncStorage; 401 khi đã gửi token → tự đăng xuất
   ("Phiên đăng nhập đã hết hạn"); 401 của form đăng nhập không bị coi là hết phiên. Không có console.* trong src/.
 - Màn hình: Tổng quan (HealthNotice dinh dưỡng + chung từ GET /meals/summary, thẻ hôm nay, chỉ số cơ thể kèm căn cứ
-  từ GET /profile/metrics, tập luyện tuần này,
+  từ GET /profile/metrics — kèm thang phân loại BMI (Châu Á / Quốc tế) và phân bổ macro mục tiêu —, tập luyện tuần này,
   nhận xét tuần hiện tại — ẩn khi tuần không có nhật ký và không có lần đo cân), Ăn uống (chọn ngày lùi/tiến,
   không đi quá hôm nay; sửa số gam; xoá có xác nhận; màn thêm món với đủ trạng thái tìm kiếm ok/ambiguous/raw_only/
   gợi ý/rỗng, và thẻ "Duyệt danh mục" theo nhóm — hạng mục F), Tập luyện (HealthNotice tập + chung từ GET /profile, câu cần gặp bác sĩ khi needs_medical_clearance,
@@ -825,6 +829,21 @@ Không lưu ảnh; chỉ ghi mô tả loại nhãn. Cột "Đọc đúng?" ghi �
 | 5 | Nhãn không có tên sản phẩm (chỉ có tiêu đề bảng) | | | | | | | | | | |
 | 6 | Ảnh nhãn mờ (mong đợi 422, vẫn tốn lượt) | | | | | | | | | | |
 | 7 | Ảnh không phải nhãn / ảnh món ăn ở thẻ "Quét nhãn" (mong đợi 422) | | | | | | | | | | |
+
+### Thử tay bố cục Tổng quan, thang BMI, phân bổ macro — người dùng tự điền
+CHƯA thử: mọi ô kết quả để trống, KHÔNG điền thay. Hồ sơ mẫu (22 tuổi, nam, 180 cm, 78 kg, light, weight_loss)
+mong đợi BMI 24,1: Châu Á "Có nguy cơ", Quốc tế "Bình thường"; macro 156 / 58 / 240 g ≈ 30% / 25% / 45% trên 2106 kcal
+(lệch 2 kcal so với 2104 do làm tròn gam).
+
+| # | Việc thử | Nền tảng | Ngày thử | Kết quả | Ghi chú |
+|---|---|---|---|---|---|
+| 1 | Màn ≥ 1024 px: hàng trên hai cột, biểu đồ calo ngang thẻ chào; đổi 7/30/90 ngày | Web | | | |
+| 2 | Màn hẹp (điện thoại): mọi khối một cột, không cuộn ngang trang | Web | | | |
+| 3 | Hồ sơ mẫu: huy hiệu và mức tô đậm trên thang khớp nhau ở Châu Á và Quốc tế; chấm ở 24,1 | Web, App | | | |
+| 4 | Phân bổ macro: thanh 3 màu, gam, %, câu lệch 2 kcal | Web, App | | | |
+| 5 | "Ẩn căn cứ tài liệu" / "Xem căn cứ tài liệu (7)" | Web | | | |
+| 6 | Hồ sơ chưa đủ: chỉ hiện lời mời hoàn tất hồ sơ, không vẽ thang hay macro | Web, App | | | |
+| 7 | BMI ngoài 14–35 (hồ sơ thử): chấm nằm ở mép, không tràn | Web, App | | | |
 
 ## 6. Hạn chế đã biết
 - Quét ảnh (hạng mục G): CHƯA thử với Gemini thật; prompt (cả bản v2 của G9) chưa được đo độ đúng (nhận diện món,
@@ -1004,6 +1023,7 @@ nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong b�
 | `4e8dafb` | Hai Dong Nguyen, 2026-11-29 | Duyệt danh mục thực phẩm (`GET /foods/browse` trong api/routers/foods.py; duyệt trong `FoodSearch` của app và `AddMealForm` của web) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | Lấy ý tưởng và tham số (group, page, page_size ≤ 50, danh sách nhóm), viết lại: bỏ tham số q (tìm theo tên vẫn qua search_foods, giữ xử lý từ nhiều nghĩa và nguyên liệu sống); danh sách nhóm có số mục; mỗi mục kèm nguồn và ghi chú nguồn qua `_item()`, match="browse" thay cho "exact" (bản gốc gắn mọi mục duyệt là "đúng tên"); lỗi DB trả câu chung; giao diện dựng trên AddMealForm và add-meal.tsx hiện có (giữ các sửa lỗi nhỏ và header iOS tự vẽ), không lấy luồng ghi bữa ăn gộp của bản gốc |
 | `6bd9281`, `4e8dafb` | Hai Dong Nguyen, 2026-11-28 / 2026-11-29 | Quét ảnh món ăn (`services/meal_vision.py`: prompt nhận diện món, giới hạn số gam, câu "ảnh 2D"; `POST /meals/analyze-photo`; màn `mobile/src/app/scan-meal.tsx` với expo-image-picker, danh sách sửa được) | d0a6585, 1569786, b2ba98e (backend), lát G4 (web), G5 (app), G6 (docs); nhánh lay-tu-ban-2 | Chép prompt nhận diện món (rút gọn, bỏ phần nhãn dinh dưỡng để làm ở hạng mục H, thêm câu bỏ qua chữ trong ảnh), cách kẹp số gam và câu "ảnh 2D chỉ tương đối". Viết lại: chọn món qua services/foods/resolve.py thay cho `resolve_best_food` (bản gốc tự chọn nghĩa đầu / tự lấy số nguyên liệu sống); chỉ Gemini, bỏ OpenRouter; bỏ ô ghi chú người dùng ghép vào prompt; thêm đồng ý gửi ảnh (photo_consent_at), đếm lượt mỗi ngày (meal_photo_scans), làm sạch ảnh bằng Pillow (xoá EXIF/GPS, thu nhỏ; bản gốc gửi nguyên ảnh), chặn log DEBUG của Pillow; lỗi chỉ trả câu chung (bản gốc trả `str(exc)` của RuntimeError); mô hình thay được bằng mô hình giả để test; quét là thẻ thứ ba trong màn thêm món (web và app) thay cho màn scan-meal riêng; không lấy migration nào của bạn |
 | `4e8dafb` | Hai Dong Nguyen (Coxiety), 2026-11-29 | Nhận diện nhãn Nutrition Facts (`services/meal_vision.py`: loại ảnh `nutrition_label`, `_parse_nutrition_label`; `POST /meals/from-label`; migration `c5e9f1a4b208` cho food_id NULL + `custom_food_name`; biểu mẫu nhãn trong `mobile/src/app/scan-meal.tsx`) | 673d69c, 145ec61, 0797833, a33cd2c, bf80334 (backend), 3112473, 91ab285, f131a39 (web), 5342f33, 6d32b89 (app); nhánh nhan-dinh-duong | Học lại: biểu mẫu sửa được trước khi lưu, số không in thì để trống thay vì bịa, đổi kJ sang kcal; giống bản gốc: ghi thẳng vào nhật ký (food_id trống), không lưu thành thực phẩm. Làm khác: endpoint đọc nhãn riêng (`/meals/analyze-label`, prompt chỉ chép số) thay cho một prompt tự phân loại mọi loại ảnh; server tự quy đổi và tự tính số liệu phần ăn (bản gốc tin số app tính); không tự đặt 100 g khi thiếu khẩu phần; ràng buộc DB cho món từ nhãn; migration riêng `1b04275102ac` (không dùng `c5e9f1a4b208`, tránh hai head); sửa lượng ăn tính lại từ số trên 100 lưu trong dòng nhật ký thay vì nhân tỷ lệ số đã làm tròn |
+| `dd1b41f` | Hai Dong Nguyen / Coxiety | Bố cục Tổng quan (hàng trên hai cột: lời chào và số liệu hôm nay \| calo theo ngày; hàng giữa chỉ số sức khỏe; hàng dưới cân nặng, báo cáo tuần, tập luyện) và hai khối trong `HealthMetricsCard`: thang phân loại BMI có nút Châu Á / Quốc tế, thanh phân bổ macro theo Atwater; bảng căn cứ có nút ẩn | nhánh giao-dien-tong-quan (chưa commit) | Chỉ tham khảo bố cục và khối hiển thị, viết lại bằng tay; KHÔNG lấy bảng màu, serif, hình cánh hoa, hình nền. Ngưỡng thang lấy từ API (`bmi_scales` do backend trả, test khớp với hàm phân loại) thay vì viết cứng ở giao diện; mức 23–24,9 châu Á là "Có nguy cơ" (bản gốc ghi "Thừa cân" nên huy hiệu không khớp mức nào, hiện xám); màu là token của dự án; giữ 4 StatCard thay cho sơ đồ cánh hoa; không có nút Telegram; app chỉ thêm hai khối vào thẻ Chỉ số cơ thể |
 
 - **Căn cứ chỉ số (hạng mục A):** phần nguồn trong `HEALTH_METRICS_REFERENCES` lấy từ Coxiety/FitAiHelper và
   **chưa được nhóm kiểm lại**; theo quyết định của người dùng (2026-11-29) giữ nguyên tên, mã, năm, liên kết, không
