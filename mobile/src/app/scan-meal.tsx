@@ -303,15 +303,21 @@ export default function ScanMealScreen() {
     setError("");
     try {
       await mealsApi.createFromLabel({
-        food_name: labelForm.productName.trim(),
+        name: labelForm.productName.trim(),
+        unit: "g",
+        serving_text: result?.nutrition_label?.serving_size_text || null,
+        basis: "per_serving",
+        serving_amount: labelGramsValid,
+        nutrients: {
+          energy_kcal: parseOptionalNumber(labelForm.kcalText) ?? 0,
+          protein_g: parseOptionalNumber(labelForm.proteinText),
+          fat_g: parseOptionalNumber(labelForm.fatText),
+          carb_g: parseOptionalNumber(labelForm.carbText),
+          fiber_g: parseOptionalNumber(labelForm.fiberText),
+        },
         grams: labelGramsValid,
         meal_type: mealType,
         eaten_on: targetDate,
-        energy_kcal: parseOptionalNumber(labelForm.kcalText),
-        protein_g: parseOptionalNumber(labelForm.proteinText),
-        fat_g: parseOptionalNumber(labelForm.fatText),
-        carb_g: parseOptionalNumber(labelForm.carbText),
-        fiber_g: parseOptionalNumber(labelForm.fiberText),
       });
       Alert.alert("Đã lưu từ nhãn Nutrition Facts", `Đã ghi “${labelForm.productName.trim()}” vào nhật ký.`, [
         { text: "Xem nhật ký", onPress: finishAndReturn },

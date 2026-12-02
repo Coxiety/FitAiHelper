@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/Button";
+import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { isValidTarget } from "@/components/ui/StatCard";
-import { CalendarDays, Check, Copy, Send, UtensilsCrossed } from "lucide-react";
+import { CalendarDays, UtensilsCrossed } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { authApi } from "@/lib/auth";
 import { mealsApi, todayVN, type DailySummary } from "@/lib/meals";
@@ -16,72 +18,119 @@ import {
   bodyMetricsApi,
   formatNumber,
   fullDate,
-  profileMetricsApi,
   progressApi,
   type BodyMetric,
-  type ProfileMetrics,
   type Progress,
   type ProgressDays,
   type WeeklyReport,
 } from "@/lib/progress";
 import { BodyMetricsPanel } from "@/components/dashboard/BodyMetricsPanel";
 import { CalorieChart } from "@/components/dashboard/CalorieChart";
-import { HealthMetricsCard } from "@/components/dashboard/HealthMetricsCard";
 import { ProfileInvite, TodayStats } from "@/components/dashboard/TodayCard";
 import { WeeklyReportCard } from "@/components/dashboard/WeeklyReportCard";
 import { TrainingWeekCard } from "@/components/dashboard/TrainingWeekCard";
 import { WeightChart } from "@/components/dashboard/WeightChart";
+import { MetricsCard } from "@/components/dashboard/MetricsCard";
 import { HealthNotice } from "@/components/health/HealthNotice";
 import { NUTRITION_DOMAINS } from "@/lib/medical";
 
+/** Cộng/trừ số ngày cho chuỗi YYYY-MM-DD (tính theo UTC để không lệch múi giờ máy). */
 function addDays(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
 
+/** Thứ Hai của tuần chứa ngày `iso` (tuần bắt đầu từ thứ Hai). */
 function mondayOf(iso: string): string {
-  const weekday = (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const weekday = (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7; // thứ Hai = 0
   return addDays(iso, -weekday);
 }
 
+/** Thẻ có tiêu đề của dashboard, dựng từ Card dùng chung (đệm gọn p-4 sm:p-5 qua prop/class, KHÔNG đổi mặc định
+ *  của Card). Thẻ luôn h-full và phần thân là flex cột co giãn: thẻ cao bằng thẻ cùng hàng, phần tử con nào cần nằm
+ *  sát đáy thì dùng mt-auto; biểu đồ calo dùng phần thân này để giãn cao. */
+function Panel({
+  title,
+  children,
+  right,
+  className,
+}: {
+  title: string;
+  children: React.ReactNode;
+  right?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <Card padding="sm" className={cn("flex h-full flex-col sm:p-5", className)}>
+      <section className="flex flex-1 flex-col">
+        <CardHeader className="mb-3 items-center">
+          <CardTitle>{title}</CardTitle>
+          {right}
+        </CardHeader>
+        <div className="flex flex-1 flex-col">{children}</div>
+      </section>
+    </Card>
+  );
+}
+
+/** Thứ trong tuần của ngày YYYY-MM-DD (lấy từ ngày server trả về, không phụ thuộc múi giờ máy). */
 function weekdayVN(iso: string): string {
   const names = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
   return names[new Date(`${iso}T00:00:00Z`).getUTCDay()];
 }
 
-function SectionStage({
-  title,
-  accentColor,
-  right,
-  className,
+/** Thẻ chào đầu trang: tên, ngày hôm nay, một dòng tóm tắt calo hôm nay. */
+function GreetingCard({
+  name,
+  today,
   children,
 }: {
-  title: string;
-  accentColor: string;
-  right?: React.ReactNode;
-  className?: string;
-  children: React.ReactNode;
+  name: string;
+  today: DailySummary | null;
+  /** Phần thân bên dưới lời chào (4 thẻ hôm nay); co giãn để lấp chiều cao còn lại của thẻ */
+  children?: React.ReactNode;
 }) {
+  const hasLog = !!today && today.entries_count > 0;
+  const target = today?.target?.energy_kcal;
   return (
     <section
-      className={cn(
-        "rounded-3xl border border-line/75 bg-surface/85 p-5 sm:p-6 shadow-card backdrop-blur-md",
-        className
-      )}
+      aria-labelledby="dashboard-title"
+      className="flex h-full flex-col rounded-card border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-teal-50 p-4 shadow-card sm:p-5"
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line/60 pb-3.5">
-        <div className="flex items-center gap-3">
-          <span
-            aria-hidden
-            className="h-4 w-4 -rotate-45 rounded-[50%_50%_2px_50%] border-2"
-            style={{ borderColor: accentColor, backgroundColor: `${accentColor}1a` }}
-          />
-          <h2 className="text-base font-bold tracking-tight text-ink">{title}</h2>
-        </div>
-        {right}
+      <h1 id="dashboard-title" className="text-xs font-semibold uppercase tracking-wide text-brand-800">
+        Tiến độ
+      </h1>
+      <p className="mt-1 text-2xl font-bold text-ink sm:text-3xl">Xin chào, {name}.</p>
+      {today && (
+        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+          <CalendarDays aria-hidden className="h-4 w-4" />
+          {weekdayVN(today.date)}, {fullDate(today.date)}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {today &&
+          (hasLog ? (
+            <p className="text-sm text-ink">
+              Hôm nay bạn đã ghi{" "}
+              <strong className="font-semibold">
+                {formatNumber(today.eaten.energy_kcal, 0)}
+                {isValidTarget(target) && `/${formatNumber(target, 0)}`} kcal
+              </strong>
+              .
+            </p>
+          ) : (
+            <p className="text-sm text-ink">Bạn chưa ghi bữa ăn nào hôm nay.</p>
+          ))}
+        <Link
+          href="/meals"
+          className="inline-flex items-center gap-1.5 rounded-control bg-brand-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-800 outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+        >
+          <UtensilsCrossed aria-hidden className="h-4 w-4" />
+          Ghi bữa ăn hôm nay
+        </Link>
       </div>
-      {children}
+      {children && <div className="mt-4 flex flex-1 flex-col">{children}</div>}
     </section>
   );
 }
@@ -93,7 +142,6 @@ export function DashboardView() {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [today, setToday] = useState<DailySummary | null>(null);
   const [metrics, setMetrics] = useState<BodyMetric[]>([]);
-  const [healthMetrics, setHealthMetrics] = useState<ProfileMetrics | null>(null);
   const [weekStart, setWeekStart] = useState(() => addDays(mondayOf(todayVN()), -7));
   const [weekly, setWeekly] = useState<WeeklyReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -103,18 +151,13 @@ export function DashboardView() {
   const loadSeq = useRef(0);
   const weeklySeq = useRef(0);
 
-  const handleUnauthorized = useCallback(() => {
-    useAuthStore.getState().logout();
-    router.replace("/login");
-  }, [router]);
+  const handleUnauthorized = useCallback(() => router.replace("/login"), [router]);
 
   useEffect(() => {
-    const hasToken = typeof window !== "undefined" && !!localStorage.getItem("access_token");
-    if (!isAuthenticated && !hasToken) {
-      router.replace("/login");
-    }
+    if (!isAuthenticated) router.replace("/login");
   }, [isAuthenticated, router]);
 
+  // Làm mới thông tin user (role có thể đã đổi bằng make_admin) — chỉ để hiện/ẩn liên kết quản trị
   useEffect(() => {
     if (!isAuthenticated) return;
     authApi
@@ -132,17 +175,15 @@ export function DashboardView() {
       setLoading(true);
       setError("");
       try {
-        const [p, s, m, hm] = await Promise.all([
+        const [p, s, m] = await Promise.all([
           progressApi.get(range),
           mealsApi.summary(todayVN()),
           bodyMetricsApi.list(),
-          profileMetricsApi.get(),
         ]);
         if (seq !== loadSeq.current) return;
         setProgress(p);
         setToday(s);
         setMetrics(m.items);
-        setHealthMetrics(hm);
       } catch (err: any) {
         if (seq !== loadSeq.current) return;
         if (err?.status === 401) return handleUnauthorized();
@@ -190,20 +231,17 @@ export function DashboardView() {
   const stats = progress?.stats;
   const kcalComparison = stats?.comparison?.energy_kcal ?? null;
   const currentMonday = mondayOf(todayVN());
-  const displayName = user?.full_name ?? user?.email ?? "bạn";
-  const hasLog = !!today && today.entries_count > 0;
-  const target = today?.target?.energy_kcal;
 
   return (
     <div className="min-h-screen bg-canvas">
       <AppHeader />
 
-      {/* Khung rộng toàn màn hình (max-w-[1680px]) chia 2 góc Trái - Phải rõ ràng */}
-      <main className="mx-auto w-full max-w-[1680px] space-y-6 px-4 pb-10 pt-2 sm:px-6 lg:px-10">
+      <PageContainer className="space-y-4 py-6">
         {/* Trang tổng quan nói về ăn uống: chỉ cảnh báo dinh dưỡng và chung (cảnh báo tập ở trang Tập luyện) */}
         {progress && <HealthNotice warnings={progress.health_warnings} domains={NUTRITION_DOMAINS} />}
+
         {error && (
-          <div className="flex items-center justify-between rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="flex items-center justify-between rounded-control bg-red-50 px-4 py-3 text-sm text-red-700">
             <span>{error}</span>
             <Button size="sm" variant="secondary" onClick={() => load(days)}>
               Thử lại
@@ -211,98 +249,57 @@ export function DashboardView() {
           </div>
         )}
 
-        {/* ── HÀNG TRÊN: GÓC TRÁI TRÊN (Dashboard 4 cánh hoa) & GÓC PHẢI TRÊN (Nhật ký Calo ăn uống) ── */}
-        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
-          {/* GÓC TRÊN BÊN TRÁI: Lời chào + Sơ đồ Vòng tròn 4 Cánh hoa Chỉ số hôm nay */}
-          <div className="xl:col-span-6 rounded-3xl border border-line/70 bg-surface/65 p-5 sm:p-6 shadow-card backdrop-blur-md">
-            <div className="mb-2 flex flex-wrap items-start justify-between gap-3 border-b border-line/60 pb-3.5">
-              <div>
-                <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#7c5ce6]">
-                  <span className="h-2 w-2 rounded-full bg-[#7c5ce6]" />
-                  Tổng quan chỉ số hôm nay
-                </p>
-                <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                  Xin chào, {displayName}
-                </h1>
-                {today && (
-                  <p className="mt-1 flex items-center gap-1.5 text-xs sm:text-sm text-muted">
-                    <CalendarDays aria-hidden className="h-4 w-4 text-[#2ebd85]" />
-                    {weekdayVN(today.date)}, {fullDate(today.date)}
-                    {hasLog && (
-                      <span className="ml-2 font-numeric font-semibold text-ink">
-                        · Đã nạp {formatNumber(today.eaten.energy_kcal, 0)}
-                        {isValidTarget(target) && ` / ${formatNumber(target, 0)}`} kcal
-                      </span>
-                    )}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <TelegramLinkPill linked={!!user?.telegram_linked} />
-                <Link
-                  href="/meals"
-                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2ebd85] bg-surface px-3.5 py-1.5 text-xs font-bold text-[#1f9668] shadow-2xs transition hover:bg-[#2ebd85] hover:text-white"
-                >
-                  <UtensilsCrossed aria-hidden className="h-3.5 w-3.5" />
-                  Ghi bữa ăn hôm nay
-                </Link>
-              </div>
-            </div>
-
-            {loading && !progress ? (
-              <p className="py-12 text-center text-sm text-muted">Đang tải…</p>
-            ) : (
-              today && progress && <TodayStats summary={today} />
-            )}
+        {/* Hàng trên (lưới 12 cột từ màn lg): trái = MỘT thẻ (lời chào + 4 thẻ hôm nay); phải = calo theo ngày.
+            items-stretch: hai ô lưới cao bằng nhau; hai thẻ đều h-full; 4 thẻ hôm nay co giãn (flex-1, hàng 1fr)
+            để thẻ trái lấp hết chiều cao khi thẻ calo cao hơn. */}
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-6">
+            <GreetingCard name={user?.full_name ?? user?.email ?? "bạn"} today={today}>
+              {loading && !progress ? (
+                <p className="text-sm text-muted">Đang tải…</p>
+              ) : (
+                today && progress && <TodayStats summary={today} layout="fill" />
+              )}
+            </GreetingCard>
           </div>
-
-          {/* GÓC TRÊN BÊN PHẢI: Nhật ký Calo ăn uống theo ngày */}
-          <div className="xl:col-span-6 h-full">
-            {progress && stats ? (
-              <SectionStage
-                className="h-full"
-                title={`Nhật ký Calo theo ngày (${progress.period_label})`}
-                accentColor="#7c5ce6"
+          <div className="lg:col-span-6">
+            {progress && stats && (
+              <Panel
+                title={`Calo theo ngày (${progress.period_label})`}
                 right={
-                  <div className="flex items-center gap-2">
-                    <div className="flex gap-1" role="group" aria-label="Chọn khoảng thời gian">
-                      {PROGRESS_DAYS.map((d) => (
-                        <button
-                          key={d}
-                          onClick={() => setDays(d)}
-                          disabled={loading}
-                          aria-pressed={d === days}
-                          className={cn(
-                            "rounded-full px-3 py-1 text-xs font-bold transition-colors disabled:opacity-60 cursor-pointer",
-                            d === days
-                              ? "bg-[#7c5ce6] text-white"
-                              : "border border-line bg-surface text-muted hover:text-ink"
-                          )}
-                        >
-                          {d} ngày
-                        </button>
-                      ))}
-                    </div>
+                  <div className="flex gap-1" role="group" aria-label="Chọn khoảng thời gian">
+                    {PROGRESS_DAYS.map((d) => (
+                      <button
+                        key={d}
+                        onClick={() => setDays(d)}
+                        disabled={loading}
+                        aria-pressed={d === days}
+                        className={cn(
+                          "rounded-control px-3 py-1 text-sm font-medium transition-colors disabled:opacity-60",
+                          "outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1",
+                          d === days ? "bg-brand-700 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                        )}
+                      >
+                        {d} ngày
+                      </button>
+                    ))}
                   </div>
                 }
               >
-                <CalorieChart series={progress.series} target={progress.target?.energy_kcal ?? null} />
-                <div className="mt-4 space-y-1 rounded-2xl border border-line/70 bg-canvas/60 px-4 py-3 text-sm text-ink">
+                <CalorieChart fill series={progress.series} target={progress.target?.energy_kcal ?? null} />
+                <div className="mt-3 space-y-1 rounded-control border border-line bg-canvas p-3 text-sm text-ink">
                   <p>
-                    Có nhật ký ăn uống <strong>{stats.logged_days}/{stats.days_count}</strong> ngày
+                    Có nhật ký {stats.logged_days}/{stats.days_count} ngày
                     {stats.incomplete_days > 0 && `, ${stats.incomplete_days} ngày tổng chưa đầy đủ`}.
                   </p>
                   {stats.average.energy_kcal !== null && (
                     <p>
-                      Calo trung bình: <strong>{formatNumber(stats.average.energy_kcal, 0)} kcal/ngày</strong>
+                      Calo trung bình: {formatNumber(stats.average.energy_kcal, 0)} kcal/ngày
                       {kcalComparison &&
                         (kcalComparison.diff === 0
                           ? ", bằng mục tiêu"
                           : `, ${kcalComparison.diff < 0 ? "thấp hơn" : "cao hơn"} mục tiêu ` +
-                            `${formatNumber(Math.abs(kcalComparison.diff), 0)} kcal (${formatNumber(
-                              Math.abs(kcalComparison.diff_pct)
-                            )}%)`)}
+                            `${formatNumber(Math.abs(kcalComparison.diff), 0)} kcal (${formatNumber(Math.abs(kcalComparison.diff_pct))}%)`)}
                       .
                     </p>
                   )}
@@ -313,67 +310,55 @@ export function DashboardView() {
                     <ProfileInvite missing={progress.missing_fields} />
                   </div>
                 )}
-              </SectionStage>
-            ) : (
-              <SectionStage title="Nhật ký Calo theo ngày" accentColor="#7c5ce6">
-                <p className="py-12 text-center text-sm text-muted">Đang tải nhật ký…</p>
-              </SectionStage>
+              </Panel>
+            )}
+            {loading && !progress && (
+              <Panel title="Calo theo ngày">
+                <p className="text-sm text-muted">Đang tải…</p>
+              </Panel>
             )}
           </div>
         </div>
 
-        {/* ── HÀNG GIỮA: Chỉ số Sức khỏe & Căn cứ Tài liệu Khoa học ────── */}
-        {healthMetrics && <HealthMetricsCard metrics={healthMetrics} />}
+        {/* Hàng giữa: chỉ số sức khỏe (BMI, BMR, TDEE, calo mục tiêu, thang BMI, phân bổ macro, căn cứ) */}
+        <MetricsCard onUnauthorized={handleUnauthorized} />
 
-        {/* ── HÀNG DƯỚI: Cân nặng, Ghi số đo, Báo cáo tuần, Tập luyện ────── */}
-        <div className="grid items-stretch gap-6 lg:grid-cols-2">
+        {/* Hàng dưới: Cân nặng | Ghi cân nặng; Báo cáo tuần | Tập luyện tuần này */}
+        {/* items-stretch + thẻ h-full: hai thẻ cùng hàng cao bằng nhau; dòng trạng thái / liên kết của thẻ ít nội dung
+            dồn đáy bằng mt-auto, nên phần giãn ra nằm giữa nội dung chính và dòng cuối, không lộ khoảng trống ở đáy */}
+        <div className="grid items-stretch gap-4 lg:grid-cols-2">
           {progress && stats && (
-            <SectionStage title={`Cân nặng (${progress.period_label})`} accentColor="#d9822b">
-              <p className="mb-3 text-sm text-muted">
+            <Panel title={`Cân nặng (${progress.period_label})`}>
+              <p className="mb-2 text-sm text-muted">
                 Cân nặng gần nhất:{" "}
                 {progress.latest_weight ? (
                   <strong className="text-ink">
-                    {formatNumber(progress.latest_weight.weight_kg)} kg (
-                    {fullDate(progress.latest_weight.measured_on)})
+                    {formatNumber(progress.latest_weight.weight_kg)} kg ({fullDate(progress.latest_weight.measured_on)})
                   </strong>
                 ) : (
                   "chưa có lần đo"
                 )}
               </p>
               <WeightChart series={progress.series} />
-              <p className="mt-2 text-sm text-ink">
+              <p className="mt-auto pt-2 text-sm text-ink">
                 {stats.weight_change
-                  ? `Thay đổi ${
-                      stats.weight_change.change_kg > 0
-                        ? "+"
-                        : stats.weight_change.change_kg < 0
-                        ? "−"
-                        : ""
-                    }` +
-                    `${formatNumber(Math.abs(stats.weight_change.change_kg))} kg: từ ${formatNumber(
-                      stats.weight_change.first_kg
-                    )} kg ` +
-                    `(${fullDate(stats.weight_change.first_date)}) đến ${formatNumber(
-                      stats.weight_change.last_kg
-                    )} kg ` +
+                  ? `Thay đổi ${stats.weight_change.change_kg > 0 ? "+" : stats.weight_change.change_kg < 0 ? "−" : ""}` +
+                    `${formatNumber(Math.abs(stats.weight_change.change_kg))} kg: từ ${formatNumber(stats.weight_change.first_kg)} kg ` +
+                    `(${fullDate(stats.weight_change.first_date)}) đến ${formatNumber(stats.weight_change.last_kg)} kg ` +
                     `(${fullDate(stats.weight_change.last_date)}), ${stats.weight_change.measurements_count} lần đo.`
                   : "Chưa đủ 2 lần đo trong khoảng này để tính thay đổi."}
               </p>
-            </SectionStage>
+            </Panel>
           )}
 
           {progress && stats && (
-            <SectionStage title="Ghi cân nặng" accentColor="#2ebd85">
-              <BodyMetricsPanel
-                items={metrics}
-                onChanged={refreshAll}
-                onUnauthorized={handleUnauthorized}
-              />
-            </SectionStage>
+            <Panel title="Ghi cân nặng">
+              <BodyMetricsPanel items={metrics} onChanged={refreshAll} onUnauthorized={handleUnauthorized} />
+            </Panel>
           )}
 
           {weeklyError && (
-            <div className="flex items-center justify-between rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700 lg:col-span-2">
+            <div className="flex items-center justify-between rounded-control bg-red-50 px-4 py-3 text-sm text-red-700 lg:col-span-2">
               <span>{weeklyError}</span>
               <Button size="sm" variant="secondary" onClick={() => loadWeekly(weekStart)}>
                 Thử lại
@@ -391,58 +376,16 @@ export function DashboardView() {
           )}
 
           <TrainingWeekCard onUnauthorized={handleUnauthorized} />
+
+          <div className="rounded-card bg-gradient-to-r from-brand-700 to-teal-700 p-4 text-white shadow-raised sm:p-5 lg:col-span-2">
+            <h2 className="text-lg font-bold">Hỏi AI về tiến độ</h2>
+            <p className="mt-1 text-sm text-brand-50">Ví dụ: &quot;7 ngày gần nhất tôi ăn trung bình bao nhiêu calo?&quot;</p>
+            <Link href="/chat" className="mt-3 inline-block">
+              <Button variant="secondary">Bắt đầu chat →</Button>
+            </Link>
+          </div>
         </div>
-      </main>
+      </PageContainer>
     </div>
-  );
-}
-
-function TelegramLinkPill({ linked }: { linked: boolean }) {
-  const [code, setCode] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const handleGenerate = async () => {
-    setBusy(true);
-    try {
-      const res = await authApi.createTelegramLinkCode();
-      setCode(res.link_code);
-      setCopied(false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCopy = async () => {
-    if (!code) return;
-    await navigator.clipboard.writeText(`/link ${code}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  if (code) {
-    return (
-      <button
-        type="button"
-        onClick={handleCopy}
-        title="Nhấn để sao chép lệnh /link gửi cho @FitAiHelperHCMbot"
-        className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#0ea5e9] bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 shadow-2xs transition hover:bg-sky-100 cursor-pointer"
-      >
-        {copied ? <Check aria-hidden className="h-3.5 w-3.5" /> : <Copy aria-hidden className="h-3.5 w-3.5" />}
-        <span>{copied ? "Đã chép!" : `/link ${code}`}</span>
-      </button>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={handleGenerate}
-      disabled={busy}
-      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs transition hover:border-[#0ea5e9] hover:text-[#0284c7] disabled:opacity-60 cursor-pointer"
-    >
-      <Send aria-hidden className="h-3.5 w-3.5 text-[#0ea5e9]" />
-      <span>{busy ? "Đang tạo mã…" : linked ? "Telegram đã nối (Lấy mã mới)" : "Lấy mã Telegram"}</span>
-    </button>
   );
 }

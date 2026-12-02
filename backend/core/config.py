@@ -2,7 +2,7 @@ import os
 from typing import List
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import AnyHttpUrl, field_validator, model_validator
+from pydantic import AnyHttpUrl, Field, field_validator, model_validator
 
 
 def _rewrite_db_url(raw_url: str, *, driver: str) -> str:
@@ -139,6 +139,10 @@ class Settings(BaseSettings):
 
     # Telegram Bot (tùy chọn — để trống nếu không chạy bot)
     TELEGRAM_BOT_TOKEN: str = ""
+
+    # Quét ảnh bữa ăn (lát G): số lượt mỗi người mỗi ngày (giờ VN; 0 = tắt quét) và kích thước ảnh tải lên tối đa
+    MEAL_PHOTO_DAILY_LIMIT: int = Field(10, ge=0, le=1000)
+    MEAL_PHOTO_MAX_BYTES: int = Field(5 * 1024 * 1024, ge=1024, le=20 * 1024 * 1024)
 
     # CORS
     BACKEND_CORS_ORIGINS: List[AnyHttpUrl] = []

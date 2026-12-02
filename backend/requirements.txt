@@ -28,6 +28,9 @@ chromadb-client==1.5.9
 # Knowledge ingestion (RAG)
 pypdf==6.21.2
 
+# Quét ảnh bữa ăn: kiểm định dạng, xoá EXIF/GPS, thu nhỏ trước khi gửi mô hình
+Pillow==11.3.0
+
 # Authentication & Security
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4

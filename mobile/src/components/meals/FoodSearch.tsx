@@ -28,6 +28,7 @@ const MATCH_LABELS: Record<FoodSearchItem["match"], { text: string; bg: string; 
   exact: { text: "đúng tên", bg: "#f0fdf4", fg: "#15803d" },
   partial: { text: "chứa từ khoá", bg: "#f9fafb", fg: "#4b5563" },
   suggestion: { text: "gợi ý, không phải kết quả đúng tên", bg: "#fffbeb", fg: "#b45309" },
+  browse: { text: "từ danh mục", bg: "#f9fafb", fg: "#4b5563" },
 };
 
 export function PreparationBadge({ value }: { value: Preparation }) {
@@ -184,7 +185,6 @@ export function FoodSearch({ onSelect }: { onSelect: (item: FoodSearchItem) => v
           setRawOnlyNote(data.status === "raw_only" && data.raw_only ? data.raw_only.note : "");
         } else {
           const data = await foodsApi.browse({
-            q: trimmed || undefined,
             group: selectedGroup || undefined,
             page: 1,
             pageSize: PAGE_SIZE,
@@ -193,7 +193,7 @@ export function FoodSearch({ onSelect }: { onSelect: (item: FoodSearchItem) => v
           if (controller.signal.aborted) return;
           setItems(data.items);
           setTotal(data.total);
-          if (data.groups.length > 0) setGroups(data.groups);
+          if (data.groups.length > 0) setGroups(data.groups.map((g) => g.name));
           setAmbiguity(null);
           setRawOnlyNote("");
         }
@@ -218,7 +218,6 @@ export function FoodSearch({ onSelect }: { onSelect: (item: FoodSearchItem) => v
     setLoadingMore(true);
     try {
       const data = await foodsApi.browse({
-        q: trimmed || undefined,
         group: selectedGroup || undefined,
         page: nextPage,
         pageSize: PAGE_SIZE,

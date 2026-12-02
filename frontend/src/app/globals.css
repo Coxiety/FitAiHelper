@@ -47,6 +47,15 @@
   --radius-control: 0.5rem;
   --shadow-card: 0 1px 2px 0 rgb(27 32 28 / 0.04), 0 1px 3px 0 rgb(27 32 28 / 0.06);
   --shadow-raised: 0 6px 16px -3px rgb(27 32 28 / 0.08), 0 2px 6px -2px rgb(27 32 28 / 0.05);
+
+  /* Màu dữ liệu (thang BMI và phân bổ macro mục tiêu) */
+  --color-macro-protein: #0e7490; /* xanh lục lam (cyan-700) */
+  --color-macro-fat: #d97706; /* cam hổ phách (amber-600) */
+  --color-macro-carb: #7c3aed; /* tím (violet-600) */
+  --color-bmi-under: #0284c7; /* xanh da trời (sky-600) */
+  --color-bmi-normal: #059669; /* xanh lá (= brand-600) */
+  --color-bmi-risk: #f59e0b; /* vàng cam (= accent-500) */
+  --color-bmi-high: #dc2626; /* đỏ (red-600) */
 }
 
 :root {

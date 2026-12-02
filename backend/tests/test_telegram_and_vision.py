@@ -34,15 +34,19 @@ async def test_write_tools_record_writes_for_chat_ui():
     ctx = AgentToolContext(
         log_meal=AsyncMock(
             return_value={
-                "status": "logged",
-                "food_name": "Ức gà",
-                "grams": 150.5,
-                "meal_type": "trua",
-                "energy_kcal": 180.0,
+                "status": "DA_GHI",
+                "da_ghi": True,
+                "kind": "meal",
+                "summary": "Đã ghi 150,5 g Ức gà vào Bữa trưa ngày 2026-12-02",
             }
         ),
         log_body_metric=AsyncMock(
-            return_value={"status": "created", "weight_kg": 64.5, "waist_cm": 76.2}
+            return_value={
+                "status": "DA_GHI",
+                "da_ghi": True,
+                "kind": "body_metric",
+                "summary": "Đã ghi cân nặng 64,5 kg, vòng eo 76,2 cm ngày 2026-12-02",
+            }
         ),
         log_workout=AsyncMock(
             return_value={"status": "logged", "activity_name": "Chạy bộ", "duration_min": 30}
@@ -54,8 +58,8 @@ async def test_write_tools_record_writes_for_chat_ui():
     await tools_by_name["log_workout"].ainvoke({"activity_name": "Chạy bộ", "duration_min": 30})
 
     assert len(ctx.writes) == 3
-    assert ctx.writes[0] == {"kind": "meal", "summary": "Đã ghi 150,5 g Ức gà (Bữa trưa · 180 kcal)"}
-    assert ctx.writes[1] == {"kind": "body_metric", "summary": "Đã ghi cân nặng 64,5 kg, vòng eo 76,2 cm"}
+    assert ctx.writes[0]["kind"] == "meal" and "150,5 g Ức gà" in ctx.writes[0]["summary"]
+    assert ctx.writes[1]["kind"] == "body_metric" and "64,5 kg" in ctx.writes[1]["summary"]
     assert ctx.writes[2] == {"kind": "workout", "summary": "Đã ghi buổi tập Chạy bộ (30 phút)"}
 
 
@@ -108,7 +112,7 @@ async def test_analyze_meal_photo_resolves_db_macros():
 
 def test_format_vision_reply_includes_2d_accuracy_disclaimer():
     from scripts.run_telegram_bot import _format_vision_reply
-    from services.meal_vision import DetectedFoodItem, PHOTO_ACCURACY_DISCLAIMER, VisionMealResult
+    from services.meal_vision import SMART_PHOTO_ACCURACY_DISCLAIMER, DetectedFoodItem, VisionMealResult
 
     result = VisionMealResult(
         meal_type=MealType.TRUA,
@@ -128,7 +132,7 @@ def test_format_vision_reply_includes_2d_accuracy_disclaimer():
         ],
     )
     reply = _format_vision_reply(result)
-    assert PHOTO_ACCURACY_DISCLAIMER in reply
+    assert SMART_PHOTO_ACCURACY_DISCLAIMER in reply
 
 
 @pytest.mark.asyncio

@@ -19,7 +19,7 @@ from services.meal_vision import (
 @pytest.mark.asyncio
 async def test_analyze_photo_requires_auth(async_client):
     res = await async_client.post(
-        "/api/v1/meals/analyze-photo",
+        "/api/v1/meals/analyze-smart",
         files={"file": ("meal.jpg", b"fake-jpeg", "image/jpeg")},
     )
     assert res.status_code == 401
@@ -32,7 +32,7 @@ async def test_analyze_photo_rejects_non_image(async_client):
     fake_result = VisionMealResult(meal_type=MealType.TRUA, items=[])
     with patch("api.routers.meals.analyze_meal_photo", AsyncMock(return_value=fake_result)):
         res = await async_client.post(
-            "/api/v1/meals/analyze-photo",
+            "/api/v1/meals/analyze-smart",
             files={"file": ("note.txt", b"hello", "text/plain")},
         )
     assert res.status_code == 422
@@ -70,7 +70,7 @@ async def test_analyze_photo_returns_matched_and_unmatched_items(async_client):
     )
     with patch("api.routers.meals.analyze_meal_photo", AsyncMock(return_value=mocked)):
         res = await async_client.post(
-            "/api/v1/meals/analyze-photo",
+            "/api/v1/meals/analyze-smart",
             files={"file": ("lunch.jpg", b"\xff\xd8\xff\xe0", "image/jpeg")},
             data={"caption": "1 đĩa cơm trưa"},
         )
@@ -139,7 +139,7 @@ async def test_analyze_photo_endpoint_returns_nutrition_label(async_client):
     )
     with patch("api.routers.meals.analyze_meal_photo", AsyncMock(return_value=mocked)):
         res = await async_client.post(
-            "/api/v1/meals/analyze-photo",
+            "/api/v1/meals/analyze-smart",
             files={"file": ("label.jpg", b"\xff\xd8\xff\xe0", "image/jpeg")},
         )
     assert res.status_code == 200
@@ -164,14 +164,20 @@ async def test_create_list_and_rescale_meal_from_nutrition_label(async_client, d
     create_res = await async_client.post(
         "/api/v1/meals/from-label",
         json={
-            "food_name": "Sữa hạt óc chó",
+            "name": "Sữa hạt óc chó",
+            "unit": "ml",
+            "basis": "per_serving",
+            "serving_amount": 180,
+            "serving_text": "1 hộp 180 ml",
             "grams": 180,
             "meal_type": "phu",
-            "energy_kcal": 110,
-            "protein_g": 4.0,
-            "fat_g": 6.0,
-            "carb_g": 10.0,
-            "fiber_g": 1.2,
+            "nutrients": {
+                "energy_kcal": 110,
+                "protein_g": 4.0,
+                "fat_g": 6.0,
+                "carb_g": 10.0,
+                "fiber_g": 1.2,
+            },
         },
     )
     assert create_res.status_code == 201
@@ -239,7 +245,7 @@ async def test_analyze_photo_endpoint_returns_weight_scale(async_client):
     )
     with patch("api.routers.meals.analyze_meal_photo", AsyncMock(return_value=mocked)):
         res = await async_client.post(
-            "/api/v1/meals/analyze-photo",
+            "/api/v1/meals/analyze-smart",
             files={"file": ("scale.jpg", b"\xff\xd8\xff\xe0", "image/jpeg")},
         )
     assert res.status_code == 200

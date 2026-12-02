@@ -153,6 +153,34 @@ class HealthMetricReferenceOut(BaseModel):
     notes: str
 
 
+class HealthMetricReferenceOut(BaseModel):
+    """Căn cứ tài liệu của một chỉ số (services/metrics_service.HEALTH_METRICS_REFERENCES)."""
+    key: str
+    metric: str
+    formula: str
+    source_title: str
+    authors_org: str
+    year: int
+    identifier: str
+    url: str
+    notes: str
+
+
+class BmiBandOut(BaseModel):
+    """Một mức của thang BMI: BMI (làm tròn 0,1) thuộc mức khi min ≤ BMI < max; None = không chặn."""
+    level: Literal["under", "normal", "risk", "high"]
+    label: str
+    min: Optional[float] = None
+    max: Optional[float] = None
+
+
+class BmiScaleOut(BaseModel):
+    """Thang BMI theo một chuẩn (services.metrics_service.BMI_SCALES), chỉ để hiển thị."""
+    key: Literal["asia", "global"]
+    name: str
+    bands: list[BmiBandOut]
+
+
 class ProfileMetricsOut(BaseModel):
     """Schema trả về cho endpoint GET /profile/metrics.
 
@@ -163,6 +191,7 @@ class ProfileMetricsOut(BaseModel):
     missing_fields: list[str] = []
     bmi: Optional[float] = None
     bmi_category: Optional[str] = None
+    # Nhãn tham khảo châu Á – Thái Bình Dương (23–24,9 = "Có nguy cơ"), không phải chẩn đoán
     bmi_asia_category: Optional[str] = None
     bmr: Optional[float] = None
     tdee: Optional[float] = None
@@ -171,5 +200,8 @@ class ProfileMetricsOut(BaseModel):
     protein_g: Optional[int] = None
     fat_g: Optional[int] = None
     carb_g: Optional[int] = None
-    references: list[HealthMetricReferenceOut] = []
     health_warnings: list[HealthWarningOut] = []
+    # Luôn trả (kể cả hồ sơ chưa đủ); không có trong đầu ra công cụ calc_body_metrics của agent
+    references: list[HealthMetricReferenceOut] = []
+    # Thang BMI để giao diện vẽ (asia, global); luôn trả, không có trong đầu ra công cụ của agent
+    bmi_scales: list[BmiScaleOut] = []

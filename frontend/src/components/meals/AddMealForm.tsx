@@ -2,6 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { FoodBrowser } from "@/components/meals/FoodBrowser";
+import { LabelScan } from "@/components/meals/LabelScan";
+import { PhotoScan } from "@/components/meals/PhotoScan";
+import { useScanStatus } from "@/components/meals/ScanAccess";
+import { PreparationBadge, SourceBadge } from "@/components/meals/FoodBadges";
 import { cn } from "@/lib/utils";
 import {
   HIGH_REFUSE_PCT,
@@ -15,7 +20,6 @@ import {
   type Ambiguity,
   type FoodSearchItem,
   type MealType,
-  type Preparation,
 } from "@/lib/meals";
 
 const SEARCH_DELAY_MS = 300;
@@ -28,28 +32,10 @@ const MATCH_LABELS: Record<FoodSearchItem["match"], { text: string; className: s
     text: "gợi ý, không phải kết quả đúng tên",
     className: "bg-amber-50 text-amber-700 ring-amber-200",
   },
+  browse: { text: "từ danh mục", className: "bg-gray-50 text-gray-600 ring-gray-200" },
 };
 
-function PreparationBadge({ value }: { value: Preparation }) {
-  return (
-    <span
-      className={cn(
-        "rounded-full px-2 py-0.5 text-[11px] ring-1 ring-inset",
-        value === "unknown" ? "bg-gray-50 text-gray-500 ring-gray-200" : "bg-sky-50 text-sky-700 ring-sky-200"
-      )}
-    >
-      {PREPARATION_LABELS[value]}
-    </span>
-  );
-}
-
-function SourceBadge({ label }: { label: string }) {
-  return (
-    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[11px] text-teal-800 ring-1 ring-inset ring-teal-200">
-      {label}
-    </span>
-  );
-}
+type PickMode = "search" | "browse" | "photo" | "label";
 
 function carbText(item: FoodSearchItem, grams = 100): string {
   const carb = scalePreview(item.per_100g.carb_g, grams);
@@ -85,12 +71,15 @@ interface AddMealFormProps {
 }
 
 export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauthorized }: AddMealFormProps) {
+  const [mode, setMode] = useState<PickMode>("search");
+  // Chỉ tải danh mục khi người dùng mở thẻ lần đầu; sau đó giữ nguyên (nhóm, các trang đã tải) khi đổi thẻ
+  const [browseOpened, setBrowseOpened] = useState(false);
+  // Thẻ quét ảnh cũng chỉ tải trạng thái (đồng ý, lượt còn lại) khi mở lần đầu
+  const [photoOpened, setPhotoOpened] = useState(false);
+  const [labelOpened, setLabelOpened] = useState(false);
+  // Đồng ý gửi ảnh + lượt còn lại: MỘT trạng thái cho "Quét ảnh" và "Quét nhãn" (10 lượt/ngày dùng chung)
+  const scan = useScanStatus(onUnauthorized, photoOpened || labelOpened);
   const [query, setQuery] = useState("");
-  const [selectedGroup, setSelectedGroup] = useState("");
-  const [groups, setGroups] = useState<string[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [results, setResults] = useState<FoodSearchItem[]>([]);
   const [ambiguity, setAmbiguity] = useState<Ambiguity | null>(null);
   const [rawOnlyNote, setRawOnlyNote] = useState("");
@@ -102,41 +91,27 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
-  const trimmed = query.trim();
-  const isSmartSearch = trimmed.length >= MIN_QUERY_LENGTH && !selectedGroup;
-
-  // ── Tìm kiếm thông minh hoặc duyệt danh mục thực phẩm theo nhóm/trang ──────
+  // ── Tìm kiếm có độ trễ; huỷ yêu cầu cũ khi người dùng gõ tiếp ──────────────
   useEffect(() => {
-    setPage(1);
+    const q = query.trim();
+    if (q.length < MIN_QUERY_LENGTH) {
+      setResults([]);
+      setAmbiguity(null);
+      setRawOnlyNote("");
+      setSearching(false);
+      setSearchError("");
+      return;
+    }
     const controller = new AbortController();
-    const delay = trimmed.length > 0 ? SEARCH_DELAY_MS : 0;
     const timer = setTimeout(async () => {
       setSearching(true);
       setSearchError("");
       try {
-        if (isSmartSearch) {
-          const data = await foodsApi.search(trimmed, controller.signal);
-          if (!controller.signal.aborted) {
-            setResults(data.items);
-            setTotal(data.items.length);
-            setAmbiguity(data.status === "ambiguous" ? data.ambiguity : null);
-            setRawOnlyNote(data.status === "raw_only" && data.raw_only ? data.raw_only.note : "");
-          }
-        } else {
-          const data = await foodsApi.browse({
-            q: trimmed || undefined,
-            group: selectedGroup || undefined,
-            page: 1,
-            pageSize: 20,
-            signal: controller.signal,
-          });
-          if (!controller.signal.aborted) {
-            setResults(data.items);
-            setTotal(data.total);
-            if (data.groups.length > 0) setGroups(data.groups);
-            setAmbiguity(null);
-            setRawOnlyNote("");
-          }
+        const data = await foodsApi.search(q, controller.signal);
+        if (!controller.signal.aborted) {
+          setResults(data.items);
+          setAmbiguity(data.status === "ambiguous" ? data.ambiguity : null);
+          setRawOnlyNote(data.status === "raw_only" && data.raw_only ? data.raw_only.note : "");
         }
       } catch (err: any) {
         if (controller.signal.aborted || err?.name === "AbortError") return;
@@ -147,36 +122,12 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
       } finally {
         if (!controller.signal.aborted) setSearching(false);
       }
-    }, delay);
+    }, SEARCH_DELAY_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmed, selectedGroup, isSmartSearch, onUnauthorized]);
-
-  const loadMoreBrowse = async () => {
-    if (loadingMore || searching || isSmartSearch || results.length >= total) return;
-    const nextPage = page + 1;
-    setLoadingMore(true);
-    try {
-      const data = await foodsApi.browse({
-        q: trimmed || undefined,
-        group: selectedGroup || undefined,
-        page: nextPage,
-        pageSize: 20,
-      });
-      setPage(nextPage);
-      setResults((prev) => {
-        const seen = new Set(prev.map((x) => x.id));
-        return [...prev, ...data.items.filter((x) => !seen.has(x.id))];
-      });
-      setTotal(data.total);
-    } catch (err: any) {
-      if (err?.status === 401) return onUnauthorized();
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  }, [query, onUnauthorized]);
 
   const grams = Number(gramsText.replace(",", "."));
   const gramsValid = gramsText.trim() !== "" && Number.isFinite(grams) && grams > 0 && grams <= MAX_GRAMS;
@@ -205,44 +156,76 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
         </Button>
       </div>
 
-      {!selected ? (
-        <>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="search"
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm thực phẩm, ví dụ: gạo tẻ máy, bánh phở…"
-              className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600"
-              maxLength={100}
+      {/* Bước chọn món: ẩn (không gỡ) khi đã chọn để "Đổi" quay lại đúng chỗ đang tìm / đang duyệt */}
+      <div className={selected ? "hidden" : undefined}>
+        <div role="tablist" aria-label="Cách chọn thực phẩm" className="mb-3 flex gap-1 rounded-lg bg-gray-100 p-1">
+          {(
+            [
+              ["search", "Tìm theo tên"],
+              ["browse", "Duyệt danh mục"],
+              ["photo", "Quét ảnh"],
+              ["label", "Quét nhãn"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={mode === value}
+              onClick={() => {
+                setMode(value);
+                if (value === "browse") setBrowseOpened(true);
+                if (value === "photo") setPhotoOpened(true);
+                if (value === "label") setLabelOpened(true);
+              }}
+              className={cn(
+                "flex-1 rounded-md px-1.5 py-1.5 text-xs sm:px-3 sm:text-sm", // 4 thẻ: chữ nhỏ hơn trên màn hẹp
+                mode === value ? "bg-white font-medium text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className={mode === "browse" ? undefined : "hidden"}>
+          {browseOpened && <FoodBrowser onSelect={setSelected} onUnauthorized={onUnauthorized} />}
+        </div>
+        {/* Quét ảnh tự lưu qua POST /meals (nhiều món một lần), không đi qua bước số gam bên dưới */}
+        <div className={mode === "photo" ? undefined : "hidden"}>
+          {photoOpened && (
+            <PhotoScan
+              scan={scan}
+              date={date}
+              initialMealType={mealType}
+              onSaved={onSaved}
+              onUnauthorized={onUnauthorized}
             />
-            {groups.length > 0 && (
-              <select
-                aria-label="Lọc theo nhóm thực phẩm"
-                value={selectedGroup}
-                onChange={(e) => setSelectedGroup(e.target.value)}
-                className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600"
-              >
-                <option value="">Tất cả nhóm thực phẩm</option>
-                {groups.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          {!searching && !searchError && !ambiguity && (
-            <p className="mt-2 text-xs text-gray-500">
-              {isSmartSearch
-                ? `Tìm thấy ${results.length} kết quả cho “${trimmed}”`
-                : selectedGroup
-                  ? `Nhóm “${selectedGroup}”: đang hiển thị ${results.length} / ${total} món`
-                  : `Danh mục thực phẩm: đang hiển thị ${results.length} / ${total.toLocaleString("vi-VN")} món`}
-            </p>
           )}
-          <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
+        </div>
+        {/* Quét nhãn: biểu mẫu xác nhận rồi lưu qua POST /meals/from-label, không đi qua bước số gam bên dưới */}
+        <div className={mode === "label" ? undefined : "hidden"}>
+          {labelOpened && (
+            <LabelScan
+              scan={scan}
+              date={date}
+              initialMealType={mealType}
+              onSaved={onSaved}
+              onCancel={onCancel}
+              onUnauthorized={onUnauthorized}
+            />
+          )}
+        </div>
+        <div className={mode === "search" ? undefined : "hidden"}>
+          <input
+            type="search"
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Tìm thực phẩm, ví dụ: gạo tẻ máy, bánh phở…"
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand-600 focus:outline-none focus:ring-1 focus:ring-brand-600"
+            maxLength={100}
+          />
+          <div className="mt-3 space-y-2">
             {searching && <p className="text-sm text-gray-400">Đang tìm…</p>}
             {searchError && <p className="text-sm text-red-600">{searchError}</p>}
             {rawOnlyNote && (
@@ -286,14 +269,12 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
                 </div>
               </div>
             )}
-            {!searching && !searchError && !ambiguity && results.length === 0 && (
-              <p className="text-sm text-gray-500">
-                {trimmed ? `Không có thực phẩm nào khớp “${trimmed}” trong dữ liệu.` : "Chưa có thực phẩm trong danh sách."}
-              </p>
+            {!searching && !searchError && !ambiguity && query.trim().length >= MIN_QUERY_LENGTH && results.length === 0 && (
+              <p className="text-sm text-gray-500">Không có thực phẩm nào khớp trong dữ liệu.</p>
             )}
-            {isSmartSearch && results.length > 0 && results.every((r) => r.is_suggestion) && (
+            {results.length > 0 && results.every((r) => r.is_suggestion) && (
               <p className="text-sm text-amber-700">
-                Không có mục đúng tên “{trimmed}”. Dưới đây là các mục gần nhất — đây là thực phẩm khác.
+                Không có mục đúng tên “{query.trim()}”. Dưới đây là các mục gần nhất — đây là thực phẩm khác.
               </p>
             )}
             {results.map((item) => (
@@ -326,26 +307,19 @@ export function AddMealForm({ date, initialMealType, onSaved, onCancel, onUnauth
                     <PreparationBadge value={item.preparation} />
                     <SourceBadge label={item.source.label} />
                   </span>
-                  {isSmartSearch && (
-                    <span
-                      className={cn("rounded-full px-2 py-0.5 text-[11px] ring-1 ring-inset", MATCH_LABELS[item.match].className)}
-                    >
-                      {MATCH_LABELS[item.match].text}
-                    </span>
-                  )}
+                  <span
+                    className={cn("rounded-full px-2 py-0.5 text-[11px] ring-1 ring-inset", MATCH_LABELS[item.match].className)}
+                  >
+                    {MATCH_LABELS[item.match].text}
+                  </span>
                 </span>
               </button>
             ))}
-            {!isSmartSearch && results.length < total && (
-              <div className="pt-1 text-center">
-                <Button size="sm" variant="secondary" loading={loadingMore} onClick={() => void loadMoreBrowse()}>
-                  Xem thêm ({total - results.length} món còn lại)
-                </Button>
-              </div>
-            )}
           </div>
-        </>
-      ) : (
+        </div>
+      </div>
+
+      {selected && (
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2">
             <div>

@@ -151,7 +151,7 @@ export function WeeklyReportBody({ report }: { report: WeeklyReport }) {
   );
 }
 
-function ProfileNotice({ missing }: { missing: string[] }) {
+export function ProfileNotice({ missing }: { missing: string[] }) {
   return (
     <Notice kind="info">
       Hồ sơ chưa đủ thông tin{missing.length > 0 ? ` (${missingFieldsText(missing)})` : ""} nên chưa so được với mục

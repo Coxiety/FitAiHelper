@@ -137,7 +137,7 @@ export function AdminFoodForm({ initial, onSaved, onCancel, onUnauthorized, onFo
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
+    <form onSubmit={submit} className="max-w-5xl space-y-4 rounded-xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
       <div>
         <h3 className="text-base font-semibold text-gray-900">
           {initial ? `Sửa ${initial.source.ref}` : "Thêm thực phẩm (nguồn: Quản trị viên nhập)"}

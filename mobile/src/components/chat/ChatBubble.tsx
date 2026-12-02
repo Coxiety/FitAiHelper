@@ -137,6 +137,36 @@ export function ChatBubble({
             <Text style={{ fontSize: 12, color: colors.warnText }}>⚠ {UNSOURCED_WARNING}</Text>
           </View>
         ) : null}
+        {!isUser && writes && writes.length > 0
+          ? writes.map((w, i) => {
+              const link = WRITE_LINKS[w.kind];
+              return (
+                <View
+                  key={`${w.kind}-${i}`}
+                  style={{
+                    borderRadius: 8,
+                    backgroundColor: "#f0fdf4",
+                    borderWidth: 1,
+                    borderColor: "#a7f3d0",
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                  }}
+                >
+                  {/* Chữ thuần do server tạo */}
+                  <Text style={{ fontSize: 12, color: colors.brandDark }}>
+                    ✓ {w.summary} ·{" "}
+                    <Text
+                      accessibilityRole="link"
+                      onPress={() => (w.kind === "meal" ? router.navigate(link.path) : router.push(link.path))}
+                      style={[styles.link, { fontSize: 12, textDecorationLine: "underline" }]}
+                    >
+                      {link.label}
+                    </Text>
+                  </Text>
+                </View>
+              );
+            })
+          : null}
         {time ? <Text style={[styles.muted, { fontSize: 11 }]}>{time}</Text> : null}
       </View>
       {isUser ? <Avatar label="U" ai={false} /> : null}

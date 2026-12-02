@@ -26,6 +26,7 @@ from services.foods.usda import (
     FLAG_MASS,
     FLAG_NEGATIVE_CARB,
     UsdaDataError,
+    USDA_SELECTION,
     UsdaPick,
     UsdaReferencedError,
     build_subset,
@@ -39,6 +40,7 @@ from tests.test_foods_db import FIXTURE_FOODS, analyse, foods_session, make_food
 
 SUBSET_FILE = Path("data/foods/usda_selected.csv")
 REAL_SR = Path("data/foods/external/FoodData_Central_sr_legacy_food_csv_2018-04")
+N_USDA = len(USDA_SELECTION)                 # 20 (5d-2) + 60 (G8)
 
 
 # ── Bộ dữ liệu SR giả ────────────────────────────────────────────────────────
@@ -139,7 +141,7 @@ def test_committed_subset_matches_real_sr_data():
     assert nutrient_ids(REAL_SR)["energy_kcal"] == "1008"
     fresh = {r["fdc_id"]: r for r in build_subset(REAL_SR)}
     saved = {r["fdc_id"]: r for r in read_subset_csv(SUBSET_FILE)}
-    assert set(fresh) == set(saved) and len(saved) == 20
+    assert set(fresh) == set(saved) and len(saved) == N_USDA == 80
     for fid, row in saved.items():
         for k in ("energy_kcal", "protein_g", "fat_g", "carb_total_g", "fiber_g", "carb_g"):
             assert row[k] == fresh[fid][k], (fid, k)
@@ -175,8 +177,8 @@ async def test_ingest_twice_does_not_duplicate_and_keeps_vn(foods_session):
     vn_before = (await foods_session.execute(VN_MD5)).scalar_one()
     first = await load_usda_foods(foods_session, subset())
     second = await load_usda_foods(foods_session, subset())
-    assert (first.inserted, first.updated, second.inserted, second.updated) == (20, 0, 0, 20)
-    assert await count(foods_session, USDA_SR_ID) == 20
+    assert (first.inserted, first.updated, second.inserted, second.updated) == (N_USDA, 0, 0, N_USDA)
+    assert await count(foods_session, USDA_SR_ID) == N_USDA
     assert (await foods_session.execute(VN_MD5)).scalar_one() == vn_before
     oats = (await foods_session.execute(select(Food).where(Food.source_ref == "173904"))).scalar_one()
     assert (oats.preparation.value, oats.preparation_source) == ("dried", "manual")      # override đã duyệt
@@ -188,7 +190,7 @@ async def test_usda_reset_touches_only_usda_rows(foods_session):
     await seed_both(foods_session)
     vn_before = (await foods_session.execute(VN_MD5)).scalar_one()
     stats = await load_usda_foods(foods_session, subset(), reset=True)
-    assert stats.reset_deleted == 20 and stats.inserted == 20
+    assert stats.reset_deleted == N_USDA and stats.inserted == N_USDA
     assert (await foods_session.execute(VN_MD5)).scalar_one() == vn_before
     assert await count(foods_session, VN2007_ID) == len(FIXTURE_FOODS + VN_EXTRA)
 
@@ -198,7 +200,7 @@ async def test_vn_reset_does_not_delete_usda_rows(foods_session):
     rows = analyse_rows(FIXTURE_FOODS + VN_EXTRA)
     stats, rows_ = rows
     await load_foods(foods_session, rows_, stats, reset=True)
-    assert await count(foods_session, USDA_SR_ID) == 20
+    assert await count(foods_session, USDA_SR_ID) == N_USDA
 
 
 def analyse_rows(foods):
@@ -219,7 +221,7 @@ async def test_usda_reset_refused_when_meal_logs_reference_usda(foods_session):
         "SELECT md5(string_agg(t::text, '|' ORDER BY id)) FROM meal_logs t"))).scalar_one()
     with pytest.raises(UsdaReferencedError):
         await load_usda_foods(foods_session, subset(), reset=True)
-    assert await count(foods_session, USDA_SR_ID) == 20
+    assert await count(foods_session, USDA_SR_ID) == N_USDA
     assert (await foods_session.execute(text(
         "SELECT md5(string_agg(t::text, '|' ORDER BY id)) FROM meal_logs t"))).scalar_one() == logs_before
 

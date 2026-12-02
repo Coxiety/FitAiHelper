@@ -10,12 +10,16 @@
   kết quả trực tiếp đứng trước; mục đã có trực tiếp không lặp lại).
 - Từ mơ hồ (aliases.AMBIGUOUS, so cả truy vấn còn dấu): ném AmbiguousFoodQuery kèm các lựa chọn,
   KHÔNG trả mục nào (kể cả mục trùng đúng tên) — người gọi quên xử lý thì lỗi, không lộ số liệu.
-- Món đã nấu chỉ có nguyên liệu sống (aliases.COOKED_DISHES, vd. "xôi"): ném RawOnlyFoodQuery kèm
+- Món đã nấu chỉ có nguyên liệu sống (aliases.COOKED_DISHES, vd. "cháo"): ném RawOnlyFoodQuery kèm
   các mục nguyên liệu sống — người gọi phải ghi rõ đây là số liệu thực phẩm SỐNG.
 - Từ khoá đã duyệt (aliases.FOOD_ALIASES, vd. "ức gà", "cơm"): các mục đích (có thể nhiều nguồn,
   nhiều trạng thái) được coi là khớp đúng, đứng trước; kết quả tìm trực tiếp vẫn được thêm sau.
 - Nhiều nguồn: mục tham chiếu theo (mã nguồn, source_ref); code chỉ có nghĩa với VN2007.
 - Cùng mức khớp: ưu tiên mục khớp đúng cả dấu ("bò" → thịt bò trước "Dưa bở").
+- Truy vấn CÓ DẤU (ít nhất một từ có dấu): mỗi từ gõ phải khớp đúng dấu với từ tương ứng trong tên
+  (accent_mismatch): "thịt kho" không khớp "Thịt bò khô", "bì" không khớp "Bí ngô". Mục sai dấu bị loại
+  khỏi kết quả khớp và xếp CUỐI trong gợi ý. Truy vấn không dấu hoàn toàn ("thit kho") vẫn so bỏ dấu.
+  Gõ dấu nửa chừng ("gạo te may") vì vậy chỉ còn ra gợi ý.
 - Không mục nào khớp: thử lại với từng từ riêng lẻ, trả tối đa SUGGESTION_LIMIT
   mục GỢI Ý (is_suggestion=True) — là thực phẩm khác, chỉ để hỏi lại người dùng. Từ chỉ màu
   ("trắng", "xanh"...) bị bỏ khi còn từ khác, để không kéo các mục chỉ trùng màu.
@@ -143,6 +147,24 @@ def accent_conflict(name_vi: str, accented: list[str]) -> bool:
     return any(q != n and normalize_search(q) != q for q, n in zip(accented, name_words))
 
 
+def accent_mismatch(name_vi: str, accented: list[str]) -> bool:
+    """Truy vấn có dấu mà một từ gõ chỉ khớp (bỏ dấu) với từ KHÁC dấu trong tên: "kho" ↔ "khô",
+    "bì" ↔ "bí", "bò" ↔ "bở". Khớp đầu từ vẫn hợp lệ khi đúng dấu ("kho" → "khoai", "gà" → "gà").
+    Truy vấn không có dấu nào → không bao giờ mâu thuẫn (người dùng gõ không dấu)."""
+    if not accented or all(normalize_search(q) == q for q in accented):
+        return False
+    name_words = accent_words(name_vi)
+    folded = [normalize_search(w) for w in name_words]
+    for q in accented:
+        token = normalize_search(q)
+        if not token:
+            continue
+        hits = [n for n, f in zip(name_words, folded) if f.startswith(token)]
+        if hits and not any(n.startswith(q) for n in hits):
+            return True
+    return False
+
+
 # Phần ngoặc KHẨU PHẦN ở cuối tên món do quản trị viên nhập: bắt đầu bằng số, vd. "(1 tô ≈ 500 g)",
 # "(1 ly 500 ml)", "(5 cái ≈ 150 g)". Ngoặc khác ("(Tu Farm)") không phải khẩu phần, giữ nguyên.
 _SERVING_SUFFIX = re.compile(r"^(?P<base>.*?\S)\s*\((?P<serving>\s*\d[^()]*)\)\s*$")
@@ -252,8 +274,8 @@ async def _has_exact_admin_dish(db: AsyncSession, tokens: list[str], accented: l
 async def search_foods(db: AsyncSession, query: str, limit: int = 5) -> list[FoodMatch]:
     tokens = prepare_query(query)
     dish = find_cooked_dish(query)
-    # Món đã nấu chỉ có gạo sống (xôi, cháo): nếu đã có món ADMIN đúng tên (vd. "Cháo trắng (1 tô ≈ 400 g)"
-    # khi hỏi "cháo trắng") thì dùng món đó; "cháo", "xôi" đơn thuần không có dòng đúng tên vẫn ra gạo sống.
+    # Món đã nấu chỉ có gạo sống (cháo): nếu đã có món ADMIN đúng tên (vd. "Cháo trắng (1 tô ≈ 400 g)"
+    # khi hỏi "cháo trắng") thì dùng món đó; "cháo" đơn thuần không có dòng đúng tên vẫn ra gạo sống.
     if dish and not await _has_exact_admin_dish(db, tokens, accent_words(query)):
         found = await fetch_refs(db, list(dish.refs))
         raise RawOnlyFoodQuery(dish, [found[r] for r in dish.refs if r in found])
@@ -276,7 +298,7 @@ async def search_foods(db: AsyncSession, query: str, limit: int = 5) -> list[Foo
                 alias_matches.append(FoodMatch(food=found[ref], level=MATCH_EXACT,
                                                matched_via=f"từ khoá đã duyệt '{key}'", note=target.note))
     for food in await _candidates(db, tokens):
-        if food.id in seen:
+        if food.id in seen or accent_mismatch(food.name_vi, accented):
             continue
         r = rank(food, tokens, accented)
         seen.add(food.id)
@@ -305,7 +327,7 @@ async def search_foods(db: AsyncSession, query: str, limit: int = 5) -> list[Foo
                 seen.add(food.id)
                 keyed.append((r, 2, FoodMatch(food=food, level=r[0], matched_via=label)))
     if not keyed and not alias_matches:
-        return await _suggestions(db, tokens, query)
+        return await _suggestions(db, tokens, accented, query)
     # Cùng mức khớp: kết quả trực tiếp trước kết quả qua từ đồng nghĩa (không bị ghi đè)
     keyed.sort(key=lambda k: (k[0][0], k[1], k[0][1:]))
     # Mục của từ khoá đã duyệt luôn được trả đủ (mọi trạng thái/nguồn), không bị cắt bởi `limit`
@@ -341,10 +363,15 @@ def _prep_value(food: Food) -> FoodPreparation:
         return FoodPreparation.UNKNOWN
 
 
-async def _suggestions(db: AsyncSession, tokens: list[str], query: str = "") -> list[FoodMatch]:
-    """Tìm lại với từng từ riêng lẻ; mục khớp nhiều từ hơn xếp trước. Rỗng nếu truy vấn chỉ
-    có một từ (đã tìm rồi) hoặc không từ nào khớp. Không đẩy đồ khô lên trước đồ tươi/chín
-    khi người dùng không hỏi đồ khô."""
+async def _suggestions(
+    db: AsyncSession,
+    tokens: list[str],
+    accented: list[str] | None = None,
+    query: str = "",
+) -> list[FoodMatch]:
+    """Tìm lại với từng từ riêng lẻ; mục khớp nhiều từ hơn xếp trước, mục sai dấu (accent_mismatch)
+    và đồ khô khi người dùng không hỏi đồ khô xếp cuối. Rỗng nếu truy vấn chỉ có một từ (đã tìm rồi)
+    hoặc không từ nào khớp."""
     singles = [t for t in dict.fromkeys(tokens) if len(t) >= MIN_SUGGESTION_TOKEN_LENGTH and not t.isdigit()]
     if any(t not in COLOR_TOKENS for t in singles):
         singles = [t for t in singles if t not in COLOR_TOKENS]   # "cơm trắng" không kéo "Củ cải trắng"
@@ -360,7 +387,7 @@ async def _suggestions(db: AsyncSession, tokens: list[str], query: str = "") -> 
     def key(item: tuple[Food, list[str]]) -> tuple:
         food, matched = item
         dried_penalty = 0 if allow_dried else int(_prep_value(food) == FoodPreparation.DRIED)
-        return (-len(matched), dried_penalty, min(rank(food, [t]) for t in matched))
+        return (accent_mismatch(food.name_vi, accented or []), -len(matched), dried_penalty, min(rank(food, [t]) for t in matched))
 
     ranked = sorted(found.values(), key=key)[:SUGGESTION_LIMIT]
     return [FoodMatch(food=f, level=rank(f, tokens)[0], is_suggestion=True) for f, _ in ranked]

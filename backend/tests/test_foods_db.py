@@ -431,7 +431,7 @@ async def test_admin_dish_exact_name_wins_over_raw_rice_rule(dish_session, query
     assert all(m.food.source.code != "VN2007" or not m.is_exact for m in matches)   # không ra gạo sống
 
 
-@pytest.mark.parametrize("query", ["cháo", "xôi", "xôi trắng"])
+@pytest.mark.parametrize("query", ["cháo"])                     # G8: xôi có ở USDA (169711)
 async def test_plain_porridge_or_sticky_rice_still_raw_only(dish_session, query):
     with pytest.raises(lookup_module.RawOnlyFoodQuery):
         await search_foods(dish_session, query)

@@ -15,6 +15,7 @@ from api.schemas.profile import (
     ProfileUpdate,
 )
 from services.metrics_service import (
+    get_bmi_scales,
     get_health_metrics_references,
     profile_metrics_summary,
 )
@@ -76,7 +77,8 @@ async def get_profile_metrics(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Tính các chỉ số thể chất (BMI, BMR, TDEE, Calo mục tiêu, Macro) cho user, kèm health_warnings.
+    """Tính các chỉ số thể chất (BMI, BMR, TDEE, Calo mục tiêu, Macro) cho user, kèm health_warnings
+    và references (căn cứ tài liệu của từng chỉ số, trả cả khi hồ sơ chưa đủ).
 
     Yêu cầu xác thực JWT.
     Nếu hồ sơ chưa đủ các trường bắt buộc, trả về HTTP 200 kèm is_complete=False
@@ -87,4 +89,4 @@ async def get_profile_metrics(
         select(UserProfile).where(UserProfile.user_id == current_user.id)
     )
     summary = profile_metrics_summary(result.scalar_one_or_none())
-    return ProfileMetricsOut(**summary, references=refs)
+    return ProfileMetricsOut(**summary, references=refs, bmi_scales=get_bmi_scales())

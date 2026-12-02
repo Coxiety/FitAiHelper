@@ -26,7 +26,15 @@
       "expo-status-bar",
       "expo-secure-store",
       "@react-native-community/datetimepicker",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FitAI cần quyền xem ảnh để bạn chọn ảnh bữa ăn cần nhận diện. Ảnh chỉ được gửi đi khi bạn bấm quét.",
+          "cameraPermission": "FitAI cần quyền camera để bạn chụp ảnh bữa ăn cần nhận diện. Ảnh chỉ được gửi đi khi bạn bấm quét.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "scheme": "fitai"
   }

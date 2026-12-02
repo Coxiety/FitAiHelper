@@ -2,6 +2,8 @@
 
 - Ảnh chụp dinh dưỡng do code tính từ bảng foods theo grams lúc ghi/sửa; NULL (không có
   số liệu) giữ NULL, không bao giờ thành 0. LLM và client không gửi giá trị dinh dưỡng.
+- Món từ nhãn dinh dưỡng bao bì (lát H1): food_id NULL; ảnh chụp tính từ số liệu trên 100 g/ml
+  theo nhãn lưu trong chính dòng nhật ký (label_*_100), cùng cách làm tròn với món trong bảng.
 - Mọi truy vấn lọc theo user_id; bản ghi của user khác coi như không tồn tại.
 - Ngày theo giờ Việt Nam: giờ UTC hiện tại + 7 tiếng (Việt Nam không đổi giờ mùa hè),
   không dùng ngày/múi giờ của hệ thống.
@@ -17,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.food import Food
-from models.meal_log import MealLog, MealType
+from models.meal_log import LABEL_PER_100, MealLog, MealType
 from models.profile import UserProfile
 from services.foods.lookup import scale
 from services.metrics_service import profile_metrics_summary
@@ -30,6 +32,16 @@ TARGET_FIELDS = {"energy_kcal": "target_calories", "protein_g": "protein_g", "fa
 CARB_NOTE = ("Carb đã ăn là glucid không gồm xơ theo từng nguồn (Bảng thành phần thực phẩm Việt Nam 2007; "
              "USDA: carbohydrate trừ xơ). Xơ hai nguồn khác loại (celluloza / xơ thực phẩm tổng số) nên tổng xơ "
              "khi lẫn hai nguồn chỉ mang tính tham khảo.")
+# Món từ nhãn: carb là số in trên nhãn (nhãn kiểu Mỹ gồm xơ, nhiều nhãn khác không) — không trừ xơ
+LABEL_CARB_NOTE = "Carb theo nhãn, có thể gồm xơ."
+BASIS_PER_100 = "per_100"            # số in trên nhãn là trên 100 g / 100 ml
+BASIS_PER_SERVING = "per_serving"    # số in trên nhãn là trên một khẩu phần (cần serving_amount)
+# Giới hạn trên 100 g/ml (giống ràng buộc ck_meal_logs_label_values của migration 1b04275102ac)
+LABEL_MAX_PER_100 = {"energy_kcal": 1000.0, "protein_g": 100.0, "fat_g": 100.0, "carb_g": 100.0, "fiber_g": 100.0}
+LABEL_FIELD_VI = {"energy_kcal": "Năng lượng (kcal)", "protein_g": "Chất đạm", "fat_g": "Chất béo",
+                  "carb_g": "Carb", "fiber_g": "Chất xơ"}
+SOURCE_CATALOG = "catalog"
+SOURCE_LABEL = "label"
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -43,6 +55,10 @@ class MealFoodNotFoundError(LookupError):
 
 class MealDateError(ValueError):
     """Ngày ăn không hợp lệ (ở tương lai quá MAX_FUTURE_DAYS ngày)."""
+
+
+class LabelValueError(ValueError):
+    """Số liệu nhãn không hợp lệ (thiếu khẩu phần để quy đổi, hoặc ngoài khoảng cho phép sau khi quy đổi)."""
 
 
 def utc_now() -> datetime:
@@ -72,6 +88,11 @@ def check_eaten_on(day: date) -> date:
 
 def snapshot(food: Food, grams: float) -> dict[str, float | None]:
     return {f: scale(getattr(food, f), grams) for f in SNAPSHOT_FIELDS}
+
+
+def label_snapshot(meal: MealLog, grams: float) -> dict[str, float | None]:
+    """Món từ nhãn: số liệu phần ăn = số trên 100 g/ml theo nhãn × grams / 100 (NULL giữ NULL)."""
+    return {f: scale(getattr(meal, LABEL_PER_100[f]), grams) for f in SNAPSHOT_FIELDS}
 
 
 async def _get_food(db: AsyncSession, food_id: int) -> Food:
@@ -112,25 +133,61 @@ async def create_meal(
     return meal
 
 
+def label_per_100(values: dict[str, float | None], basis: str, serving_amount: float | None) -> dict[str, float | None]:
+    """Số liệu nhãn → trên 100 g/ml. Trên khẩu phần thì nhân 100 / serving_amount. NULL giữ NULL (không thành 0).
+    Ngoài khoảng cho phép sau quy đổi → LabelValueError (câu nêu rõ trường, để người dùng sửa lại)."""
+    if basis == BASIS_PER_SERVING:
+        if not serving_amount or serving_amount <= 0:
+            raise LabelValueError("Số liệu theo khẩu phần cần số gam/ml của một khẩu phần để quy đổi ra trên 100.")
+        factor = 100.0 / serving_amount
+    elif basis == BASIS_PER_100:
+        factor = 1.0
+    else:
+        raise LabelValueError("Cách ghi số liệu không hợp lệ.")
+    out: dict[str, float | None] = {}
+    for field_name in SNAPSHOT_FIELDS:
+        value = values.get(field_name)
+        if value is None:
+            out[field_name] = None
+            continue
+        per_100 = round(value * factor, 2)
+        if per_100 < 0 or per_100 > LABEL_MAX_PER_100[field_name]:
+            raise LabelValueError(
+                f"{LABEL_FIELD_VI[field_name]} quy ra trên 100 là {per_100:g}, vượt mức cho phép "
+                f"({LABEL_MAX_PER_100[field_name]:g}). Kiểm tra lại số trên nhãn và khẩu phần.")
+        out[field_name] = per_100
+    if out["energy_kcal"] is None:
+        raise LabelValueError("Cần số năng lượng (kcal) trên nhãn.")
+    return out
+
+
 async def create_label_meal(
     db: AsyncSession,
     user_id: uuid.UUID,
-    food_name: str,
+    *,
+    name: str,
+    unit: str,
+    serving_text: str | None,
+    per_100: dict[str, float | None],
     grams: float,
     meal_type: MealType,
-    nutrients: dict[str, float | None],
     eaten_on: date | None = None,
 ) -> MealLog:
-    """Tạo mục nhật ký từ ảnh chụp bảng Nutrition Facts (không ghi đè bảng foods chung)."""
+    """Ghi món từ nhãn dinh dưỡng (food_id NULL). per_100 là số liệu trên 100 g/ml (label_per_100). Server tự tính
+    số liệu của phần ăn; client không gửi giá trị dinh dưỡng của phần ăn. Không đụng bảng foods."""
     meal = MealLog(
         user_id=user_id,
         food_id=None,
-        custom_food_name=food_name.strip(),
         eaten_on=check_eaten_on(eaten_on or today_vn()),
         meal_type=meal_type,
         grams=grams,
-        **{f: nutrients.get(f) for f in SNAPSHOT_FIELDS},
+        label_name=name,
+        label_serving_text=serving_text,
+        label_unit=unit,
+        **{LABEL_PER_100[f]: per_100.get(f) for f in SNAPSHOT_FIELDS},
     )
+    for field_name, value in label_snapshot(meal, grams).items():
+        setattr(meal, field_name, value)
     db.add(meal)
     await db.flush()
     await db.refresh(meal)
@@ -144,21 +201,14 @@ async def update_meal(
     grams: float | None = None,
     meal_type: MealType | None = None,
 ) -> MealLog:
-    """Chỉ sửa grams và meal_type. Đổi grams → tính lại ảnh chụp từ bảng foods (hoặc tỷ lệ nhãn)."""
+    """Chỉ sửa grams và meal_type. Đổi grams → tính lại ảnh chụp từ bảng foods hiện tại, hoặc (món từ nhãn) từ số
+    liệu trên 100 g/ml của nhãn đã lưu trong dòng (không nhân tỷ lệ số cũ, nên không dồn sai số làm tròn)."""
     meal = await _get_own_meal(db, user_id, meal_id)
     if grams is not None:
-        old_grams = meal.grams
-        if meal.food_id is not None:
-            food = await _get_food(db, meal.food_id)
-            for field_name, value in snapshot(food, grams).items():
-                setattr(meal, field_name, value)
-        elif old_grams and old_grams > 0:
-            ratio = grams / old_grams
-            for field_name in SNAPSHOT_FIELDS:
-                old_val = getattr(meal, field_name)
-                if old_val is not None:
-                    setattr(meal, field_name, round(old_val * ratio, 1))
+        values = label_snapshot(meal, grams) if meal.is_label else snapshot(await _get_food(db, meal.food_id), grams)
         meal.grams = grams
+        for field_name, value in values.items():
+            setattr(meal, field_name, value)
     if meal_type is not None:
         meal.meal_type = meal_type
     await db.flush()
@@ -172,6 +222,8 @@ async def delete_meal(db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID) 
 
 
 async def list_meals(db: AsyncSession, user_id: uuid.UUID, day: date) -> list[tuple[MealLog, Food | None]]:
+    """Mọi mục của ngày; Food = None với món từ nhãn (OUTER JOIN: inner join sẽ làm mất món từ nhãn khỏi danh sách
+    và khỏi tổng ngày mà không báo)."""
     stmt = (
         select(MealLog, Food)
         .outerjoin(Food, Food.id == MealLog.food_id)
@@ -181,10 +233,12 @@ async def list_meals(db: AsyncSession, user_id: uuid.UUID, day: date) -> list[tu
     return [(m, f) for m, f in (await db.execute(stmt)).all()]
 
 
-async def get_meal_with_food(db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID) -> tuple[MealLog, Food | None]:
+async def get_meal_with_food(
+    db: AsyncSession, user_id: uuid.UUID, meal_id: uuid.UUID
+) -> tuple[MealLog, Food | None]:
+    """(mục, thực phẩm); thực phẩm = None với món từ nhãn."""
     meal = await _get_own_meal(db, user_id, meal_id)
-    food = await _get_food(db, meal.food_id) if meal.food_id is not None else None
-    return meal, food
+    return meal, (None if meal.is_label else await _get_food(db, meal.food_id))
 
 
 def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:
@@ -210,7 +264,8 @@ def summarize(meals: list[MealLog], metrics: dict, day: date) -> dict:
         "missing_fields": list(metrics.get("missing_fields") or []),
         "target": None,
         "remaining": None,
-        "carb_note": CARB_NOTE,
+        "carb_note": CARB_NOTE + (f" Món từ nhãn bao bì: {LABEL_CARB_NOTE.lower()}"
+                                  if any(getattr(m, "label_name", None) is not None for m in meals) else ""),
         "health_warnings": list(metrics.get("health_warnings") or []),
     }
     if summary["is_complete"]:

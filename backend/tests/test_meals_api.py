@@ -443,11 +443,11 @@ async def test_food_search_cooked_dish_is_raw_only_with_note(client, db_session)
     if await _real_food_count(db_session) == 0:
         pytest.skip("Bảng foods chưa có dữ liệu thật")
     h = await login(client, "rawonly")
-    data = (await client.get(FOODS_URL, headers=h, params={"q": "xôi"})).json()     # 5d-2: cơm có ở USDA
+    data = (await client.get(FOODS_URL, headers=h, params={"q": "cháo"})).json()     # G8: xôi có ở USDA
     assert data["status"] == "raw_only"
-    assert data["raw_only"]["dish"] == "xôi" and "gạo nếp SỐNG" in data["raw_only"]["note"]
-    assert "Đừng nhập khối lượng xôi chín" in data["raw_only"]["note"]
-    assert [i["name_vi"] for i in data["items"]] == ["Gạo nếp cái", "Gạo nếp máy (Loại thường)"]
+    assert data["raw_only"]["dish"] == "cháo" and "gạo tẻ SỐNG" in data["raw_only"]["note"]
+    assert "Đừng nhập khối lượng cháo chín" in data["raw_only"]["note"]
+    assert [i["name_vi"] for i in data["items"]] == ["Gạo tẻ máy", "Gạo tẻ giã"]
 
 
 async def test_summary_has_carb_note(client):

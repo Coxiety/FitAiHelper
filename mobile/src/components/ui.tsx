@@ -43,6 +43,15 @@ export const colors = {
   warnText: "#92400e",
   track: "#efe5df",
   over: "#d97706",
+  // Màu dữ liệu (đoạn thanh, chấm chú giải; không dùng làm chữ). Cùng mã với token web --color-macro-* / --color-bmi-*
+  // trong frontend/src/app/globals.css.
+  macroProtein: "#0e7490",
+  macroFat: "#d97706",
+  macroCarb: "#7c3aed",
+  bmiUnder: "#0284c7",
+  bmiNormal: "#059669",
+  bmiRisk: "#f59e0b",
+  bmiHigh: "#dc2626",
 };
 
 export const monoFont = Platform.select({ ios: "Menlo", default: "monospace" });

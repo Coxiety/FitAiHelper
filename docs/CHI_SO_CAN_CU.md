@@ -1,4 +1,4 @@
-# Chỉ số và căn cứ trong code (đối chiếu ngày 2026-11-23, nhánh nang-cap-ai)
+# Chỉ số và căn cứ trong code (đối chiếu ngày 2026-11-23, nhánh nang-cap-ai; mục b) và b2) cập nhật 2026-11-29, nhánh lay-tu-ban)
 
 Tài liệu này chỉ mô tả những gì code hiện đang làm. Cột "nguồn" chép đúng chú thích trong code; chỗ nào code
 không ghi tài liệu cụ thể thì ghi "chưa có nguồn". Đường dẫn tính từ thư mục gốc repo.
@@ -45,18 +45,21 @@ Ghi chú:
 
 Mọi hàm ở `backend/services/metrics_service.py` là hàm thuần (không DB, không LLM). Ba ngữ cảnh dùng chung:
 API `GET /profile/metrics`, công cụ `calc_body_metrics` của chatbot, và mục tiêu trong nhật ký ăn uống / tiến độ
-(qua `profile_metrics_summary`, `:251-285`). Bệnh lý tự khai báo **không** đổi con số nào trong bảng này.
+(qua `profile_metrics_summary`, `:360-395`). Bệnh lý tự khai báo **không** đổi con số nào trong bảng này.
+`GET /profile/metrics` trả thêm danh sách căn cứ tài liệu (`references`, bảng b2); công cụ `calc_body_metrics` không
+có danh sách này. Cột "Nguồn đang ghi trong code" chỉ chép chú thích của hàm; căn cứ hiển thị cho người dùng xem b2.
 
 | Chỉ số | Công thức | Hằng số | Vị trí trong code | Nguồn đang ghi trong code |
 |---|---|---|---|---|
-| BMI | cân nặng (kg) / (chiều cao (m))², làm tròn 0,1 | Phân loại: < 18,5 "Thiếu cân"; 18,5–< 25 "Bình thường"; 25–< 30 "Thừa cân"; ≥ 30 "Béo phì" (xét trên số đã làm tròn) | `backend/services/metrics_service.py:83-103` | "phân loại theo chuẩn WHO" (`:84`); không ghi tài liệu, năm hay trang cụ thể |
-| BMR | 10 × kg + 6,25 × cm − 5 × tuổi + hằng số giới tính, làm tròn 0,01 | Nam +5; nữ −161; khác −78 | Hàm `:106-122`; hằng số `:43-49` | "công thức Mifflin-St Jeor" (`:42`, `:107`); không ghi tài liệu gốc. Giá trị −78 cho "other" ghi rõ là "quy ước xấp xỉ hệ thống, không phải công thức y khoa chuẩn" (`:46-47`) |
-| TDEE | BMR × hệ số vận động, làm tròn 0,01 | sedentary 1,2; light 1,375; moderate 1,55; active 1,725; very_active 1,9 | Hàm `:125-134`; hệ số `:14-20` | "Dựa trên công thức chuẩn tính TDEE từ BMR" (`:13`); chưa có nguồn |
-| Calo mục tiêu | round(TDEE × hệ số mục tiêu); nếu nhỏ hơn calo sàn thì lấy calo sàn và bật cờ `calorie_floor_applied` | Hệ số: weight_loss 0,85; muscle_gain 1,10; maintenance 1,00; endurance 1,00 | Hàm `:137-164`; hệ số `:23-30` | Chưa có nguồn. endurance = 1,00 ghi là "QUY ƯỚC ĐƠN GIẢN HÓA" (`:27-29`) |
-| Calo sàn tối thiểu (chặn dưới của calo mục tiêu) | Lấy theo giới tính | Nam 1500; nữ 1200; khác 1350 kcal | `:34-40`, áp dụng ở `:161-163` | "Chặn dưới an toàn y tế" (`:33`); chưa có nguồn. 1350 cho "other" ghi là "quy ước xấp xỉ hệ thống" (`:37-38`) |
-| Protein (g/ngày) | round(cân nặng × hệ số g/kg) | weight_loss 2,0; muscle_gain 2,0; maintenance 1,6; endurance 1,6 g/kg | Hàm `:167-203`, công thức `:187`; hệ số `:52-58` | Chưa có nguồn. endurance = 1,6 ghi là "QUY ƯỚC ĐƠN GIẢN HÓA" (`:56`) |
-| Chất béo (g/ngày) | round(calo mục tiêu × 25% / 9) | 25% năng lượng; 9 kcal/g | `:190-191`; hằng số `:61`, `:63` | Chưa có nguồn |
-| Carb (g/ngày) | round((calo mục tiêu − protein × 4 − chất béo × 9) / 4), âm thì lấy 0 | 4 kcal/g protein, 9 kcal/g chất béo, 4 kcal/g carb | `:194-201`; hằng số `:62-64` | Chưa có nguồn |
+| BMI | cân nặng (kg) / (chiều cao (m))², làm tròn 0,1 | Phân loại: < 18,5 "Thiếu cân"; 18,5–< 25 "Bình thường"; 25–< 30 "Thừa cân"; ≥ 30 "Béo phì" (xét trên số đã làm tròn) | `backend/services/metrics_service.py:84-104` | "phân loại theo chuẩn WHO" (`:85`); không ghi tài liệu, năm hay trang cụ thể. Căn cứ hiển thị: b2 `bmi_global` |
+| Nhãn BMI châu Á – Thái Bình Dương (trường `bmi_asia_category`) | Phân loại trên cùng số BMI đã làm tròn; chỉ là nhãn tham khảo, không phải chẩn đoán, không đổi con số hay gợi ý chương trình nào | < 18,5 "Thiếu cân"; 18,5–< 23 "Bình thường"; 23–< 25 "Có nguy cơ" (tài liệu gốc ghi "at risk", không dịch là "Thừa cân"); ≥ 25 "Béo phì" | `:107-122` | Chú thích `:107-110` ghi WPRO/IASO/IOTF, 2000 và nguồn gốc code (Coxiety/FitAiHelper@f097112). Căn cứ hiển thị: b2 `bmi_asia`. Prompt quy tắc 3: nêu cả nhãn WHO và nhãn châu Á, nói rõ nhãn châu Á không phải chẩn đoán |
+| BMR | 10 × kg + 6,25 × cm − 5 × tuổi + hằng số giới tính, làm tròn 0,01 | Nam +5; nữ −161; khác −78 | Hàm `:214-230`; hằng số `:43-49` | "công thức Mifflin-St Jeor" (`:42`, `:215`); không ghi tài liệu gốc. Giá trị −78 cho "other" ghi rõ là "quy ước xấp xỉ hệ thống, không phải công thức y khoa chuẩn" (`:46-47`). Căn cứ hiển thị: b2 `bmr` |
+| TDEE | BMR × hệ số vận động, làm tròn 0,01 | sedentary 1,2; light 1,375; moderate 1,55; active 1,725; very_active 1,9 | Hàm `:233-242`; hệ số `:14-20` | "Dựa trên công thức chuẩn tính TDEE từ BMR" (`:13`); chưa có nguồn. Căn cứ hiển thị: b2 `tdee` |
+| Calo mục tiêu | round(TDEE × hệ số mục tiêu); nếu nhỏ hơn calo sàn thì lấy calo sàn và bật cờ `calorie_floor_applied` | Hệ số: weight_loss 0,85; muscle_gain 1,10; maintenance 1,00; endurance 1,00 | Hàm `:245-272`; hệ số `:23-30` | Chưa có nguồn. endurance = 1,00 ghi là "QUY ƯỚC ĐƠN GIẢN HÓA" (`:27-29`). Căn cứ hiển thị: b2 `target_calories` |
+| Calo sàn tối thiểu (chặn dưới của calo mục tiêu) | Lấy theo giới tính | Nam 1500; nữ 1200; khác 1350 kcal | `:34-40`, áp dụng ở `:269-271` | "Chặn dưới an toàn y tế" (`:33`); chưa có nguồn. 1350 cho "other" ghi là "quy ước xấp xỉ hệ thống" (`:37-38`). Căn cứ hiển thị: b2 `target_calories` |
+| Protein (g/ngày) | round(cân nặng × hệ số g/kg) | weight_loss 2,0; muscle_gain 2,0; maintenance 1,6; endurance 1,6 g/kg | Hàm `:275-311`, công thức `:295`; hệ số `:52-58` | Chưa có nguồn. endurance = 1,6 ghi là "QUY ƯỚC ĐƠN GIẢN HÓA" (`:56`). Căn cứ hiển thị: b2 `macros` |
+| Chất béo (g/ngày) | round(calo mục tiêu × 25% / 9) | 25% năng lượng; 9 kcal/g | `:297-298`; hằng số `:61`, `:63` | Chưa có nguồn. Căn cứ hiển thị: b2 `macros` |
+| Carb (g/ngày) | round((calo mục tiêu − protein × 4 − chất béo × 9) / 4), âm thì lấy 0 | 4 kcal/g protein, 9 kcal/g chất béo, 4 kcal/g carb | `:301-308`; hằng số `:62-64` | Chưa có nguồn. Căn cứ hiển thị: b2 `macros` |
 | Nước uống mỗi ngày | **Không có trong code** (không có hàm hay hằng số nào tính lượng nước) | — | — | — |
 | Còn lại trong ngày (nhật ký ăn uống) | mục tiêu − đã ăn cho calo, protein, chất béo, carb, làm tròn 0,1 (âm = đã vượt); mục tiêu lấy từ bảng này (hồ sơ chưa đủ thì mục tiêu và "còn lại" null cả khối) | — | `backend/services/meals.py:29`, `:182-186` | Không có nguồn (phép trừ) |
 | Trung bình và so với mục tiêu (tiến độ, báo cáo tuần) | Trung bình mỗi chất trên các ngày có nhật ký có số liệu; diff = trung bình − mục tiêu; diff_pct = diff / mục tiêu × 100 (làm tròn 0,1; không có mục tiêu hoặc mục tiêu 0 → null). Báo cáo tuần kèm thông điệp các cảnh báo dinh dưỡng và chung ở bảng c) | — | `backend/services/progress.py:194-221`; câu nhận xét `:363-403` | Không có nguồn (thống kê mô tả) |
@@ -64,6 +67,29 @@ API `GET /profile/metrics`, công cụ `calc_body_metrics` của chatbot, và m�
 | Mức chương trình tập được gợi ý | BMI < 18,5: không gợi ý chương trình giảm cân (xét trước nhất). **Có bất kỳ bệnh lý nào** → chỉ mức người mới (thay thế cũng chỉ người mới; không có chương trình người mới thì không gợi ý), `needs_medical_clearance=true`, bỏ qua câu trả lời "đã tập đều". Không bệnh lý: vận động sedentary/light, hoặc BMI ≥ 30, hoặc tuổi ≥ 60 → mức người mới (thay thế: trung bình); vận động moderate trở lên → trung bình (thay thế: người mới); người dùng tự nói đã tập đều / mới bắt đầu thì theo câu trả lời đó | LOW_BMI 18,5; HIGH_BMI 30,0; SENIOR_AGE 60 | `backend/services/training/recommend.py:36`, `:113-188` (bệnh lý `:122-128`, `:143-150`) | Chưa có nguồn (docstring `:1-21` ghi "Luật do code quyết định, không gọi LLM"). Quy tắc bệnh lý ghi "Quy tắc thiết kế, chưa có nguồn lâm sàng" (`:10-14`) |
 | Nhắc tập cùng người lớn (trang tập luyện) | Hiện câu nhắc khi tuổi < 18 (chỉ hiển thị, không đổi gợi ý) | 18 | `frontend/src/components/training/TrainingShell.tsx:44` | Chưa có nguồn |
 | Cảnh báo dưới 18 tuổi (form onboarding) | Hiện cảnh báo mềm khi 13 ≤ tuổi < 18, không chặn lưu | 18 | `frontend/src/components/onboarding/OnboardingForm.tsx:132` | Chưa có nguồn |
+
+## b2) Căn cứ tài liệu hiển thị cho người dùng (`HEALTH_METRICS_REFERENCES`)
+
+Danh sách 7 nguồn ở `backend/services/metrics_service.py:125-211`, trả qua `GET /profile/metrics` (trường
+`references`, cả khi hồ sơ chưa đủ) và hiện trong thẻ "Chỉ số cơ thể" ở trang Tổng quan web
+(`frontend/src/components/dashboard/MetricsCard.tsx`) và app (`mobile/src/components/overview/MetricsCard.tsx`),
+mục "Xem căn cứ". Không có trong đầu ra `calc_body_metrics` và **không** nạp vào kho RAG (bản tóm tắt do nhóm viết,
+không phải tài liệu gốc).
+
+**Nguồn gốc:** chép nguyên văn từ Coxiety/FitAiHelper@f097112 (Hai Dong Nguyen, 2026-11-21) — tên tài liệu, tác giả,
+năm, mã định danh, liên kết và ghi chú giữ như bản gốc, **chưa được nhóm kiểm lại**. Sửa duy nhất: công thức của
+`bmi_asia` đổi "23.0–24.9 Thừa cân" thành "23.0–24.9 Có nguy cơ" cho khớp nhãn tính toán. Theo quyết định của người
+dùng (2026-11-29), giao diện không gắn nhãn "chưa kiểm được nguồn" và không chỉnh nội dung nguồn.
+
+| `key` | Chỉ số | Tài liệu, mã, năm (như trong code) | Kết quả mở liên kết (chỉ đọc, 2026-11-29) |
+|---|---|---|---|
+| `bmi_global` | BMI (WHO) | WHO, *Obesity: Preventing and Managing the Global Epidemic*, TRS 894, 2000; `https://www.who.int/publications/i/item/9241208945` | **HTTP 404** — liên kết hỏng; vẫn giữ như bản gốc |
+| `bmi_asia` | BMI châu Á – Thái Bình Dương | WPRO/IASO/IOTF, *The Asia-Pacific Perspective: Redefining Obesity and Its Treatment*, 2000, ISBN 978-0957708211; `https://apps.who.int/iris/handle/10665/206936` | Chuyển hướng sang `iris.who.int`, rồi **HTTP 403** — không xem được nội dung; ISBN và chữ "at risk" của mức 23–24,9 chưa đối chiếu với bản gốc |
+| `bmr` | BMR (Mifflin-St Jeor) | Mifflin, St Jeor và cộng sự, Am J Clin Nutr 51(2):241–247, 1990, DOI 10.1093/ajcn/51.2.241 | DOI dẫn tới trang của nhà xuất bản (Elsevier, AJCN): DOI có thật; trang chỉ trả "Redirecting", chưa đọc được tên bài và số trang |
+| `tdee` | TDEE | FAO/WHO/UNU, *Human Energy Requirements*, FNTRS No. 1, 2004, ISBN 978-92-5-105212-9; `https://www.fao.org/4/y5686e/y5686e00.htm` | Mở được: đúng tên, năm 2004, Series 1. Trang ghi ISBN **92-5-105212-3** (dạng 10 số); khác cách viết với mã trong code (dạng 13 số), tính lại chữ số kiểm tra thì hai mã là cùng một sách. Trang mục lục không có 5 hệ số 1,2–1,9 (ghi chú của nguồn cũng nói 5 mức này là "thang quy ước thực hành") |
+| `target_calories` | Calo mục tiêu và calo sàn | Harvard Health Publishing / NIH NIDDK, 2024, mã "Clinical Safe Floor 1200/1500 kcal"; `https://www.health.harvard.edu/staying-healthy/calorie-counting-made-easy` | Chuyển hướng sang `harvardhealth.org`, mở được: có câu "calorie intake should not fall below 1,200 a day in women or 1,500 a day in men" (trừ khi có nhân viên y tế theo dõi), ngày 2024-04-03. Trang **không nhắc NIDDK**; "Clinical Safe Floor 1200/1500 kcal" không phải mã của tài liệu nào. Hệ số 0,85 / 1,10 không có trong trang |
+| `macros` | Phân bổ macro | Aragon và cộng sự (ISSN, 2017) và National Academies / IOM (AMDR), DOI 10.1186/s12970-017-0174-y | Trang web trả **HTTP 403**. PDF trong repo (`data/knowledge/raw/issn_diets_body_composition_2017_en.pdf`) đúng tên bài, tác giả và DOI. Mức chất béo 25% không có trong ISSN; AMDR không có năm hay liên kết riêng |
+| `physical_activity` | Khuyến nghị vận động | WHO, *Guidelines on Physical Activity and Sedentary Behaviour*, 2020, ISBN 978-92-4-001512-8; `https://www.who.int/publications/i/item/9789240015128` | Mở được: đúng tên, năm 2020, ISBN 9789240015128. PDF cũng có trong repo |
 
 ## c) Cảnh báo theo bệnh lý
 

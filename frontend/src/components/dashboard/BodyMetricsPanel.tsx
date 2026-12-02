@@ -88,7 +88,7 @@ export function BodyMetricsPanel({ items, onChanged, onUnauthorized }: BodyMetri
   const recent = [...items].reverse().slice(0, 10);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-1 flex-col gap-3">
       <form onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-4 sm:items-end">
         <label className="text-sm text-gray-700">
           Ngày đo
@@ -149,7 +149,7 @@ export function BodyMetricsPanel({ items, onChanged, onUnauthorized }: BodyMetri
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       {recent.length === 0 ? (
-        <p className="text-sm text-gray-500">Chưa có lần đo nào trong 90 ngày gần nhất.</p>
+        <p className="mt-auto text-sm text-gray-500">Chưa có lần đo nào trong 90 ngày gần nhất.</p>
       ) : (
         <ul className="divide-y divide-gray-100">
           {recent.map((m) => (

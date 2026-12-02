@@ -77,6 +77,8 @@ class UserProfile(Base):
     medical_notes: Mapped[str | None] = mapped_column(String(MEDICAL_NOTES_MAX_LENGTH), nullable=True)
     # Thời điểm người dùng đồng ý lưu thông tin bệnh lý (lần lưu gần nhất có bệnh); null khi không có bệnh
     medical_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Lần gần nhất đồng ý gửi ảnh bữa ăn tới nhà cung cấp mô hình (Google Gemini); null = chưa đồng ý / đã rút lại
+    photo_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

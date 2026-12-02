@@ -43,6 +43,8 @@ export interface FoodSourceInfo {
   label: string;
   title: string;
   ref: string;
+  /** Ghi chú nguồn số liệu (chỉ mục quản trị viên nhập) */
+  note?: string | null;
 }
 
 export interface FoodSearchItem {
@@ -60,7 +62,8 @@ export interface FoodSearchItem {
   per_100g: Nutrients;
   /** Carbohydrate gốc của nguồn (USDA: gồm xơ) */
   carb_total_g: number | null;
-  match: "exact" | "partial" | "suggestion";
+  /** browse = mục trong danh mục (duyệt theo nhóm), không phải kết quả tìm theo tên */
+  match: "exact" | "partial" | "suggestion" | "browse";
   /** Gợi ý gần nhất, KHÔNG phải kết quả đúng tên */
   is_suggestion: boolean;
   preparation: Preparation;
@@ -84,6 +87,31 @@ export interface Ambiguity {
   meanings: { label: string; options: AmbiguityOption[]; search: string | null }[];
 }
 
+export interface FoodGroup {
+  name: string;
+  count: number;
+}
+
+/** Một trang danh mục (GET /foods/browse); giống FoodBrowsePage của frontend/src/lib/meals.ts. */
+export interface FoodBrowsePage {
+  group: string | null;
+  page: number;
+  page_size: number;
+  total: number;
+  has_more: boolean;
+  items: FoodSearchItem[];
+  groups: FoodGroup[];
+}
+
+/** Số mục mỗi trang khi duyệt (server cho tối đa 50). */
+export const BROWSE_PAGE_SIZE = 20;
+
+/** Nối trang mới vào danh sách đang có, bỏ mục trùng id (giữ thứ tự). */
+export function appendBrowseItems(current: FoodSearchItem[], next: FoodSearchItem[]): FoodSearchItem[] {
+  const seen = new Set(current.map((i) => i.id));
+  return [...current, ...next.filter((i) => !seen.has(i.id))];
+}
+
 export interface FoodSearchResult {
   query: string;
   status: "ok" | "ambiguous" | "raw_only";
@@ -103,13 +131,21 @@ export interface FoodBrowseResult {
 
 export interface MealEntry extends Nutrients {
   id: string;
+  /** null = món ghi từ nhãn dinh dưỡng bao bì (không thuộc bảng thực phẩm) */
   food_id: number | null;
   food_name: string;
   refuse_pct: number | null;
   eaten_on: string;
   meal_type: MealType;
+  /** Lượng ăn theo `unit` (món từ nhãn có thể là ml) */
   grams: number;
   created_at: string;
+  source: "catalog" | "label";
+  unit: "g" | "ml";
+  /** Khẩu phần in trên nhãn (chỉ món từ nhãn) */
+  serving_text: string | null;
+  /** Chỉ món từ nhãn: câu của server, hiện nguyên văn */
+  carb_note: string | null;
 }
 
 export interface DayMeals {
@@ -190,18 +226,6 @@ export interface NutritionLabelInfo {
   fiber_g: number | null;
 }
 
-export interface LabelMealCreateInput {
-  food_name: string;
-  grams: number;
-  meal_type: MealType;
-  eaten_on: string;
-  energy_kcal?: number | null;
-  protein_g?: number | null;
-  fat_g?: number | null;
-  carb_g?: number | null;
-  fiber_g?: number | null;
-}
-
 export interface AnalyzeMealPhotoResult {
   photo_type: PhotoType;
   meal_type: MealType;
@@ -214,4 +238,112 @@ export interface AnalyzeMealPhotoResult {
   total_protein_g: number;
   total_fat_g: number;
   total_carb_g: number;
+}
+
+// ── Quét ảnh bữa ăn (giống frontend/src/lib/meals.ts; API ở backend/api/routers/meals.py) ──────────────
+/** Trạng thái quét ảnh: đã đồng ý gửi ảnh chưa, lượt còn lại, câu thông báo (hiện nguyên văn). */
+export interface PhotoScanStatus {
+  consented: boolean;
+  consented_at: string | null;
+  provider: string;
+  notice: string;
+  /** 0 = chức năng đang tắt */
+  daily_limit: number;
+  used_today: number;
+  remaining_today: number;
+  max_bytes: number;
+  accepted_types: string[];
+}
+
+export type PhotoItemStatus = "match" | "choose" | "raw_only" | "not_found";
+
+/** Một thành phần mô hình thấy trong ảnh, đã ghép với bảng thực phẩm. CHƯA ghi vào nhật ký. */
+export interface PhotoItem {
+  /** Tên chung mô hình đọc (vd. "sườn") */
+  name: string;
+  /** Cách nấu mô hình NHÌN THẤY; "không rõ" / null = không chắc */
+  cooking: string | null;
+  /** Phần ăn nhìn thấy (vd. "1 miếng") hoặc khẩu phần mặc định */
+  display_name: string;
+  /** Tên dùng để tra bảng (vd. "sườn nướng") */
+  query: string;
+  /** Ước lượng: người dùng phải xem và sửa */
+  estimated_grams: number;
+  /** model = mô hình ước từ ảnh 2D; default = khẩu phần mặc định của FitAI (ước lượng của nhóm) */
+  grams_source: "model" | "default";
+  status: PhotoItemStatus;
+  /** exact = đúng tên / từ khoá đã duyệt; ranked = đứng đầu theo thứ tự ưu tiên */
+  pick_reason: "exact" | "ranked" | null;
+  /** Mục đã chọn chỉ gần đúng (xem approx_label) */
+  approximate: boolean;
+  /** Nhãn gần đúng do backend đặt: "gần đúng: loài khác" (USDA khác loài), "gần đúng: chưa ngâm" (đồ chua) */
+  approx_label: string | null;
+  /** Đồ ăn kèm được TÍNH vào tổng (đồ chua / mỡ hành / hành lá); khẩu phần mặc định là ước lượng của nhóm */
+  side: boolean;
+  /** Mục đã chọn sẵn (chỉ khi status = match) */
+  food: FoodSearchItem | null;
+  /** Mục khác cho nút "Đổi"; is_suggestion = thực phẩm KHÁC (gần giống), không hiện mặc định */
+  options: FoodSearchItem[];
+  note: string | null;
+}
+
+/** Món gộp quản trị viên đã nhập khớp tên món: ghi cả món thay cho các thành phần. */
+export interface PhotoDishOption {
+  food: FoodSearchItem;
+  serving_label: string | null;
+  serving_grams: number | null;
+}
+
+export interface PhotoAnalysis {
+  photo_type: "dish";
+  dish_name: string | null;
+  items: PhotoItem[];
+  dish_options: PhotoDishOption[];
+  /** Đồ ăn kèm nhìn thấy CHƯA tính kcal (nước chấm, gia vị...); đồ chua / mỡ hành / hành lá là dòng riêng (side) */
+  extras: string[];
+  extras_note: string;
+  portion_note: string;
+  disclaimer: string;
+  remaining_today: number;
+}
+
+// ── Quét nhãn dinh dưỡng (lát H5; giống frontend/src/lib/meals.ts) ───────────
+export type LabelBasis = "per_100" | "per_serving";
+export type LabelUnit = "g" | "ml";
+export const LABEL_NUTRIENT_KEYS = ["energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g"] as const;
+export type LabelNutrientKey = (typeof LABEL_NUTRIENT_KEYS)[number];
+export type LabelNutrients = Record<LabelNutrientKey, number | null>;
+
+/** Kết quả đọc nhãn (CHƯA ghi). Mọi câu (notes, warnings, disclaimer) do server trả: hiện nguyên văn. */
+export interface LabelAnalysis {
+  /** Tên sản phẩm thật; không thấy thì tiêu đề bảng (khi đó "name" trong uncertain_fields); null = không có */
+  product_name: string | null;
+  unit: LabelUnit;
+  serving_text: string | null;
+  /** Số g/ml của một khẩu phần theo nhãn */
+  serving_amount: number | null;
+  /** per_100: nutrients trên 100 g/ml; per_serving: NGUYÊN số in theo một khẩu phần serving_amount g/ml (có thể thiếu) */
+  basis: LabelBasis;
+  nutrients: LabelNutrients;
+  energy_from_kj: boolean;
+  needs_serving_amount: boolean;
+  /** Trường đọc chưa chắc (tô vàng): khoá nutrients, serving_amount, unit, name */
+  uncertain_fields: string[];
+  warnings: string[];
+  notes: string[];
+  disclaimer: string;
+  remaining_today: number;
+}
+
+/** Body của POST /meals/from-label: số in trên nhãn; server quy đổi và TỰ TÍNH số liệu phần ăn. */
+export interface LabelMealCreate {
+  name: string;
+  unit: LabelUnit;
+  serving_text: string | null;
+  serving_amount: number | null;
+  basis: LabelBasis;
+  nutrients: LabelNutrients;
+  grams: number;
+  meal_type: MealType;
+  eaten_on: string;
 }

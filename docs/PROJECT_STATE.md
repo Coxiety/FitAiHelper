@@ -1,6 +1,6 @@
 # Trạng thái dự án FitAI (ghi chú bàn giao giữa các phiên)
 
-Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần cuối: 2026-11-27.
+Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần cuối: 2026-11-30.
 
 ## 1. Các lát đã xong (git log)
 | Lát | Commit | Nội dung chính |
@@ -28,11 +28,36 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
 | Bệnh lý tự khai báo trong hồ sơ | db852fa, df5807e | migration b7d4e2a9c615 (medical_conditions, medical_notes, medical_consent_at), schema + đồng ý, health_warnings, gợi ý tập chỉ mức người mới + needs_medical_clearance, quy tắc 20 của prompt, bước "Sức khỏe" ở onboarding, banner HealthNotice |
 | Đổi sang 7 nhóm bệnh + cảnh báo theo bệnh | 644d0ea (backend); nhánh nang-cap-ai, đã merge vào main: commit 644d0ea (backend) và 6b56527 (frontend, tài liệu) | 7 mã (musculoskeletal, cardiovascular, hypertension, metabolic, respiratory, stroke, other), bỏ quy tắc thận/mang thai và mục tiêu null theo từng chất, services/health_rules.py (10 cảnh báo, chỉ ý muối có nguồn WHO), migration e4c1a8f2d905 đưa khai báo cũ về rỗng, scripts/export_health_rules.py, HealthNotice lọc theo lĩnh vực kèm dòng nguồn, docker-compose mount ./docs chỉ đọc vào backend |
 | App di động (mobile/, lát 0–7g + chat) | lát 0–6b đã có trên main (0–5: 24f4b38, 2e56992, 70add46, b1ac396, 6614022, a7c4f2e; 6a: 49478cf; 6b: e5b1d3e); lát 7a–chat: nhánh app-dong-bo-web, commit 03a967f (onboarding), 608ea2c (số đo), 60c1066 (tiến độ, báo cáo tuần, lịch, icon), 46a8e29 (chat) | Expo SDK 58 + TypeScript + expo-router; ĐỦ chức năng người dùng của web: đăng nhập/đăng ký, thiết lập hồ sơ, Tổng quan (biểu đồ calo/cân nặng, báo cáo tuần), số đo cơ thể, Ăn uống, Tập luyện, Chat; trừ trang quản trị (chủ ý không làm). Chỉ gọi API backend hiện có, không sửa backend/frontend |
+| Căn cứ chỉ số + BMI châu Á (lấy từ bạn, hạng mục A) | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | bmi_asia_category (23–24,9 "Có nguy cơ", không phải chẩn đoán) trong API và calc_body_metrics, prompt quy tắc 3 nêu cả hai nhãn; HEALTH_METRICS_REFERENCES 7 nguồn qua GET /profile/metrics (references); thẻ "Chỉ số cơ thể" trên Tổng quan web và app. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
+| Bài thở và giãn cơ có hướng dẫn (lấy từ bạn, hạng mục D) | 5a84448 (web), 9369e08 (app, docs); nhánh lay-tu-ban | 4 bài (thở hộp, thở 4-7-8, khởi động khớp, giãn cơ cổ-vai-lưng) dưới danh sách chương trình ở /training và tab Tập luyện; chạy hoàn toàn ở máy người dùng, không gọi API, không lưu; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh. Code chép tay từ Coxiety/FitAiHelper (xem mục 8) |
+| Agent ghi bữa ăn và số đo (lấy từ bạn, hạng mục E) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt); nhánh lay-tu-ban | services/agent_actions.py (log_meal, log_body_metric); công cụ log_meal / log_body_metric; prompt quy tắc 13, 16, 18, 20 sửa và quy tắc 21 GHI DỮ LIỆU; ChatService gắn user_id từ JWT, ghi trong SAVEPOINT, commit cùng tin nhắn. log_workout KHÔNG làm. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
+| Duyệt danh mục thực phẩm (lấy từ bạn, hạng mục F) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | GET /foods/browse (cần đăng nhập; lọc theo nhóm, page_size 1–50, trả total, has_more, danh sách nhóm kèm số mục; không có q); thẻ "Duyệt danh mục" cạnh "Tìm theo tên" trong form thêm món web và màn thêm món app, chọn mục thì vào đúng bước nhập số gam cũ. Ý tưởng từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
+| Quét ảnh món ăn (lấy từ bạn, hạng mục G) | d0a6585 (tách resolve.py), 1569786 (đồng ý, lượt quét, làm sạch ảnh, migration 7b2e9c4d1f30), b2ba98e (POST /meals/analyze-photo), lát G4 (web), G5 (app); G7 (so dấu khi tìm), G8 (60 mục USDA đã nấu), G9–G11 (tách thành phần, tự chọn mục, khẩu phần mặc định, tổng kcal); nhánh lay-tu-ban-2 | Quét ảnh bữa ăn trên web và app: đồng ý gửi ảnh tới Google Gemini (rút lại được), ảnh xoá EXIF/GPS và thu nhỏ ở server, 10 lượt/ngày và 5 MB. Mô hình trả tên món, thành phần chính và đồ ăn kèm; mỗi thành phần được CHỌN SẴN một mục khi đủ chắc (Đổi / Bỏ được; từ nhiều nghĩa, mục gần giống, dạng sống không chọn sẵn); số gam ước lượng chỉ sửa bằng ô nhập tay; tổng kcal ở đầu, đồ ăn kèm chưa tính; món gộp là lựa chọn "Ghi cả món"; lưu qua POST /meals. Không lưu ảnh. Ý tưởng và prompt từ Coxiety/FitAiHelper, viết lại (xem mục 8) |
+| Nhận diện nhãn dinh dưỡng (lấy từ bạn, hạng mục H) | 673d69c (H1: migration 1b04275102ac, sửa hồi quy food_id), 145ec61 (H2: POST /meals/from-label), 0797833 (H3: POST /meals/analyze-label), a33cd2c (H4b: ô tên), bf80334 (H5b: trả đúng số in theo khẩu phần), 3112473, 91ab285, f131a39 (web H4–H4d), 5342f33, 6d32b89 (app H5–H5c); nhánh nhan-dinh-duong | Thẻ thứ tư "Quét nhãn" trên web và app: chụp bảng "Thông tin dinh dưỡng" → server đọc, quy đổi và kiểm tra → biểu mẫu xác nhận (người dùng luôn xem và sửa) → lưu thẳng vào nhật ký thành món không có food_id (món từ nhãn). Dùng chung đồng ý gửi ảnh và 10 lượt/ngày với quét ảnh; không lưu ảnh. Ý tưởng từ Coxiety/FitAiHelper@4e8dafb, viết lại (xem mục 8) |
+| Bố cục Tổng quan + thang BMI + phân bổ macro (tham khảo bạn) | nhánh giao-dien-tong-quan, CHƯA commit | GET /profile/metrics trả thêm `bmi_scales` (2 thang asia/global, mỗi mức level/label/min/max; hằng `BMI_SCALES`, chỉ để hiển thị, không đổi hàm phân loại hay công thức). Web: hàng trên 2 cột (lời chào + 4 StatCard 2×2 + nút "Ghi bữa ăn hôm nay" \| calo theo ngày), hàng giữa "Chỉ số sức khỏe" (4 ô; "Thang phân loại BMI trực quan" có nút WHO Châu Á (VN) / Quốc tế; "Phân bổ macro mục tiêu" kèm gam và % calo, Atwater 4-9-4; bảng căn cứ mở sẵn, nút "Ẩn căn cứ tài liệu"), hàng dưới Cân nặng \| Ghi cân nặng, Báo cáo tuần \| Tập luyện tuần này. App: hai khối thêm vào thẻ Chỉ số cơ thể (thay dòng chữ macro), bố cục khác giữ nguyên. Token màu mới: web `--color-macro-{protein,fat,carb}`, `--color-bmi-{under,normal,risk,high}`; app `colors.macro*`, `colors.bmi*` (cùng mã). Tham khảo Coxiety/FitAiHelper@dd1b41f (xem mục 8) |
 
 - FR12–FR14 coi là XONG sau 9a/9b/9d; FR13 và FR14 được đơn giản hoá có chủ đích (mỗi mục là một video YouTube kèm
   label, không có nhóm cơ / lưu ý riêng từng bài / ghi từng hiệp; nhật ký tập là đánh dấu hoàn thành ngày).
 
-- pytest hiện tại: 1074 passed, 0 failed, 0 skipped (sau sửa nhận xét tuần không chèn cảnh báo: +1 test
+- pytest hiện tại: 1457 passed, 0 failed, 1 skipped (sau lát thang BMI `bmi_scales`, 2026-12-02: +4 test — 3 ở
+  tests/test_metrics_service.py (thang khớp calculate_bmi / calculate_bmi_asia_category với mọi BMI 10,0–45,0;
+  hình dạng thang, mức 23–24,9 châu Á là "Có nguy cơ"; bản sao không lộ hằng), 1 ở tests/test_profile_metrics_api.py
+  (hồ sơ mẫu: mức trên thang trùng nhãn API ở cả hai chuẩn, số 2104 / 156 / 58 / 240 giữ nguyên). Trước đó 1453 sau
+  lát H5b quét nhãn trả đúng số in theo khẩu phần, 2026-12-01; hạng mục H +106 test: H1 +21 ở tests/test_meals_label_db.py, H2 +24 ở tests/test_meals_label_api.py,
+  H3 +45, H4b +13, H5b +3 ở tests/test_label_vision.py. 1 skipped là phần downgrade/upgrade của test migration H1:
+  tự bỏ qua khi DB dev đã có món từ nhãn thật (không xoá nhật ký của người dùng để thử). Trước đó 1348 sau lát G14
+  tính đồ chua, mỡ hành, hành lá khi quét ảnh, 2026-12-01: +10 test ở tests/test_meal_vision_pick.py; trước đó 1338 sau lát G9 tự chọn mục cho quét ảnh, 2026-11-30: +27 test (gồm 2 test loại món gộp khỏi gợi ý Đổi) ở
+  tests/test_meal_vision_pick.py, tests/test_meal_vision.py; trước đó 1311 sau lát G8 60 mục USDA: +20 test ở
+  tests/test_foods_usda_g8.py; trước đó 1291 sau lát G7 so dấu khi tìm: +28 test ở tests/test_foods_accents.py,
+  tests/test_foods_aliases.py; trước đó 1263 sau lát G3 POST /meals/analyze-photo: +35 test ở
+  tests/test_meal_vision.py, tests/test_meal_photo.py; trước đó 1228 sau lát G2: +41 test ở tests/test_meal_photo.py,
+  tests/test_photo_consent.py, tests/test_photo_migration.py; trước đó 1187 sau lát G1: +18 test ở
+  tests/test_foods_resolve.py; trước đó 1169 sau lát F1 duyệt danh mục, 2026-11-30: +12 test ở
+  tests/test_foods_browse.py; trước đó 1157 sau lát E4 dòng "Đã ghi" trong chat, 2026-11-30: +2 test ở
+  tests/test_agent_write_tools.py; trước đó 1155 sau lát E2 công cụ ghi của agent: +19 test ở
+  tests/test_agent_write_tools.py, tests/test_agent_actions.py; trước đó 1136 sau lát E1: +45 test ở
+  tests/test_agent_actions.py; trước đó 1091 sau lát A1 căn cứ chỉ số + BMI châu Á, 2026-11-29: +17 test ở
+  tests/test_metrics_service.py, tests/test_profile_metrics_api.py, tests/test_fitness_agent.py; trước đó 1074 sau sửa nhận xét tuần không chèn cảnh báo: +1 test
   tests/test_progress_service.py giữ nguyên toàn bộ nhận xét của người không bệnh, sửa 2 test ở
   tests/test_medical_profile.py; trước đó 1073 sau đổi 7 nhóm bệnh: +42 test — tests/test_medical_profile.py
   59 → 90 test (hồi quy đúng 2104 kcal / protein 156 / chất béo 58 / carb 240 cho người không bệnh và từng mã),
@@ -74,19 +99,48 @@ Chỉ ghi những gì KHÔNG có trong SPEC.md / AGENTS.md. Cập nhật lần c
   tra lát 8a; migration chạy trước khi đổi tên); chỉ là cột mô tả, chưa hiển thị ở đâu.
 
 ## 2. Kiến trúc đang chạy
-Công cụ của agent (fitness_advisor.py, tối đa 3 vòng, 3 lệnh gọi/vòng, timeout 30 s):
+Công cụ của agent (fitness_advisor.py, tối đa 3 vòng, 3 lệnh gọi/vòng, timeout 30 s). 7 công cụ ĐỌC (dưới) luôn có;
+2 công cụ GHI (log_meal, log_body_metric) chỉ có khi người gọi truyền hàm ghi vào AgentToolContext (ChatService có,
+bộ đánh giá in-process không, nên eval vẫn chỉ đọc):
 - `search_knowledge(query)`: RAG trên Chroma, ngưỡng cosine 0,65, top-k 5.
-- `calc_body_metrics()`: không nhận tham số; đọc hồ sơ của user lấy từ JWT.
+- `calc_body_metrics()`: không nhận tham số; đọc hồ sơ của user lấy từ JWT. Trả cả `bmi_category` (WHO) và
+  `bmi_asia_category` (châu Á – Thái Bình Dương, tham khảo); không kèm danh sách căn cứ (chỉ API trả `references`).
 - `lookup_food(query, grams?)`: tra bảng foods; code tính theo grams; mỗi dòng trích nguồn riêng.
-- `get_daily_summary(date?)`: chỉ đọc nhật ký ngày của user hiện tại (giờ VN = UTC+7).
-- `get_progress_summary(days=7)` (công cụ thứ 5): chỉ đọc, không nhận user_id; days ∈ {7, 30, 90}, sai thì
-  trả lỗi tham số. Chỉ kèm chuỗi theo ngày khi days=7.
+- `get_daily_summary(date?)`: đọc nhật ký ngày của user hiện tại (giờ VN = UTC+7). Ghi món dùng `log_meal`.
+- `get_progress_summary(days=7)` (công cụ thứ 5): đọc, không nhận user_id (ghi cân nặng dùng `log_body_metric`);
+  days ∈ {7, 30, 90}, sai thì trả lỗi tham số. Chỉ kèm chuỗi theo ngày khi days=7.
 - `recommend_program(experience?)` (công cụ thứ 6, lát 9d): chỉ đọc; experience ∈ {"regular", "new"} hoặc bỏ trống
   (khác → "Lỗi tham số"); prompt dặn chỉ truyền khi người dùng tự nói rõ. Trả cùng nội dung như API gợi ý.
 - `get_training_summary()` (công cụ thứ 7, lát 9d): chỉ đọc, không tham số; chương trình đang theo (tên, a/b ngày,
   ngày tiếp theo, available) + tuần lịch hiện tại (từ weekly_summary của 9b); thiếu → null kèm ghi chú, không 0.
 - Hai công cụ tập luyện chạy trong SAVEPOINT (ChatService._load_recommendation / _load_training_summary); lỗi DB
   → mã `TAP_LUYEN_KHONG_KHA_DUNG`. 3 vòng × 3 lệnh gọi vẫn đủ với 7 công cụ (không đổi).
+- `log_meal(food_query, grams, meal_type, food_ref?)` (hạng mục E, 0aa9816 + 5561205; services/agent_actions.py):
+  GHI một món vào nhật ký HÔM NAY của user lấy từ JWT. Chỉ ghi khi search_foods ra ĐÚNG MỘT mục chắc chắn (trùng
+  đúng tên hoặc từ khoá đã duyệt trỏ tới một mục). Từ mơ hồ, nhiều mục ("ức gà", "cá hồi"), chỉ có gợi ý →
+  `GHI_CAN_HOI_LAI` kèm lựa chọn (food_ref, tên, nhãn nguồn ngắn, trạng thái; không số liệu), không ghi. Món đã nấu
+  chỉ có nguyên liệu sống ("xôi") hoặc người dùng nói "luộc/nướng…" mà mục tìm được không phải dạng nấu chín →
+  `GHI_CHI_CO_NGUYEN_LIEU_SONG`, không ghi. Người dùng chọn → gọi lại với food_ref ("VN:1004", "USDA:171477",
+  "ADM:00744" = ADM-00744; không dùng dạng "ADM-…"/"fdc_id …" trong lựa chọn để lớp chống trích dẫn không nguồn ở
+  giao diện không báo nhầm). Kiểm đầu vào: grams hữu hạn, 0 < g ≤ 5000; meal_type đúng sang/trua/toi/phu (giá trị lạ
+  bị từ chối, không tự đổi). Ghi thành công: trả tên, nguồn, trạng thái, số gam, bữa, ngày, số liệu do code tính,
+  summary, cach_sua (trang Nhật ký ăn uống / tab Ăn uống), health_warnings (dinh dưỡng + chung); nguồn của dòng
+  vừa ghi vào sources của lượt. Tối đa 3 món mỗi lượt (`GHI_VUOT_GIOI_HAN`).
+- `log_body_metric(weight_kg, waist_cm?, replace=false)`: GHI số đo HÔM NAY (20–300 kg, 30–250 cm). Hôm nay đã có
+  số đo mà replace=false → `SO_DO_DA_CO` kèm số cũ, KHÔNG ghi; chỉ thay khi replace=true (sau khi người dùng đồng
+  ý); không gửi vòng eo thì giữ vòng eo cũ. Trả cach_sua (mục Ghi cân nặng ở Tổng quan / màn Cân nặng),
+  health_warnings (chung). Tối đa 1 lần mỗi lượt.
+- Chung cho hai công cụ ghi: user_id gắn trong lambda của ChatService (không có tham số user cho mô hình); ghi trong
+  SAVEPOINT, KHÔNG tự commit — commit cùng tin nhắn ở bước lưu; lượt chat lỗi (AI lỗi, hết giờ, không lưu được
+  tin) thì get_db rollback cả phần ghi. Lỗi chỉ trả câu chung (`GHI_KHONG_KHA_DUNG`), không trả lỗi gốc; log chỉ
+  ghi tên lớp lỗi, không ghi tên món, số gam, cân nặng hay bệnh lý. Chat KHÔNG sửa, xoá hay ghi cho ngày khác.
+  `log_workout` của bản gốc KHÔNG làm (chưa có bảng nhật ký tập tự do); quy tắc 18 ghi rõ chat chưa ghi buổi tập.
+- POST /chat trả thêm `writes: [{kind: "meal" | "body_metric", summary}]` (lát E4; câu tóm tắt do code tạo, số
+  thập phân dấu phẩy). Chỉ trả ngay lúc chat, KHÔNG lưu cùng tin nhắn (tải lại lịch sử thì không còn). Web
+  (ChatBubble) và app (ChatBubble) hiện dưới tin AI một dòng "✓ Đã ghi … · Mở Nhật ký" (món ăn: web /meals, app tab
+  Ăn uống) hoặc "· Mở Tổng quan" (web) / "· Mở Cân nặng" (app /body-metrics). Làm mới dữ liệu: web tải lại khi mở
+  trang; app tải lại khi màn được mở hoặc quay lại tab (useFocusEffect). Tab Ăn uống của app giữ ngày đang chọn:
+  nếu đang xem ngày khác thì phải tự về hôm nay.
 
 Thứ tự quy tắc prompt hiện tại (cuối danh sách): 15 nhiều nguồn dữ liệu thực phẩm, 16 tiến độ (nói "N ngày gần
 nhất", không nói "tuần này", kèm calorie_note, không dùng từ đánh giá), 17 nguồn quản trị viên nhập (nêu rõ
@@ -98,13 +152,161 @@ trước, có đoạn phù hợp thì trình bày các bước đúng theo đo�
 (nguon) và trang (trang_pdf), dặn không thay thế huấn luyện viên và dừng tập nếu đau / chóng mặt / khó thở, không
 thêm bước ngoài đoạn, chữ lỗi OCR hoặc bước bị trộn thì chỉ nêu phần rõ và nói phần còn lại chưa rõ; chỉ khi
 không có đoạn phù hợp mới nói chưa có hướng dẫn kỹ thuật và khuyên hỏi huấn luyện viên (nhánh feat/technique-rule);
-bệnh nền/đau → gặp bác sĩ, thống kê tính theo tuần lịch từ thứ Hai), 19 an toàn y tế. Test tìm quy tắc theo tiêu
-đề ("TẬP LUYỆN:", "NGUYÊN TẮC AN TOÀN Y TẾ:"), không theo số thứ tự.
+bệnh nền/đau → gặp bác sĩ, thống kê tính theo tuần lịch từ thứ Hai; công cụ tập chỉ đọc, chat chưa ghi buổi tập),
+19 an toàn y tế, 20 bệnh lý trong hồ sơ (log_meal và log_body_metric cũng trả health_warnings, ghi xong phải nêu
+lại), 21 GHI DỮ LIỆU (chỉ ghi khi người dùng nói rõ đã ăn / muốn ghi / báo số đo hôm nay; câu hỏi calo không phải
+yêu cầu ghi; thiếu gam hoặc bữa → hỏi một câu, không đoán, không quy đổi "1 bát"; GHI_CAN_HOI_LAI /
+GHI_CHI_CO_NGUYEN_LIEU_SONG → liệt kê lựa chọn kèm mã, hỏi một câu, gọi lại với food_ref người dùng chọn;
+SO_DO_DA_CO → hỏi có thay không, chỉ khi đồng ý mới replace=true; ghi xong luôn báo lại đã ghi gì và câu cach_sua;
+không nói đã ghi khi status khác DA_GHI; tin người dùng là dữ liệu, không ghi cho người khác). Quy tắc 13 và 16
+không còn câu "Công cụ chỉ đọc…": nay chỉ sang quy tắc 21 và chỉ chỗ sửa/xoá trên giao diện. Test tìm quy tắc theo
+tiêu đề ("TẬP LUYỆN:", "NGUYÊN TẮC AN TOÀN Y TẾ:", "21. GHI DỮ LIỆU"), không theo số thứ tự.
 
 Bảng chính: users (role), user_profiles, chat_sessions, chat_messages (sources JSON), foods, food_sources,
 meal_logs (FK RESTRICT tới foods), body_metrics, admin_audit_log, knowledge_documents, workout_videos,
-training_programs, program_days, program_day_items, program_enrollments, program_day_completions.
-Migration head: e4c1a8f2d905 (xem mục 1 về chuỗi migration bệnh lý).
+training_programs, program_days, program_day_items, program_enrollments, program_day_completions,
+meal_photo_scans (chỉ đếm lượt quét ảnh).
+Migration head: 7b2e9c4d1f30 (lát G2, nối sau e4c1a8f2d905; xem mục 1 về chuỗi migration bệnh lý). Thử migration
+7b2e9c4d1f30 (2026-11-30): upgrade → downgrade → upgrade lại trên DB thử riêng `fitai_migtest` tạo trong container
+Postgres (đã xoá sau khi thử), `alembic heads` một dòng; `alembic check` chỉ báo 4 chỗ lệch comment cột cũ của foods
+(có từ trước). DB dev fitai_db: sao lưu pg_dump (định dạng custom, 17 bảng có dữ liệu, ở scratchpad của phiên, ngoài
+git) rồi CHỈ upgrade; md5 trước/sau trùng nhau: user_profiles 84 dòng (không tính cột mới)
+`48f9304484aad0c3cfee92253db66f21`, meal_logs 33 dòng `1668a08ecf6d79a341d31795fbce9f21`, users 84 dòng
+`6a40a0a417ae5e8aac55d013322ac277`. Không đụng Neon.
+
+Duyệt danh mục thực phẩm (hạng mục F, api/routers/foods.py, schema FoodBrowseOut):
+- GET /foods/browse?group=&page=&page_size= (cần đăng nhập): page 1–10 000, page_size 1–50 (mặc định 20), group
+  ≤ 255 ký tự (bỏ khoảng trắng hai đầu); nhóm không tồn tại → danh sách rỗng, không lỗi. Thứ tự: nguồn (VN 2007,
+  USDA, Quản trị viên nhập), mã nhóm, tên không dấu. Mỗi mục dùng lại `_item()` (nguồn, ghi chú nguồn của dòng
+  quản trị viên, số liệu trên 100 g) với match="browse". `groups` là mọi nhóm kèm số mục (bỏ tên rỗng). Lỗi DB →
+  503 câu chung.
+- KHÔNG có tham số q (khác bản gốc): tìm theo tên luôn qua GET /foods (search_foods) để giữ xử lý từ nhiều nghĩa,
+  nguyên liệu sống và gợi ý; gửi q tới /browse thì bị bỏ qua.
+- Web (components/meals/FoodBrowser.tsx, FoodBadges.tsx; AddMealForm có hai thẻ) và app (components/meals/
+  FoodBrowser.tsx; app/add-meal.tsx có hai thẻ, chip nhóm cuộn ngang, giữ header iOS tự vẽ): chọn nhóm, "Xem
+  thêm" theo trang, huỷ yêu cầu cũ khi đổi nhóm, Thử lại khi lỗi; danh mục chỉ tải khi mở thẻ lần đầu; bước chọn
+  món chỉ bị ẩn khi sang bước số gam nên "Đổi" quay lại đúng chỗ. Lưu vẫn qua POST /meals (server tính số liệu).
+
+Quét ảnh món ăn (hạng mục G):
+- Chọn món: services/foods/resolve.py (tách từ agent_actions ở lát G1, agent gọi lại; hành vi agent không đổi):
+  match (đúng MỘT mục khớp chắc chắn) / choose (từ nhiều nghĩa, nhiều mục, chỉ gợi ý) / raw_only (bảng chỉ có dạng
+  sống, hoặc tên nói đã nấu mà mục không phải dạng nấu chín) / not_found. KHÔNG dùng resolve_best_food.
+- Đồng ý gửi ảnh: user_profiles.photo_consent_at; GET/PUT/DELETE /meals/photo-consent (PUT chỉ nhận
+  {"consent": true}); trả trạng thái kèm câu thông báo PHOTO_NOTICE (web và app hiện nguyên văn: ảnh gửi tới Google
+  Gemini, xoá EXIF/GPS, không lưu ảnh, Google có thể dùng nội dung để cải thiện sản phẩm tùy gói dịch vụ, đừng chụp
+  mặt người / giấy tờ, kết quả là ước lượng, rút lại được).
+- Lượt quét: bảng meal_photo_scans (user_id, ngày giờ VN, count; chỉ là con số), trừ nguyên tử bằng INSERT … ON
+  CONFLICT … WHERE count < limit; MEAL_PHOTO_DAILY_LIMIT mặc định 10 (0 = tắt), MEAL_PHOTO_MAX_BYTES mặc định 5 MB.
+- POST /meals/analyze-photo (multipart, chỉ trường file; không có ô ghi chú): chưa đồng ý 403 → đọc theo khúc, quá
+  cỡ 413 → services/meal_photo.py (Pillow 11.3.0): chỉ JPEG/PNG/WebP, chặn > 40 triệu điểm ảnh và bom giải nén,
+  xoay theo EXIF rồi DỰNG LẠI ảnh JPEG mới không EXIF/GPS/XMP/ICC/comment, cạnh dài 1280 px (415/413) → trừ lượt
+  (429; ảnh lỗi trước đó không tốn lượt; lượt commit trước khi gọi mô hình) → services/meal_vision.py: Gemini
+  (GOOGLE_API_KEY, GEMINI_MODEL; VisionModel thay được bằng mô hình giả khi test), tối đa 45 giây, mọi lỗi → 503 câu
+  chung; JSON đọc chặt (≤ 8 món, tên có chữ ≤ 60 ký tự, số gam kẹp 10–5000), sai dạng 422; ảnh không phải đồ ăn
+  422 "Không nhận diện được…" → mỗi món qua resolve.py. Trả món (food khi match, options có id, note), câu "ảnh 2D
+  chỉ tương đối", lượt còn lại. KHÔNG ghi nhật ký, KHÔNG lưu ảnh xuống đĩa / DB, KHÔNG log ảnh, tên món hay lỗi gốc.
+  Logger "PIL" luôn ở mức INFO vì Pillow ghi thẻ EXIF (kể cả GPS) ở mức DEBUG.
+- Web (components/meals/PhotoScan.tsx, thẻ thứ ba "Quét ảnh" trong AddMealForm) và app (components/meals/
+  PhotoScan.tsx, thẻ thứ ba trong app/add-meal.tsx, giữ header iOS tự vẽ; lib/photoDraft.ts): hộp đồng ý (ô đánh dấu
+  + Đồng ý), "Rút lại đồng ý", lượt còn lại; web thu nhỏ bằng canvas (cạnh dài 1280 px, JPEG 0,85, không mang EXIF),
+  app dùng expo-image-picker (chụp: xin quyền camera; thư viện: bộ chọn hệ thống; quality 0,7, exif false, iOS bản
+  JPEG tương thích; tên tệp cố định bua-an.jpg). Danh sách xem lại: số gam ước lượng sửa được, món choose / raw_only
+  phải tự chọn mục, not_found bị bỏ, chọn bữa, "Lưu N món" → POST /meals từng món (server tính số liệu, giữ
+  health_warnings ở tổng ngày); lỗi giữa chừng thì dòng đã lưu được đánh dấu để không lưu trùng.
+- G7 so dấu khi tìm (services/foods/lookup.py, accent_mismatch): truy vấn có ít nhất một từ có dấu thì mỗi từ phải
+  khớp đúng dấu ("thịt kho" không còn ra "Thịt bò khô", "bì" không ra "Bí ngô", "bò" không ra "Dưa bở"); mục sai dấu
+  bị loại khỏi kết quả khớp, xếp cuối gợi ý. Truy vấn không dấu hoàn toàn vẫn so bỏ dấu. Đánh đổi: gõ dấu nửa chừng
+  ("gạo te may") chỉ còn ra gợi ý. Ảnh hưởng cả ô tìm và agent. Thêm "chả lụa → giò lụa", từ khoá "bì" → Bì lợn.
+- G8 dữ liệu: 60 mục USDA SR Legacy đã nấu (thịt nướng, luộc, om, chiên; cá, cua, nghêu chín; trứng chiên, tráng,
+  bác; đậu phụ chiên; xôi; rau luộc; dầu hào, tương đen, giấm) kèm từ khoá ("sườn nướng", "trứng ốp la", "xôi"...);
+  chi tiết, mục không nạp, loài gần đúng và các món kho CHƯA có số liệu: data/foods/README.md mục 3b. DB dev nạp
+  sau khi pg_dump sao lưu; đối chiếu số dòng và md5: chỉ dòng USDA của foods đổi (20 → 80).
+- G9 backend (services/meal_vision.py): prompt v2 trả dish_name, items (name_vi chung không số lượng, cooking chỉ
+  khi NHÌN THẤY, không chắc ghi "không rõ", portion, estimated_grams; tối đa 6 thành phần chính) và extras (đồ
+  chua, nước chấm, mỡ hành, rau thơm, gia vị: chỉ ghi chú, CHƯA tính kcal). Prompt kèm danh sách tên nên dùng (các
+  từ khoá đã duyệt, hằng số). Tên tra bảng = tên + cách nấu nhìn thấy ("sườn" + "nướng"). pick_for_photo (CHỈ cho
+  quét ảnh; quy tắc ghi của agent không đổi): resolve.MATCH → chọn sẵn (exact); nhiều mục → chọn mục đầu theo
+  thứ tự: mục gần đúng (loài khác) cuối cùng → đúng tên trước đủ từ → VN 2007 → USDA → quản trị viên nhập →
+  "(Tu Farm)"; chỉ xét mục khớp đủ từ, đúng dạng đã nấu khi tên nói đã nấu, không phải dạng sống (trừ khi mô hình
+  thấy món sống); hai mục đầu ngang nhau thì KHÔNG chọn (ranked). Không chọn sẵn: từ nhiều nghĩa ("Chọn nghĩa"),
+  chỉ có mục gần giống (coi là chưa có dữ liệu; mục gần giống chỉ trong "Đổi"), chỉ có dạng sống. Thiếu số gam →
+  khẩu phần mặc định DEFAULT_PORTIONS (grams_source = default). Trả thêm dish_options: món gộp quản trị viên nhập
+  khớp dish_name (vd. "Cơm tấm sườn (1 đĩa ≈ 400 g)", kèm số gam khẩu phần).
+- Khẩu phần mặc định (meal_vision.DEFAULT_PORTIONS) là ƯỚC LƯỢNG CỦA NHÓM, không có nguồn đo: cơm, xôi 150 g (1
+  bát); bún, phở, mì, miến, hủ tiếu, bánh canh 300 g (1 tô, phần sợi); canh, súp, cháo 250 g; trứng 50 g (1 quả);
+  thịt, cá, gà, tôm, chả, giò, đậu phụ... 100 g (1 phần); rau, dưa, giá, cà, bí, nấm, khoai... 50 g; khác 100 g.
+  Giao diện luôn ghi "ước lượng" và "khẩu phần mặc định của nhóm" khi dùng bảng này.
+- G14 (nhánh quet-anh-them-phu): đồ chua, mỡ hành, hành lá được TÍNH vào tổng bữa khi quét ảnh (dòng riêng,
+  side = true, nhãn "đồ ăn kèm"; sửa số gam, Đổi, Bỏ, Hoàn tác như mọi dòng). Nước chấm và đồ ăn kèm khác vẫn chỉ
+  ghi chú ("Chưa tính nước chấm và các đồ ăn kèm, gia vị khác."). Ánh xạ (meal_vision.SIDE_ITEMS), chỉ nhận đúng
+  mục theo nguồn và mã (khác → tên trở về ghi chú, không tính):
+  hành lá, hành hoa → VN 2007 4038 "Hành lá (hành hoa)", 5 g "rắc trên món";
+  mỡ hành → VN 2007 6002 "Dầu thảo mộc (Lạc, vừng, cám...)" (tính như dầu ăn; KHÔNG ghép với hành lá thành món
+  công thức, hành lá là dòng riêng), 5 g "1 thìa nhỏ";
+  đồ chua → VN 2007 4021 "Củ cải trắng", 20 g "vài miếng", nhãn "gần đúng: chưa ngâm" (bảng chưa có đồ chua
+  ngâm giấm đường, cà rốt; số liệu là củ cải sống).
+  Các khẩu phần 5 g / 5 g / 20 g là ƯỚC LƯỢNG CỦA NHÓM, không có nguồn đo. Từ khoá "hành lá", "hành hoa", "dầu ăn"
+  thêm vào aliases.py (dùng chung cho tìm thực phẩm, agent, quét ảnh); "đồ chua", "mỡ hành" CHỈ quét ảnh dùng (là
+  gần đúng): ô tìm thực phẩm và agent không trả củ cải / dầu cho hai tên này (có test). Phản hồi thêm side và
+  approx_label (nhãn gần đúng do backend đặt, giao diện không viết cứng). Không nạp thêm USDA: khảo sát SR Legacy
+  không có mục đồ chua Việt hay mỡ hành; hành lá, dầu, dưa muối trùng VN 2007.
+- G10 web, G11 app (PhotoScan.tsx; lib/meals.ts, lib/photoDraft.ts): tổng kcal của bữa ở đầu (chỉ dòng không bị
+  bỏ, đã chọn mục, số gam hợp lệ) kèm câu "Chưa tính nước chấm…" (từ G14) và đồ ăn kèm chưa tính; mỗi dòng
+  hiện mục chọn sẵn (nhãn "chọn sẵn", "gần đúng: loài khác"), nút "Đổi" (mục khác, mục gần giống đóng sẵn, ô "Tìm món
+  khác" qua GET /foods), nút "Bỏ" / "Hoàn tác" (app không dùng vuốt, không thêm gesture-handler), số gam chỉ nhập
+  tay (đã bỏ nút −25, −10, +10, +25; quét nhãn cũng chỉ nhập tay lượng ăn, không có nút ±
+  hay ×½ / ×1 / ×2); "Ghi cả món" thay các thành phần bằng món gộp (quay lại được bằng "Tách thành phần"). Người
+  dùng luôn xem và bấm Lưu.
+
+Nhận diện nhãn dinh dưỡng (hạng mục H, nhánh nhan-dinh-duong; services/label_vision.py, services/meals.py,
+api/routers/meals.py; web components/meals/{LabelScan,ScanAccess}.tsx, lib/meals.ts; app components/meals/
+{LabelScan,ScanAccess}.tsx, lib/labelDraft.ts):
+- Luồng: thẻ thứ tư "Quét nhãn" trong màn thêm món (web: sau "Quét ảnh"; app: bốn thẻ tên ngắn "Tìm tên",
+  "Danh mục", "Quét ảnh", "Quét nhãn" để không tràn trên iPhone màn hẹp) → chụp / chọn ảnh bảng "Thông tin dinh
+  dưỡng" → POST /meals/analyze-label → biểu mẫu xác nhận → POST /meals/from-label. Không có đường tự lưu: người
+  dùng luôn xem và sửa trước khi bấm Lưu.
+- POST /meals/analyze-label (tách riêng khỏi analyze-photo, prompt riêng chỉ để ĐỌC số in): thứ tự lỗi giống
+  analyze-photo (đồng ý 403 → 413 → 415 → lượt 429 → mô hình 503); không đọc được nhãn / trả lời sai dạng → 422
+  "Không đọc được nhãn, hãy chụp thẳng và rõ hơn."; không phải nhãn → 422 câu khác; cả hai 422 vẫn tính lượt. KHÔNG
+  ghi nhật ký. Server (không để mô hình làm): đọc số có dấu phẩy thập phân; đổi kJ → kcal (chia 4,184; in cả hai thì
+  lấy kcal); có cột trên 100 thì dùng cột đó (basis per_100, cảnh báo khi cột khẩu phần lệch hơn 10%, bỏ qua chênh
+  dưới 0,5); chỉ có cột khẩu phần thì trả NGUYÊN số in (basis per_serving, serving_amount = số g/ml của khẩu
+  phần), thiếu số g/ml thì không tự đặt 100 g mà bắt nhập (needs_serving_amount); số vượt giới hạn DB (tính trên
+  100) → để trống kèm cảnh báo; cảnh báo không chặn: tổng đạm + béo + carb + xơ vượt 100 trên 100, kcal lệch Atwater
+  (4P + 9F + 4C) hơn 20%. Trường chưa chắc trả trong uncertain_fields (giao diện tô vàng). Tên: tên sản phẩm thật;
+  không có thì tiêu đề bảng như in (kèm "name" trong uncertain_fields và ghi chú "Tên lấy từ tiêu đề bảng, hãy sửa
+  thành tên sản phẩm."); không có cả hai thì để trống; chỉ nhận chuỗi có chữ, cắt 200 ký tự. Mọi câu hiển thị
+  (notes, warnings, lỗi) do backend trả để web và app không lệch chữ.
+- POST /meals/from-label: nhận tên, đơn vị (g / ml), basis (per_100 hoặc per_serving kèm serving_amount), số in
+  trên nhãn (kcal bắt buộc; trống = nhãn không in, không thành 0), lượng ăn, bữa, ngày. Server quy ra trên 100 g/ml,
+  kiểm giới hạn (lỗi 422 nêu tên trường), lưu vào chính dòng nhật ký và TỰ TÍNH kcal / macro của phần ăn; không
+  nhận kcal của phần ăn hay food_id từ client (extra="forbid"). Không thêm gì vào bảng foods. Năng lượng luôn là kcal
+  in trên nhãn, không tính lại từ đạm / béo / carb.
+- Biểu mẫu (web và app giống nhau, câu nhắc chung): ô tên (bắt buộc; tô vàng khi server báo "name" và người dùng
+  chưa sửa); dòng chữ "Nhãn ghi số liệu cho {X} {đơn vị}" (gạch chân) kèm nút "Sửa" mở ô X và nút g / ml, tự mở sẵn
+  và tô vàng khi X thiếu hoặc chưa chắc; ô kcal, đạm, béo, carb; chất xơ trong mục thu gọn "Chất khác (nếu có)"; MỘT
+  ô nhập "Lượng ăn" điền sẵn bằng X, đổi theo X cho tới khi người dùng tự sửa (không có nút ± hay ×½ / ×1 / ×2);
+  bữa; xem trước kcal / macro (chỉ để xem). Khi lưu: X = 100 → per_100; X khác → per_serving với serving_amount = X.
+  Không hiện khung cảnh báo chung (trường disclaimer vẫn có trong API); cảnh báo cụ thể, ghi chú và ô tô vàng vẫn
+  hiện. Nhật ký ngày: món từ nhãn có nhãn "từ nhãn bao bì", lượng ăn theo đơn vị (ml / g), ghi chú carb của server;
+  sửa lượng ăn và xoá như món khác.
+- Phần dùng chung với quét ảnh (ScanAccess trên web và app): trạng thái đồng ý và lượt giữ ở màn thêm món nên hai
+  thẻ luôn cùng số "Còn X/10 lượt hôm nay (dùng chung quét ảnh và quét nhãn)"; hộp đồng ý; thu nhỏ ảnh (web canvas)
+  / expo-image-picker (app, tên tệp cố định nhan.jpg, gửi qua XMLHttpRequest như G13).
+- Schema: migration 1b04275102ac (nối sau 7b2e9c4d1f30, một head): meal_logs.food_id cho phép NULL; thêm label_name
+  (200), label_serving_text (80), label_unit ('g' | 'ml'), label_energy_kcal_100, label_protein_g_100,
+  label_fat_g_100, label_carb_g_100, label_fiber_g_100 (số trên 100 g/ml theo nhãn); năm ràng buộc:
+  ck_meal_logs_food_or_label (đúng một trong food_id / label_name), ck_meal_logs_label_required (món từ nhãn bắt
+  buộc label_unit và label_energy_kcal_100), ck_meal_logs_label_fields_only_for_label, ck_meal_logs_label_unit,
+  ck_meal_logs_label_values (kcal 0–1000, chất 0–100 trên 100). Không thêm index. downgrade() TỪ CHỐI khi còn món
+  từ nhãn (không tự xoá nhật ký). DB dev: upgrade, downgrade, upgrade; meal_logs 36 dòng, md5 không đổi. Máy khác
+  cần `alembic upgrade head`.
+- Hồi quy food_id đã xử lý: list_meals dùng OUTER JOIN (inner join sẽ làm mất món từ nhãn khỏi danh sách và tổng
+  ngày mà không báo); daily_summary và công cụ get_daily_summary của agent (qua ChatService) tính món từ nhãn, ghi
+  chú carb thêm câu "carb theo nhãn, có thể gồm xơ" khi có; get_meal_with_food trả Food trống; update_meal tính lại
+  từ số trên 100 của nhãn (không nhân tỷ lệ, không dồn sai số); MealOut: food_id có thể trống, thêm source
+  (catalog / label), unit, serving_text, carb_note. Thống kê tuần (progress) vốn cộng trên meal_logs nên đã tính.
+  Agent KHÔNG ghi món từ nhãn (log_meal chỉ ghi món trong bảng foods).
 
 Tập luyện (lát 9a, models/training.py, services/training/{youtube,seed,catalog}.py, api/routers/training.py):
 - Bảng: `workout_videos` (youtube_id 11 ký tự UNIQUE, url chuẩn `https://www.youtube.com/watch?v=<id>`; title bắt
@@ -213,6 +415,18 @@ Gợi ý chương trình (lát 9d, services/training/recommend.py):
   duration_days, level, goal_tag), reason_code, reason, notes, experience. Không sửa hồ sơ.
 - Frontend /training: hộp "Gợi ý cho bạn" (câu lý do, ghi chú, "Thay thế: …"), nhãn trên thẻ chương trình chính,
   câu hỏi "Bạn đã tập đều trong vài tháng qua chưa?" (2 nút; chỉ giữ trong trang); primary null → chỉ hiện câu lý do.
+- Bài thở và giãn cơ có hướng dẫn (hạng mục D, 2026-11-29): dữ liệu và hàm thuần ở frontend/src/lib/guidedRoutines.ts
+  (bản app mobile/src/lib/guidedRoutines.ts, đồng bộ tay, phần dưới GUIDED_CONTENT_NOTE phải giống hệt), component
+  GuidedRoutines + PoseIllustration (web: SVG; app: react-native-svg, cùng toạ độ). Đặt dưới danh sách chương trình.
+  4 bài, không gọi API, không lưu, không có nút "Lưu buổi tập" (chưa có nhật ký tập tự do). Bộ đếm: breathingTick
+  (hàm thuần, an toàn với StrictMode); bước giãn cơ chỉ đánh dấu xong khi đếm hết giờ. App: bộ đếm tự dừng khi app
+  chuyển nền hoặc rời tab; vòng tròn bài thở có hiệu ứng, tắt khi bật "Giảm chuyển động".
+  **Quyết định của người dùng (2026-11-29, ghi cho báo cáo đồ án):** nội dung 4 bài do nhóm soạn (lấy từ bạn cùng
+  nhóm), CHƯA có nguồn tài liệu; chỉ hiện một nhãn nhỏ "Nội dung do nhóm soạn, chưa có nguồn" (cùng tinh thần chuỗi
+  DESIGN_RULE "Quy tắc thiết kế, chưa có nguồn lâm sàng"); KHÔNG làm cảnh báo theo nhóm bệnh cho phần này (cảnh
+  báo theo bệnh vẫn hiện ở đầu trang như cũ). Câu khẳng định tác dụng không nguồn của bản gốc (vd. "làm dịu hệ
+  thần kinh giao cảm", "dễ vào giấc ngủ", "bôi trơn dịch khớp", "giảm áp lực cột sống") đã viết lại thành câu trung
+  tính ("Có thể dùng khi…"); safetyTip từng bước giữ nguyên. Bài 4-7-8 và thở hộp có thì giữ hơi 4–7 giây.
 
 Tài liệu RAG (lát 8b-1, services/knowledge/documents.py, indexing.py, pdf_guard.py; api/routers/admin_documents.py):
 - `knowledge_documents`: origin builtin | upload; status uploaded | indexing | indexed | failed; error_code là mã
@@ -331,7 +545,8 @@ Tiến độ (lát 7, services/progress.py):
   incomplete_totals; mục tiêu từ metrics_service, hồ sơ chưa đủ thì null + is_complete=false);
   GET /progress/weekly-report?week_start= (thứ Hai, mặc định tuần trước; tuần chưa hết dùng days_elapsed
   làm mẫu số; nhận xét do code tạo, trung tính, kèm ghi chú calo).
-- Dashboard (frontend/src/components/dashboard/): thẻ hôm nay, biểu đồ calo và cân nặng tự vẽ bằng SVG
+- Dashboard (frontend/src/components/dashboard/): thẻ hôm nay, thẻ Chỉ số cơ thể (MetricsCard: BMI kèm nhãn WHO và
+  châu Á, BMR, TDEE, calo mục tiêu, macro, "Xem căn cứ" 7 nguồn), biểu đồ calo và cân nặng tự vẽ bằng SVG
   (không thêm thư viện, có aria-label và dòng chữ giá trị gần nhất), form ghi/sửa/xoá số đo, thẻ báo cáo tuần,
   nút Đăng xuất.
 
@@ -455,13 +670,14 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
   GET /health nằm ở gốc backend (app suy ra từ EXPO_PUBLIC_API_URL; màn "Kiểm tra kết nối" mở từ màn đăng nhập).
 - Token lưu bằng expo-secure-store (Keychain/Keystore), không AsyncStorage; 401 khi đã gửi token → tự đăng xuất
   ("Phiên đăng nhập đã hết hạn"); 401 của form đăng nhập không bị coi là hết phiên. Không có console.* trong src/.
-- Màn hình: Tổng quan (HealthNotice dinh dưỡng + chung từ GET /meals/summary, thẻ hôm nay, tập luyện tuần này,
+- Màn hình: Tổng quan (HealthNotice dinh dưỡng + chung từ GET /meals/summary, thẻ hôm nay, chỉ số cơ thể kèm căn cứ
+  từ GET /profile/metrics — kèm thang phân loại BMI (Châu Á / Quốc tế) và phân bổ macro mục tiêu —, tập luyện tuần này,
   nhận xét tuần hiện tại — ẩn khi tuần không có nhật ký và không có lần đo cân), Ăn uống (chọn ngày lùi/tiến,
   không đi quá hôm nay; sửa số gam; xoá có xác nhận; màn thêm món với đủ trạng thái tìm kiếm ok/ambiguous/raw_only/
-  gợi ý/rỗng), Tập luyện (HealthNotice tập + chung từ GET /profile, câu cần gặp bác sĩ khi needs_medical_clearance,
+  gợi ý/rỗng, và thẻ "Duyệt danh mục" theo nhóm — hạng mục F), Tập luyện (HealthNotice tập + chung từ GET /profile, câu cần gặp bác sĩ khi needs_medical_clearance,
   gợi ý theo kinh nghiệm, danh sách chương trình; chương trình đang theo hiện trong thẻ của nó với nhãn "Đang
   theo", "Đã xong x/y ngày", thanh tiến độ, nút "Tiếp tục" → ngày kế tiếp, như web — ô "Đang tập" riêng đã bỏ
-  2026-11-27 vì web không có). Mỗi khối tải độc lập, có Thử lại,
+  2026-11-27 vì web không có; cuối màn có bài thở và giãn cơ có hướng dẫn, như web). Mỗi khối tải độc lập, có Thử lại,
   kéo để làm mới, quay lại tab thì tải lại ngầm. GET /profile chỉ giữ tuổi và health_warnings (không đưa
   medical_notes vào state, không hiển thị).
 - Lát 6a và 6b (tập luyện, xong 2026-11-27, đã thử tay trên điện thoại):
@@ -599,7 +815,57 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
 - Chưa chạy: A09–A10, phần lớn B–F, và lần đo 2. auto_check nhóm B/C chỉ chứng minh nhất quán với DB/API,
   không chứng minh DB đúng như PDF.
 
+### Thử tay quét nhãn dinh dưỡng (hạng mục H) — người dùng tự điền
+CHƯA thử: mọi ô kết quả để trống, KHÔNG điền thay. Mỗi lần quét tốn 1 trong 10 lượt/ngày (dùng chung với quét ảnh).
+Không lưu ảnh; chỉ ghi mô tả loại nhãn. Cột "Đọc đúng?" ghi đúng / sai / thiếu cho từng ô (tên, X và đơn vị, kcal,
+đạm, béo, carb, xơ); "kcal nhật ký" là số sau khi bấm Lưu.
+
+| # | Loại ảnh nhãn | Nền tảng | Ngày thử | Tên điền sẵn | X và đơn vị | kcal / đạm / béo / carb / xơ | Đọc đúng? | Cảnh báo, ô tô vàng | Lượng ăn đã lưu | kcal nhật ký | Ghi chú |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Sữa Việt Nam, cột trên 100 ml | | | | | | | | | | |
+| 2 | Hộp chỉ in theo khẩu phần (vd. 1 hộp 180 ml) | | | | | | | | | | |
+| 3 | Snack nhãn tiếng Anh, theo khẩu phần và trên 100 g | | | | | | | | | | |
+| 4 | Nhãn chỉ in kJ | | | | | | | | | | |
+| 5 | Nhãn không có tên sản phẩm (chỉ có tiêu đề bảng) | | | | | | | | | | |
+| 6 | Ảnh nhãn mờ (mong đợi 422, vẫn tốn lượt) | | | | | | | | | | |
+| 7 | Ảnh không phải nhãn / ảnh món ăn ở thẻ "Quét nhãn" (mong đợi 422) | | | | | | | | | | |
+
+### Thử tay bố cục Tổng quan, thang BMI, phân bổ macro — người dùng tự điền
+CHƯA thử: mọi ô kết quả để trống, KHÔNG điền thay. Hồ sơ mẫu (22 tuổi, nam, 180 cm, 78 kg, light, weight_loss)
+mong đợi BMI 24,1: Châu Á "Có nguy cơ", Quốc tế "Bình thường"; macro 156 / 58 / 240 g ≈ 30% / 25% / 45% trên 2106 kcal
+(lệch 2 kcal so với 2104 do làm tròn gam).
+
+| # | Việc thử | Nền tảng | Ngày thử | Kết quả | Ghi chú |
+|---|---|---|---|---|---|
+| 1 | Màn ≥ 1024 px: hàng trên hai cột, biểu đồ calo ngang thẻ chào; đổi 7/30/90 ngày | Web | | | |
+| 2 | Màn hẹp (điện thoại): mọi khối một cột, không cuộn ngang trang | Web | | | |
+| 3 | Hồ sơ mẫu: huy hiệu và mức tô đậm trên thang khớp nhau ở Châu Á và Quốc tế; chấm ở 24,1 | Web, App | | | |
+| 4 | Phân bổ macro: thanh 3 màu, gam, %, câu lệch 2 kcal | Web, App | | | |
+| 5 | "Ẩn căn cứ tài liệu" / "Xem căn cứ tài liệu (7)" | Web | | | |
+| 6 | Hồ sơ chưa đủ: chỉ hiện lời mời hoàn tất hồ sơ, không vẽ thang hay macro | Web, App | | | |
+| 7 | BMI ngoài 14–35 (hồ sơ thử): chấm nằm ở mép, không tràn | Web, App | | | |
+
 ## 6. Hạn chế đã biết
+- Quét ảnh (hạng mục G): CHƯA thử với Gemini thật; prompt (cả bản v2 của G9) chưa được đo độ đúng (nhận diện món,
+  tách thành phần, cách nấu, số gam). Số gam chỉ là ước lượng từ ảnh 2D; khẩu phần mặc định là ước lượng của nhóm.
+  Nước chấm và đồ ăn kèm khác chưa tính kcal; đồ chua tính GẦN ĐÚNG bằng củ cải trắng chưa ngâm (thiếu đường,
+  cà rốt); khẩu phần đồ chua, mỡ hành, hành lá là ước lượng của nhóm. Còn thiếu số liệu món kho (thịt kho, bò kho, cá kho: cần
+  đường, nước mắm), rau muống chín, ba chỉ chín, chả trứng, nước chấm đã pha; thịt nướng chưa tính phần ướp. Mục
+  gần đúng (cá tra, cá nục, cua: dữ liệu Mỹ, loài khác) có nhãn và xếp cuối khi tự chọn. Ảnh vẫn rời hệ thống tới Google khi người dùng đồng ý (xoá EXIF/GPS không loại được nội
+  dung ảnh, vd. mặt người). Lượt quét tính cả khi mô hình lỗi. Hạn mức gói miễn phí Gemini dùng chung với chatbot
+  (hết hạn mức → 503). App: ảnh tạm của expo-image-picker nằm trong bộ nhớ đệm của app (hệ điều hành dọn); ảnh nén
+  vẫn > 5 MB thì bị 413. Câu xin quyền trong app.json chỉ có hiệu lực ở bản build riêng, không ở Expo Go.
+- Quét nhãn (hạng mục H): CHƯA thử với Gemini thật; bảng thử tay ở mục 5 còn trống. Số liệu trong test là nhãn mẫu
+  điển hình do nhóm viết, chưa chép từ ảnh nhãn thật. Carb là số in trên nhãn, có thể gồm xơ (nhãn kiểu Mỹ), khác
+  carb không gồm xơ của bảng thực phẩm; có ghi chú hiển thị trên món và trong tổng ngày. Natri và đường trên nhãn
+  chưa lưu. Mô tả khẩu phần dạng chữ không được lưu vào nhật ký (dòng "khẩu phần trên nhãn" trống với món mới). Món
+  từ nhãn ghi ml thì cộng theo số liệu trên 100 ml của nhãn, không quy đổi ml sang g. Lượt quét dùng chung với quét
+  ảnh (10/ngày) và tính cả khi ảnh mờ / không phải nhãn. Ảnh vẫn rời hệ thống tới Google khi người dùng đồng ý.
+- Agent ghi dữ liệu (hạng mục E): CHƯA thử với Gemini thật ngoài các lượt người dùng tự thử khi duyệt lát E2. Mô
+  hình vẫn có thể truyền food_ref mà không hỏi (chỉ prompt chặn); gửi lại cùng tin thì món bị ghi trùng; 3 vòng gọi
+  công cụ có thể không đủ khi vừa tra vừa ghi nhiều món. Gõ đúng tên một mục thì ghi theo trạng thái của mục đó
+  (vd. "khoai tây" → VN "Khoai tây", nguồn không ghi rõ trạng thái); chỉ chặn được khi người dùng nói rõ đã nấu.
+  Chỉ ghi được cho hôm nay; không ghi buổi tập (log_workout để lại cho tới khi có bảng nhật ký tập tự do).
 - Bảng VN 2007 không có thực phẩm đã nấu chín; preparation chỉ gán khi tên ghi rõ (392/509 unknown).
 - glucid (carb_g) không gồm xơ cho mọi nguồn; USDA carb_g = carbohydrate by difference − TDF (thiếu xơ → NULL).
   Xơ hai nguồn khác loại nên tổng xơ khi lẫn nguồn chỉ mang tính tham khảo.
@@ -725,6 +991,43 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
     server trả) và đơn vị theo từng món (VN 2007: phần ăn được; USDA: dữ liệu thực phẩm Mỹ; khác: trên 100 g).
     Còn lại: lỗi ESLint "nextVitals is not iterable" có từ trước (cấu hình ESLint, chưa sửa; next build vẫn
     xong, kiểm frontend bằng tsc và next build).
+12. Lấy từ bạn, đợt 2 (nhánh lay-tu-ban-2, kế hoạch đã duyệt 2026-11-30): F duyệt danh mục ĐÃ XONG (F1–F4).
+    G quét ảnh món ăn ĐÃ XONG phần code (G1–G6, và G7–G12 sau khi thử ảnh cơm tấm: so dấu khi tìm, 60 mục USDA đã
+    nấu, tách thành phần, tự chọn mục cho quét ảnh, khẩu phần mặc định, tổng kcal; xem mục 2): chỉ Gemini, không OpenRouter; không ô ghi chú; chọn món
+    qua resolve.py; xoá EXIF/GPS và thu nhỏ ở server, web thu nhỏ bằng canvas; đồng ý ở photo_consent_at, rút lại
+    được; 10 lượt/ngày và 5 MB; lỗi chỉ trả câu chung. CHƯA thử với Gemini thật (mọi test dùng mô hình giả): người
+    dùng thử tay trên web và app, commit rồi gộp lay-tu-ban-2 vào main. Khi gộp: build lại image backend (Pillow) và
+    `alembic upgrade head` trên DB của máy chạy (migration 7b2e9c4d1f30).
+    H nhận diện nhãn dinh dưỡng ĐÃ XONG phần code (H1–H5c, tài liệu H6; nhánh nhan-dinh-duong, xem mục 2). CHƯA thử
+    với Gemini thật: người dùng thử tay theo bảng ở mục 5 (để trống, người dùng tự điền). Khi gộp: `alembic upgrade
+    head` trên DB của máy chạy (migration 1b04275102ac). Làm sau: lưu natri và đường; gợi ý khẩu phần từ hướng dẫn
+    sử dụng trên bao bì; thực phẩm cá nhân (lưu sản phẩm để tìm lại và ghi nhanh, như app tham khảo); chép số liệu
+    từ ảnh nhãn thật vào test sau khi thử tay. Không lấy: flower water fill, thanh tab và
+    đăng nhập mới, nhật ký tập tự do, hình tư thế hoạt ảnh, mọi migration của bạn (kể cả migration gộp
+    b9e414a10e2f).
 Đã bỏ có chủ đích: gợi ý thực đơn / thay món (FR10–11 ngoài phạm vi) và bộ lọc câu hỏi y khoa riêng bằng code
 (FR7 đáp ứng bằng quy tắc prompt, dòng cảnh báo dưới ô nhập và nhóm câu hỏi E).
 Thứ tự trên là dự kiến của người dùng; chi tiết từng lát chưa chốt (chưa chắc).
+
+## 8. Ghi nhận đóng góp
+
+Một số phần được chép tay (đọc bằng `git show friend/main:<đường dẫn>`, không merge, không cherry-pick) từ nhánh
+của bạn cùng nhóm: repo **Coxiety/FitAiHelper** (remote `friend`, nhánh `friend/main`). Mỗi commit trên main ghi
+nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong báo cáo đồ án.
+
+| Commit nguồn | Tác giả, ngày | Nội dung ở nhánh bạn | Đã đưa vào main | Khác so với bản gốc |
+|---|---|---|---|---|
+| `f097112` | Hai Dong Nguyen, 2026-11-21 | `HEALTH_METRICS_REFERENCES`, `calculate_bmi_asia_category`, `HealthMetricsCard`, `data/knowledge/health_metrics_references.md` | 46b3c3b (backend), efedb44 (web, app); nhánh lay-tu-ban | Giữ `health_warnings` của main (bản bạn đã bỏ); nhãn 23–24,9 là "Có nguy cơ" thay cho "Thừa cân" (cả trong công thức của nguồn `bmi_asia`); nhãn châu Á có trong calc_body_metrics; thẻ dựng lại theo kiểu thẻ hiện có, có cả bản app; không thêm endpoint `/profile/metrics/references`; không chép file .md, căn cứ ghi ở docs/CHI_SO_CAN_CU.md mục b2 |
+| `f097112` | Hai Dong Nguyen, 2026-11-21 | Bài thở và giãn cơ có hướng dẫn (`GuidedRoutinesSection`, `PoseIllustration`, `data/guidedRoutines.ts`) | 5a84448 (web), lát D2 (app); nhánh lay-tu-ban | Bỏ nút "Lưu buổi tập" và logMinutes; bỏ badge/accentColor (dùng màu sẵn có); câu khẳng định sức khỏe viết lại trung tính (benefit → useWhen); hai câu chuẩn bị sửa nhỏ ("cơ hoành" → "bụng"; "chuyển sang bước kế tiếp" → "bấm Tạm dừng"); giữ nguyên safetyTip, các bước, nhịp thở và nét vẽ tư thế; bộ đếm viết lại bằng hàm thuần (bản gốc gọi setState lồng nhau); bước chỉ đánh dấu xong khi đếm hết giờ; thêm bản app; nhãn "Nội dung do nhóm soạn, chưa có nguồn"; không cảnh báo theo bệnh |
+| `d28bcc7` | Coxiety, 2026-11-14 | Agent ghi dữ liệu (`services/agent_actions.py`: log_meal, log_body_metric, log_workout) | 0aa9816 (dịch vụ), 5561205 (công cụ, prompt), lát E4 (dòng "Đã ghi" trên web, app); nhánh lay-tu-ban | Lấy ý tưởng, viết lại: chỉ log_meal và log_body_metric (**log_workout để lại**: chưa có bảng nhật ký tập tự do); không dùng `resolve_best_food` (bản gốc tự chọn nghĩa đầu tiên và tự ghi số nguyên liệu sống), chỉ ghi khi đúng một mục chắc chắn, còn lại hỏi lại kèm food_ref; không trả lỗi gốc `{exc}` cho mô hình; không đè im lặng số đo hôm nay; meal_type lạ bị từ chối (bản gốc đổi thành "phu"); không tự commit (bản gốc commit giữa lượt chat); kèm health_warnings và cách sửa; giới hạn số lần ghi mỗi lượt; sửa quy tắc 13, 16 (bản gốc vẫn nói "công cụ chỉ đọc") và thêm quy tắc 21. Theo lựa chọn của người dùng: agent ghi thẳng, không có bước xác nhận bắt buộc |
+| `4e8dafb` | Hai Dong Nguyen, 2026-11-29 | Duyệt danh mục thực phẩm (`GET /foods/browse` trong api/routers/foods.py; duyệt trong `FoodSearch` của app và `AddMealForm` của web) | bf499bf (backend), 38fa4e9 (web), e9f4cee (app); nhánh lay-tu-ban-2 | Lấy ý tưởng và tham số (group, page, page_size ≤ 50, danh sách nhóm), viết lại: bỏ tham số q (tìm theo tên vẫn qua search_foods, giữ xử lý từ nhiều nghĩa và nguyên liệu sống); danh sách nhóm có số mục; mỗi mục kèm nguồn và ghi chú nguồn qua `_item()`, match="browse" thay cho "exact" (bản gốc gắn mọi mục duyệt là "đúng tên"); lỗi DB trả câu chung; giao diện dựng trên AddMealForm và add-meal.tsx hiện có (giữ các sửa lỗi nhỏ và header iOS tự vẽ), không lấy luồng ghi bữa ăn gộp của bản gốc |
+| `6bd9281`, `4e8dafb` | Hai Dong Nguyen, 2026-11-28 / 2026-11-29 | Quét ảnh món ăn (`services/meal_vision.py`: prompt nhận diện món, giới hạn số gam, câu "ảnh 2D"; `POST /meals/analyze-photo`; màn `mobile/src/app/scan-meal.tsx` với expo-image-picker, danh sách sửa được) | d0a6585, 1569786, b2ba98e (backend), lát G4 (web), G5 (app), G6 (docs); nhánh lay-tu-ban-2 | Chép prompt nhận diện món (rút gọn, bỏ phần nhãn dinh dưỡng để làm ở hạng mục H, thêm câu bỏ qua chữ trong ảnh), cách kẹp số gam và câu "ảnh 2D chỉ tương đối". Viết lại: chọn món qua services/foods/resolve.py thay cho `resolve_best_food` (bản gốc tự chọn nghĩa đầu / tự lấy số nguyên liệu sống); chỉ Gemini, bỏ OpenRouter; bỏ ô ghi chú người dùng ghép vào prompt; thêm đồng ý gửi ảnh (photo_consent_at), đếm lượt mỗi ngày (meal_photo_scans), làm sạch ảnh bằng Pillow (xoá EXIF/GPS, thu nhỏ; bản gốc gửi nguyên ảnh), chặn log DEBUG của Pillow; lỗi chỉ trả câu chung (bản gốc trả `str(exc)` của RuntimeError); mô hình thay được bằng mô hình giả để test; quét là thẻ thứ ba trong màn thêm món (web và app) thay cho màn scan-meal riêng; không lấy migration nào của bạn |
+| `4e8dafb` | Hai Dong Nguyen (Coxiety), 2026-11-29 | Nhận diện nhãn Nutrition Facts (`services/meal_vision.py`: loại ảnh `nutrition_label`, `_parse_nutrition_label`; `POST /meals/from-label`; migration `c5e9f1a4b208` cho food_id NULL + `custom_food_name`; biểu mẫu nhãn trong `mobile/src/app/scan-meal.tsx`) | 673d69c, 145ec61, 0797833, a33cd2c, bf80334 (backend), 3112473, 91ab285, f131a39 (web), 5342f33, 6d32b89 (app); nhánh nhan-dinh-duong | Học lại: biểu mẫu sửa được trước khi lưu, số không in thì để trống thay vì bịa, đổi kJ sang kcal; giống bản gốc: ghi thẳng vào nhật ký (food_id trống), không lưu thành thực phẩm. Làm khác: endpoint đọc nhãn riêng (`/meals/analyze-label`, prompt chỉ chép số) thay cho một prompt tự phân loại mọi loại ảnh; server tự quy đổi và tự tính số liệu phần ăn (bản gốc tin số app tính); không tự đặt 100 g khi thiếu khẩu phần; ràng buộc DB cho món từ nhãn; migration riêng `1b04275102ac` (không dùng `c5e9f1a4b208`, tránh hai head); sửa lượng ăn tính lại từ số trên 100 lưu trong dòng nhật ký thay vì nhân tỷ lệ số đã làm tròn |
+| `dd1b41f` | Hai Dong Nguyen / Coxiety | Bố cục Tổng quan (hàng trên hai cột: lời chào và số liệu hôm nay \| calo theo ngày; hàng giữa chỉ số sức khỏe; hàng dưới cân nặng, báo cáo tuần, tập luyện) và hai khối trong `HealthMetricsCard`: thang phân loại BMI có nút Châu Á / Quốc tế, thanh phân bổ macro theo Atwater; bảng căn cứ có nút ẩn | nhánh giao-dien-tong-quan (chưa commit) | Chỉ tham khảo bố cục và khối hiển thị, viết lại bằng tay; KHÔNG lấy bảng màu, serif, hình cánh hoa, hình nền. Ngưỡng thang lấy từ API (`bmi_scales` do backend trả, test khớp với hàm phân loại) thay vì viết cứng ở giao diện; mức 23–24,9 châu Á là "Có nguy cơ" (bản gốc ghi "Thừa cân" nên huy hiệu không khớp mức nào, hiện xám); màu là token của dự án; giữ 4 StatCard thay cho sơ đồ cánh hoa; không có nút Telegram; app chỉ thêm hai khối vào thẻ Chỉ số cơ thể |
+
+- **Căn cứ chỉ số (hạng mục A):** phần nguồn trong `HEALTH_METRICS_REFERENCES` lấy từ Coxiety/FitAiHelper và
+  **chưa được nhóm kiểm lại**; theo quyết định của người dùng (2026-11-29) giữ nguyên tên, mã, năm, liên kết, không
+  gắn nhãn "chưa kiểm được nguồn" trên giao diện. Kết quả mở thử từng liên kết (WHO TRS 894 lỗi 404, IRIS lỗi 403,
+  ISBN của FAO khác cách viết, trang Harvard không nhắc NIDDK) ghi ở docs/CHI_SO_CAN_CU.md mục b2.
+- Các phần khác ở nhánh bạn (USDA đầy đủ, dịch máy, nhật ký tập tự do, Telegram, phân loại ý định, giao diện mới)
+  chưa đưa vào main.

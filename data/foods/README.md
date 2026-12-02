@@ -88,7 +88,7 @@ phải bông cải xanh (broccoli) hay không. Tra "bông cải xanh" chỉ cho 
 * **Giấy phép:** CC0 1.0 (public domain) — USDA FoodData Central. Dữ liệu thô tải về đặt ở
   `data/foods/external/` (KHÔNG commit, đã thêm vào `.gitignore`). Foundation Foods chưa dùng (bản tải
   về thiếu `food.csv`, `food_nutrient.csv`, `food_portion.csv`).
-* **Chỉ 20 mục đã duyệt** (danh sách trong `backend/services/foods/usda.py`, `USDA_SELECTION`). File con
+* **Chỉ 80 mục đã duyệt** (20 mục đợt 5d-2 + 60 mục đợt G8; danh sách trong `backend/services/foods/usda.py`, `USDA_SELECTION`). File con
   `data/foods/usda_selected.csv` (commit được) sinh từ dữ liệu thô:
 
 ```bash
@@ -113,11 +113,29 @@ docker compose exec backend python scripts/ingest_usda_foods.py --reset    # CH�
   trực tiếp; tổng xơ khi lẫn hai nguồn chỉ mang tính tham khảo.
 * **Năng lượng:** USDA tính bằng hệ số Atwater RIÊNG từng thực phẩm (`food_calorie_conversion_factor`), nên
   không áp quy tắc 4/9/4 của `quality.py`. Script kiểm lại bằng hệ số riêng và ghi vào
-  `quality_flags.nang_luong_he_so_rieng` (cả 20 mục khớp trong ±1 kcal).
+  `quality_flags.nang_luong_he_so_rieng`. Đợt 5d-2: cả 20 mục khớp trong ±1 kcal. Đợt G8: lòng lợn luộc
+  (fdc 167856) LỆCH +3,6 kcal; sườn non quay (169178), cá rô phi (175177), giấm (172237) không có hệ số để
+  kiểm. Giữ nguyên số gốc, chỉ gắn cờ.
 * **Ghi chú dữ liệu:** tôm nấu chín (fdc 171971) — mô tả gốc có "may contain additives to retain moisture";
   cá ngừ đóng hộp (fdc 171986) — tổng khối lượng 102,32 g (cờ `tong_khoi_luong_ngoai_khoang`, giữ nguyên số
   gốc); cơm (gạo trắng nấu chín, fdc 169757) — tỷ lệ nước khi nấu có thể khác cơm Việt; sữa chua (fdc 171284)
   — nguồn ghi "plain", không ghi rõ có thêm đường hay không.
+* **Đợt G8 (60 mục đã nấu mà VN 2007 thiếu):** thịt lợn, bò, gà, vịt nướng, luộc, om, chiên; cá, cua,
+  nghêu nấu chín; trứng chiên, tráng, bác; đậu phụ chiên; xôi; mì trứng; khoai và rau luộc; dầu hào, tương
+  đen, giấm. Chọn theo bảng duyệt `usda_de_xuat_bo_sung.csv`: bỏ hiệu hãng, đồ ăn nhanh, đóng hộp, đồ ăn
+  trẻ em, "imitation"; thịt lấy "lean and fat" trừ bắp bò (USDA chỉ có dạng nạc đã nấu) và bò xay (85/15).
+  - **Không nạp:** 168914 bún, phở sợi chín (VN 2007 đã có Bún 110 kcal, nước 72 g và Bánh phở dạng ăn
+    được; USDA 108 kcal, nước 73,8 g); 171982 mực chiên (mô tả không cho biết có tẩm bột).
+  - **Gần đúng, khác loài** (tên có nhãn "gần đúng … loài khác", quét ảnh xếp CUỐI khi tự chọn): 175166 cá
+    da trơn Mỹ thay cá tra, basa; 171994 cá thu Thái Bình Dương và cá khế thay cá nục; 174205 cua xanh Mỹ
+    thay cua, ghẹ Việt Nam.
+  - **Món kho còn thiếu:** thịt kho, bò kho, cá kho... có đường và nước mắm; mục om, nấu chín của USDA không
+    có phần này nên sẽ ra số thấp hơn thực tế. Vì vậy KHÔNG gán từ khoá món kho (cũng như ram, rim, lúc lắc,
+    sốt vang, món xào, canh) vào các mục này (`aliases.NOT_MAPPED_KHO`). "bò hầm", "bò om" trỏ tới thịt
+    bò om (169494).
+  - **Thịt nướng, quay:** chưa tính phần ướp (đường, nước mắm, mật ong).
+  - **Ngoài USDA cũng chưa có:** rau muống chín, thịt ba chỉ chín, phần nọng, chả trứng hấp, đồ chua, dưa
+    góp, nước chấm đã pha, bánh tráng.
 * **Trạng thái:** gán theo từ khoá tiếng Anh trong mô tả gốc; yến mạch khô (fdc 173904) gán tay `dried`
   ("dry" không thêm vào bộ từ khoá vì trùng "dry heat").
 * **Chưa dùng `food_portion`** (quy đổi đơn vị gia dụng ra gam) — việc sau. Cảnh báo: "cup" là chén đong

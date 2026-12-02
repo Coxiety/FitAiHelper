@@ -1,9 +1,10 @@
 /**
  * Tổng quan (bản native của frontend/src/components/dashboard/DashboardView.tsx): thẻ chào, cảnh báo sức khỏe
- * (dinh dưỡng + chung), hôm nay, calo theo ngày và cân nặng (7/30/90 ngày), báo cáo tuần (mặc định tuần trước,
- * đổi tuần bằng ‹ ›), tập luyện tuần này, tài khoản.
- * Mỗi khối tải độc lập: /meals/summary · /progress?days= (calo + cân nặng; đổi 7/30/90 chỉ tải lại khối này) ·
- * /progress/weekly-report?week_start= · /training/summary. Kéo để làm mới cả màn; quay lại tab thì tải lại ngầm.
+ * (dinh dưỡng + chung), hôm nay, chỉ số cơ thể (kèm căn cứ), calo theo ngày và cân nặng (7/30/90 ngày), báo cáo
+ * tuần (mặc định tuần trước, đổi tuần bằng ‹ ›), tập luyện tuần này, tài khoản.
+ * Mỗi khối tải độc lập: /meals/summary · /profile/metrics · /progress?days= (calo + cân nặng; đổi 7/30/90 chỉ tải
+ * lại khối này) · /progress/weekly-report?week_start= · /training/summary. Kéo để làm mới cả màn; quay lại tab thì
+ * tải lại ngầm.
  * Cuối màn có thẻ "Hỏi AI về tiến độ" mở tab Chat.
  */
 import { router } from "expo-router";
@@ -27,7 +28,7 @@ import {
   WeeklyReportBody,
   WeightBody,
 } from "@/components/overview/cards";
-import { HealthMetricsCard } from "@/components/overview/HealthMetricsCard";
+import { MetricsBody } from "@/components/overview/MetricsCard";
 import { TodayFlowerCard } from "@/components/overview/TodayFlowerCard";
 import { Button, colors, ErrorRetry, SmallButton, styles } from "@/components/ui";
 import { addDays, fullDate, mondayOf } from "@/lib/dates";
@@ -62,18 +63,18 @@ export default function OverviewScreen() {
   const canGoNext = weekStart < currentMonday;
 
   const training = useLoader(overviewApi.trainingSummary, "Không tải được số liệu tập luyện.");
-  const profileMetrics = useLoader(overviewApi.profileMetrics, "Không tải được chỉ số sức khỏe.");
+  const metrics = useLoader(overviewApi.metrics, "Không tải được chỉ số cơ thể.");
 
   const reloadAll = useCallback(
     () =>
       Promise.all([
         today.reload(),
-        profileMetrics.reload(),
+        metrics.reload(),
         progress.reload(),
         weekly.reload(),
         training.reload(),
       ]),
-    [today.reload, profileMetrics.reload, progress.reload, weekly.reload, training.reload],
+    [today.reload, metrics.reload, progress.reload, weekly.reload, training.reload],
   );
   const { refreshing, onRefresh } = useScreenReload(reloadAll);
 
@@ -115,16 +116,16 @@ export default function OverviewScreen() {
         </LoaderCard>
       )}
 
-      {/* Chỉ số Sức khỏe (BMI Châu Á & Quốc tế, BMR, TDEE, Macro & 7 tài liệu khoa học) */}
+      {/* Chỉ số cơ thể (thang BMI trực quan, phân bổ macro, BMR, TDEE & căn cứ khoa học) */}
       <LoaderCard
-        title="Chỉ số Sức khỏe & Khoa học"
+        title="Chỉ số cơ thể"
         subtitle="Công thức chuẩn y khoa — không suy đoán AI"
         icon="heart-outline"
         iconColor={colors.protein}
         iconBg="#e8f8f0"
-        loader={profileMetrics}
+        loader={metrics}
       >
-        {(m) => <HealthMetricsCard metrics={m} />}
+        {(m) => <MetricsBody metrics={m} />}
       </LoaderCard>
 
       <LoaderCard

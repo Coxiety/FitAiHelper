@@ -8,6 +8,7 @@ export const overviewApi = {
   /** weekStart: thứ Hai YYYY-MM-DD; bỏ trống = tuần hiện tại. 422 khi không phải thứ Hai hoặc tuần chưa bắt đầu. */
   weeklyReport: (weekStart?: string) =>
     apiClient.get<WeeklyReport>(`/progress/weekly-report${weekStart ? `?week_start=${weekStart}` : ""}`),
+  metrics: () => apiClient.get<ProfileMetrics>("/profile/metrics"),
   trainingSummary: () => apiClient.get<TrainingWeekSummary>("/training/summary"),
   profileMetrics: () => apiClient.get<ProfileMetrics>("/profile/metrics"),
 };

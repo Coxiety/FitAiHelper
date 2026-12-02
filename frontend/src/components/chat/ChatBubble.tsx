@@ -80,9 +80,10 @@ export function ChatBubble({ role, content, sources, writes, createdAt }: ChatBu
                   className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-control bg-brand-50 px-3 py-1.5 text-xs text-brand-900 ring-1 ring-inset ring-brand-200"
                 >
                   <CircleCheck aria-hidden className="h-3.5 w-3.5 shrink-0 text-brand-700" />
+                  {/* Văn bản thuần do server tạo (React tự escape) */}
                   <span>{w.summary}</span>
                   <span aria-hidden>·</span>
-                  <Link href={link.href} className="font-semibold text-brand-700 underline hover:text-brand-800">
+                  <Link href={link.href} className="font-medium text-brand-800 underline underline-offset-2 hover:text-brand-900">
                     {link.label}
                   </Link>
                 </li>

@@ -92,6 +92,7 @@ APPROVED_SYNONYMS = [
     ("bông cải trắng", "súp lơ trắng", False), ("nấm đông cô", "nấm hương", False), ("khoai mì", "sắn", False),
     ("hột gà", "trứng gà", False), ("hột vịt", "trứng vịt", False), ("quýt", "quít", True),
     ("trái", "quả", False), ("bí đỏ", "bí ngô", False),
+    ("chả lụa", "giò lụa", False),                                  # G7
 ]
 
 
@@ -111,7 +112,8 @@ def test_expand_matches_whole_phrases_only():
 
 
 def test_cooked_dish_matching_ignores_color_words_only():
-    assert find_cooked_dish("xôi").raw_label == "gạo nếp" and find_cooked_dish("Xôi trắng").label == "xôi"
+    assert find_cooked_dish("xôi") is None                          # G8: xôi có ở USDA (169711)
+    assert find_cooked_dish("Cháo trắng").label == "cháo"
     assert find_cooked_dish("cháo").raw_label == "gạo tẻ"
     assert find_cooked_dish("cơm") is None and find_cooked_dish("cơm trắng") is None   # 5d-2: cơm có ở USDA
     assert find_cooked_dish("chao") is None                  # trùng "Lạc chao dầu"
@@ -142,13 +144,18 @@ async def test_ambiguous_codes_exist_in_real_foods_table(db_session):
         pytest.skip(f"Không đọc được bảng foods ({type(exc).__name__})")
     if total == 0:
         pytest.skip("Bảng foods chưa có dữ liệu — hãy chạy scripts/ingest_foods.py")
-    rows = (await db_session.execute(select(FoodSource.code, Food.source_ref, Food.name_vi).join(
+    rows = (await db_session.execute(select(FoodSource.code, Food.source_ref, Food.name_vi, Food.name_original).join(
         FoodSource, FoodSource.id == Food.source_id))).all()
-    actual = {(c, ref): name for c, ref, name in rows}
+    actual = {(c, ref): (vi, orig) for c, ref, vi, orig in rows}
     for ref, name in EXPECTED_NAMES.items():
         if ref[0] == USDA_SR and not any(k[0] == USDA_SR for k in actual):
             continue                                         # chưa nạp USDA trên DB này
-        assert actual.get(ref) == name, ref
+        assert ref in actual, ref
+        vi, orig = actual[ref]
+        # Với bản nạp USDA đầy đủ (giữ tên tiếng Anh trong name_vi), vẫn chấp nhận miễn đúng mã source_ref
+        if ref[0] == USDA_SR and vi == orig:
+            continue
+        assert vi == name, ref
 
 
 async def _real_names(db_session) -> list[str]:
@@ -180,7 +187,7 @@ async def test_synonym_rule_target_exists_and_source_is_not_an_item(db_session):
     ("nấm đông cô", "Nấm hương tươi"), ("khoai mì", "Củ sắn"), ("hột gà", "Trứng gà"), ("hột vịt", "Trứng vịt"),
     ("quýt", "Quít"), ("trái kiwi", "Quả kiwi"), ("bí đỏ", "Bí ngô"),
     ("thịt heo nạc", "Thịt lợn nạc"), ("đậu hũ", "Đậu phụ"), ("bánh mì", "Bánh mỳ"),
-    ("dầu ô liu", "Dầu oliu"),
+    ("dầu ô liu", "Dầu oliu"), ("chả lụa", "Giò lụa"),
 ])
 async def test_each_synonym_on_real_data(db_session, query, expected):
     await _real_names(db_session)
@@ -279,15 +286,17 @@ async def test_specific_names_are_not_ambiguous(foods_session):
 
 async def test_accent_match_ranks_first(foods_session):
     await seed(foods_session, foods=ALIAS_FOODS)
+    # G7: truy vấn có dấu không còn khớp mục khác dấu ("bò" ≠ "bở", "bồ"); không dấu vẫn ra cả hai
     got = [n for n, _ in await names(foods_session, "bò")]
-    assert got[0] == "Thịt bò loại I" and got.index("Thịt bò loại I") < got.index("Dưa bở")
+    assert got[0] == "Thịt bò loại I" and "Dưa bở" not in got
     got = [n for n, _ in await names(foods_session, "thịt bò")]
-    assert got[0] == "Thịt bò loại I" and got[-1] == "Thịt bồ câu ra ràng"
+    assert got[0] == "Thịt bò loại I" and "Thịt bồ câu ra ràng" not in got
+    got = [n for n, _ in await names(foods_session, "thit bo")]
+    assert {"Thịt bò loại I", "Thịt bồ câu ra ràng"} <= set(got)
 
 
 # ── Món đã nấu, từ chỉ màu ───────────────────────────────────────────────────
 @pytest.mark.parametrize("query,names_expected", [
-    ("xôi", ["Gạo nếp cái", "Gạo nếp máy (Loại thường)"]), ("xôi trắng", ["Gạo nếp cái", "Gạo nếp máy (Loại thường)"]),
     ("cháo", ["Gạo tẻ máy", "Gạo tẻ giã"]),
 ])
 async def test_cooked_dish_returns_raw_ingredients(foods_session, query, names_expected):
@@ -470,8 +479,8 @@ async def test_resolve_best_food_prefers_cooked_over_dried_and_handles_raw_only(
     shrimp_fallback, _ = await resolve_best_food(foods_session, "tôm càng")
     assert shrimp_fallback is not None and shrimp_fallback.name_vi != "Tôm khô"
 
-    xoi, note = await resolve_best_food(foods_session, "xôi")
-    assert xoi is not None and xoi.code in (1001, 1002)
+    chao, note = await resolve_best_food(foods_session, "cháo")
+    assert chao is not None and chao.code in (1003, 1004)
     assert note and "nguyên liệu sống" in note
 
 

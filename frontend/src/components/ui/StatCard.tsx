@@ -1,9 +1,13 @@
 import { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Card } from "./Card";
 
 export interface StatCardProgress {
+  /** Giá trị hiện tại (vd. đã ăn). */
   value: number;
+  /** Mục tiêu; chỉ vẽ thanh khi là số hợp lệ > 0 (không chia cho 0). */
   max: number | null | undefined;
+  /** Nhãn cho trình đọc màn hình. */
   label: string;
 }
 
@@ -11,24 +15,31 @@ export interface StatCardProps {
   label: string;
   value: ReactNode;
   unit?: string;
+  /** Dòng phụ dưới số liệu (so sánh, mục tiêu…). */
   hint?: ReactNode;
+  /** Biểu tượng (vd. một icon lucide-react), hiển thị trong ô màu nhấn. */
   icon?: ReactNode;
+  /** "accent": số lớn màu cam đậm (accent-700, ≥ 4,5:1); "default": số màu ink. */
   emphasis?: "default" | "accent";
+  /** Thanh tiến độ so với mục tiêu. */
   progress?: StatCardProgress;
+  /** "over": vượt mục tiêu — thanh màu cảnh báo; nội dung chữ cảnh báo đặt trong `hint`. */
   status?: "normal" | "over";
-  /** Màu viền cánh hoa cho từng loại chỉ số */
-  petalColor?: string;
+  /** "md" (mặc định): như cũ. "compact": đệm p-3, nhãn 12px, số text-xl, ô biểu tượng 36px (trang Tổng quan). */
+  size?: "md" | "compact";
   className?: string;
 }
 
+const SIZES = {
+  md: { card: "", icon: "h-10 w-10", label: "text-sm", value: "mt-1 text-2xl", bar: "mt-2", hint: "mt-1.5" },
+  compact: { card: "p-3", icon: "h-9 w-9", label: "text-xs", value: "mt-0.5 text-xl", bar: "mt-1.5", hint: "mt-1" },
+} as const;
+
+/** Mục tiêu dùng được để so sánh: số hữu hạn > 0. */
 export function isValidTarget(max: number | null | undefined): max is number {
   return typeof max === "number" && Number.isFinite(max) && max > 0;
 }
 
-/**
- * Widget chỉ số thiết kế theo phong cách Petal Line-Art (không đóng khung hộp chữ nhật cứng nhắc).
- * Biểu tượng nằm trong hình giọt nước/cánh hoa viền mảnh, thông số nổi trực tiếp trên nền thoáng.
- */
 export function StatCard({
   label,
   value,
@@ -38,42 +49,38 @@ export function StatCard({
   emphasis = "default",
   progress,
   status = "normal",
-  petalColor = "#2ebd85",
+  size = "md",
   className,
 }: StatCardProps) {
+  const z = SIZES[size];
   const showBar = progress !== undefined && isValidTarget(progress.max);
   const pct = showBar ? Math.min(100, Math.max(0, (progress.value / (progress.max as number)) * 100)) : 0;
 
   return (
-    <div
-      className={cn(
-        "group relative flex items-center gap-4 rounded-2xl border border-line/60 bg-surface/75 px-4 py-3.5 backdrop-blur-sm transition-all hover:border-line hover:bg-surface",
-        className
-      )}
-    >
+    <Card padding="sm" className={cn("flex items-start gap-3", z.card, className)}>
       {icon && (
-        <div
+        <span
           aria-hidden
-          style={{ borderColor: petalColor, color: petalColor }}
-          className="flex h-13 w-13 shrink-0 -rotate-12 items-center justify-center rounded-[50%_50%_12%_50%] border-2 bg-surface shadow-2xs transition-transform group-hover:rotate-0"
+          className={cn("flex shrink-0 items-center justify-center rounded-control bg-accent-100 text-accent-800", z.icon)}
         >
-          <span className="rotate-12 transition-transform group-hover:rotate-0">{icon}</span>
-        </div>
+          {icon}
+        </span>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">{label}</p>
+        <p className={cn("font-medium text-muted", z.label)}>{label}</p>
         <p
           className={cn(
-            "mt-0.5 font-numeric text-xl font-bold tabular-nums",
+            "font-bold tabular-nums",
+            z.value,
             emphasis === "accent" ? "text-accent-700" : "text-ink"
           )}
         >
           {value}
-          {unit && <span className="ml-1 text-xs font-medium text-muted">{unit}</span>}
+          {unit && <span className="ml-1 text-sm font-medium text-muted">{unit}</span>}
         </p>
         {showBar && (
           <div
-            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-line/60"
+            className={cn("h-2 rounded-full bg-gray-100", z.bar)}
             role="progressbar"
             aria-label={progress.label}
             aria-valuenow={Math.round(pct)}
@@ -81,16 +88,13 @@ export function StatCard({
             aria-valuemax={100}
           >
             <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${pct}%`,
-                backgroundColor: status === "over" ? "#d9822b" : petalColor,
-              }}
+              className={cn("h-2 rounded-full", status === "over" ? "bg-accent-500" : "bg-brand-600")}
+              style={{ width: `${pct}%` }}
             />
           </div>
         )}
-        {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
+        {hint && <div className={cn("text-xs text-muted", z.hint)}>{hint}</div>}
       </div>
-    </div>
+    </Card>
   );
 }

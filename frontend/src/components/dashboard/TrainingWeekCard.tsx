@@ -36,7 +36,7 @@ export function TrainingWeekCard({ onUnauthorized }: { onUnauthorized: () => voi
   if (week?.workout_sessions) details.push(`${week.workout_sessions} buổi tự do`);
 
   return (
-    <section className="h-full rounded-card border border-line bg-surface p-5 shadow-card sm:p-6" aria-labelledby="training-week-title">
+    <section className="flex h-full flex-col rounded-card border border-line bg-surface p-4 shadow-card sm:p-5" aria-labelledby="training-week-title">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="training-week-title" className="text-base font-semibold text-ink">Tập luyện tuần này</h2>
         {week && (
@@ -64,17 +64,20 @@ export function TrainingWeekCard({ onUnauthorized }: { onUnauthorized: () => voi
           )}
         </div>
       )}
-      <p className="mt-3 text-xs text-muted">
-        WHO khuyến nghị người lớn 150-300 phút hoạt động thể lực vừa mỗi tuần; số phút ở đây là bạn tự ghi nhận và gồm
-        cả bài không phải aerobic, nên chỉ để tham khảo.
-      </p>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <Link href="/training" className="text-sm font-medium text-brand-700 hover:text-brand-800">
-          Xem chương trình tập →
-        </Link>
-        <Button size="sm" variant="secondary" onClick={() => setModalOpen(true)}>
-          + Ghi buổi tập
-        </Button>
+      {/* Ghi chú và liên kết dồn đáy thẻ khi thẻ được kéo cao bằng Báo cáo tuần */}
+      <div className="mt-auto pt-3">
+        <p className="text-xs text-muted">
+          WHO khuyến nghị người lớn 150-300 phút hoạt động thể lực vừa mỗi tuần; số phút ở đây là bạn tự ghi nhận và gồm
+          cả bài không phải aerobic, nên chỉ để tham khảo.
+        </p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <Link href="/training" className="text-sm font-medium text-brand-700 hover:text-brand-800">
+            Xem chương trình tập →
+          </Link>
+          <Button size="sm" variant="secondary" onClick={() => setModalOpen(true)}>
+            + Ghi buổi tập
+          </Button>
+        </div>
       </div>
       <WorkoutLogModal
         open={modalOpen}
