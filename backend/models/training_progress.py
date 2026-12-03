@@ -8,9 +8,9 @@ from datetime import date, datetime
 from enum import Enum
 
 from sqlalchemy import (
-    CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, UniqueConstraint, func, text,
+    CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, UniqueConstraint, func, text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -18,6 +18,36 @@ from models.training import TrainingProgram
 from models.user import User  # noqa: F401 — để FK user_id → users.id phân giải được khi dùng ngoài app
 
 MAX_MINUTES_DONE = 600
+
+MUSCLE_GROUP_CODES: tuple[str, ...] = (
+    "chest",
+    "shoulders",
+    "biceps",
+    "triceps",
+    "forearms",
+    "abs",
+    "upper_back",
+    "lower_back",
+    "glutes",
+    "quads",
+    "hamstrings",
+    "calves",
+)
+
+MUSCLE_GROUP_LABELS: dict[str, str] = {
+    "chest": "Ngực",
+    "shoulders": "Vai",
+    "biceps": "Tay trước",
+    "triceps": "Tay sau",
+    "forearms": "Cẳng tay",
+    "abs": "Bụng / Core",
+    "upper_back": "Lưng trên / Xô",
+    "lower_back": "Lưng dưới",
+    "glutes": "Mông",
+    "quads": "Đùi trước",
+    "hamstrings": "Đùi sau",
+    "calves": "Bắp chân",
+}
 
 
 class EnrollmentStatus(str, Enum):
@@ -75,4 +105,46 @@ class ProgramDayCompletion(Base):
         CheckConstraint(f"minutes_done IS NULL OR (minutes_done >= 0 AND minutes_done <= {MAX_MINUTES_DONE})",
                         name="ck_program_day_completions_minutes"),
         Index("ix_program_day_completions_completed_on", "completed_on"),
+    )
+
+
+class WorkoutCategory(str, Enum):
+    CARDIO = "cardio"
+    STRENGTH = "strength"
+    MOBILITY = "mobility"
+    SPORT = "sport"
+    OTHER = "other"
+
+
+class WorkoutIntensity(str, Enum):
+    LIGHT = "light"
+    MODERATE = "moderate"
+    VIGOROUS = "vigorous"
+
+
+class WorkoutLog(Base):
+    """Nhật ký buổi tập tự do của người dùng (không ước tính kcal tiêu hao)."""
+    __tablename__ = "workout_logs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    trained_on: Mapped[date] = mapped_column(Date, nullable=False, comment="Ngày tập theo giờ Việt Nam")
+    activity_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    category: Mapped[WorkoutCategory] = mapped_column(
+        SAEnum(WorkoutCategory, name="workout_log_category", values_callable=lambda e: [m.value for m in e]),
+        nullable=False, default=WorkoutCategory.OTHER, server_default=WorkoutCategory.OTHER.value)
+    duration_min: Mapped[int] = mapped_column(Integer, nullable=False)
+    intensity: Mapped[WorkoutIntensity] = mapped_column(
+        SAEnum(WorkoutIntensity, name="workout_log_intensity", values_callable=lambda e: [m.value for m in e]),
+        nullable=False, default=WorkoutIntensity.MODERATE, server_default=WorkoutIntensity.MODERATE.value)
+    notes: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    muscle_groups: Mapped[list[str]] = mapped_column(
+        ARRAY(String(32)), nullable=False, default=list, server_default=text("'{}'::varchar[]"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(f"duration_min >= 1 AND duration_min <= {MAX_MINUTES_DONE}", name="ck_workout_logs_duration"),
+        Index("ix_workout_logs_user_trained_on", "user_id", "trained_on"),
     )

@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/auth-store";
 import { authApi, type ProfileUpdateRequest } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { MEDICAL_CONDITIONS, MEDICAL_NOTES_MAX_LENGTH } from "@/lib/medical";
+import { EquipmentSelector } from "@/components/onboarding/EquipmentSelector";
 
 // ── Enum options ──────────────────────────────────────────────────────────────
 const ACTIVITY_OPTIONS = [
@@ -109,6 +110,7 @@ export function OnboardingForm() {
     notes: "",
     consent: false,
   });
+  const [equipment, setEquipment] = useState<string[]>([]);
 
   const toggleCondition = (code: string) => {
     setMedical((m) => {
@@ -184,6 +186,9 @@ export function OnboardingForm() {
       if (form.activity_level) payload.activity_level = form.activity_level;
       if (form.fitness_goal) payload.fitness_goal = form.fitness_goal;
       if (form.dietary_restrictions) payload.dietary_restrictions = form.dietary_restrictions;
+      if (equipment.length > 0) {
+        (payload as Record<string, unknown>).available_equipment = equipment;
+      }
       // Chỉ gửi phần bệnh lý khi người dùng đã thao tác (form không nạp hồ sơ cũ, gửi [] sẽ xoá bệnh đã khai)
       if (medical.touched) {
         payload.medical_conditions = medical.conditions;
@@ -479,6 +484,8 @@ export function OnboardingForm() {
                   className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm text-gray-900 placeholder-gray-400 shadow-sm focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20 resize-none"
                 />
               </div>
+
+              <EquipmentSelector value={equipment} onChange={setEquipment} />
 
               {error && (
                 <p className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-600 ring-1 ring-red-200">

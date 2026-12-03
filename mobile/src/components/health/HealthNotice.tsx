@@ -21,8 +21,8 @@ export function HealthNotice({
   const list = warnings ?? [];
   // Mỗi mã bệnh kích hoạt ít nhất một cảnh báo (backend kiểm), nên hợp các codes là đủ danh sách bệnh đã khai
   const labels = conditionLabels(list.flatMap((w) => w.codes));
-  if (labels.length === 0) return null;
   const shown = list.filter((w) => domains.includes(w.domain));
+  if (labels.length === 0 && shown.length === 0) return null;
 
   return (
     <View
@@ -37,11 +37,17 @@ export function HealthNotice({
         gap: 10,
       }}
     >
-      <Text style={{ color: colors.warnText, fontSize: 14 }}>
-        <Text style={{ fontWeight: "700" }}>⚠ </Text>
-        Bạn đã khai báo: <Text style={{ fontWeight: "700" }}>{labels.join(", ")}</Text>. Mục tiêu và gợi ý chỉ mang
-        tính tham khảo, hãy hỏi bác sĩ trước khi áp dụng.
-      </Text>
+      {labels.length > 0 ? (
+        <Text style={{ color: colors.warnText, fontSize: 14 }}>
+          <Text style={{ fontWeight: "700" }}>⚠ </Text>
+          Bạn đã khai báo: <Text style={{ fontWeight: "700" }}>{labels.join(", ")}</Text>. Mục tiêu và gợi ý chỉ mang
+          tính tham khảo, hãy hỏi bác sĩ trước khi áp dụng.
+        </Text>
+      ) : (
+        <Text style={{ color: colors.warnText, fontSize: 14, fontWeight: "700" }}>
+          ⚠ Lưu ý an toàn bữa ăn theo dị ứng và thói quen dinh dưỡng của bạn:
+        </Text>
+      )}
       {shown.map((w) => (
         <View key={w.id} style={{ flexDirection: "row", gap: 6 }}>
           <Text style={{ color: colors.warnText, fontSize: 14 }}>•</Text>

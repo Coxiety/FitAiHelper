@@ -14,7 +14,7 @@ import { trainingApi } from "@/api/training";
 import type { Experience } from "@/api/types/training";
 import { LoaderCard } from "@/components/overview/cards";
 import { ProgramCard, RecommendationBody, TrainingNotices } from "@/components/training/blocks";
-import { GuidedRoutines } from "@/components/training/GuidedRoutines";
+import { TrainingHub } from "@/components/training/TrainingHub";
 import { colors, ErrorRetry, styles } from "@/components/ui";
 import { fetchProfileFacts, PROFILE_FACTS_ERROR } from "@/lib/trainingHealth";
 import { useLoader } from "@/lib/useLoader";
@@ -68,6 +68,7 @@ export default function TrainingScreen() {
       {/* Cảnh báo bệnh lý: chỉ lĩnh vực tập và chung (dinh dưỡng ở Tổng quan) */}
       <TrainingNotices profile={profile} />
 
+      <TrainingHub onUnauthorized={() => router.replace("/login")}>
       <LoaderCard title={rec.data?.primary ? "Gợi ý cho bạn" : "Gợi ý chương trình"} loader={rec}>
         {(r) => (
           <RecommendationBody rec={r} experience={experience} onExperience={setExperience} busy={rec.loading} />
@@ -101,9 +102,7 @@ export default function TrainingScreen() {
           />
         ))}
       </View>
-
-      {/* Bài thở và giãn cơ có hướng dẫn: dưới danh sách chương trình (như web) */}
-      <GuidedRoutines />
+      </TrainingHub>
     </ScrollView>
   );
 }

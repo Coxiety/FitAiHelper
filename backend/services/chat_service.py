@@ -7,13 +7,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException, status
 
 from models.chat import ChatSession, ChatMessage
-from models.profile import MEDICAL_CONDITION_LABELS, UserProfile
+from models.profile import EQUIPMENT_LABELS, MEDICAL_CONDITION_LABELS, UserProfile
 from services import agent_actions
+from services.agent_actions import log_workout_for_user
 from services.ai_agents.fitness_advisor import AgentToolContext, ChatAgentException, fitness_agent
 from services.foods.lookup import search_foods
+from services.intent_classifier import try_fast_route
 from services.meals import daily_summary
 from services.health_rules import declared_conditions
 from services.progress import progress_summary_for_agent
+from services.training.personalization import personalize_training_for_user
 from services.training.progress import training_summary_for_agent
 from services.training.recommend import recommendation_for_user
 
@@ -29,7 +32,7 @@ class ChatService:
         user_id: uuid.UUID,
         message: str,
         session_id: Optional[uuid.UUID] = None,
-    ) -> tuple[uuid.UUID, str, list[dict], list[dict]]:
+    ) -> tuple[uuid.UUID, str, list[dict], list[dict[str, str]]]:
         """Xử lý luồng chat chuẩn:
 
         1. Kiểm tra quyền session (nếu có); nếu mới tạo UUID mới.
@@ -89,15 +92,11 @@ class ChatService:
                 "medical_conditions": [MEDICAL_CONDITION_LABELS[c]
                                        for c in declared_conditions(profile.medical_conditions)],
                 "medical_notes": profile.medical_notes,
+                "available_equipment": [EQUIPMENT_LABELS.get(c, c)
+                                        for c in (getattr(profile, "available_equipment", None) or ())],
             }
 
-        # ── Bước 4: Gọi FitnessAdvisorAgent ────────────────────────────────────
-        # Công cụ calc_body_metrics chỉ đọc được hồ sơ của user_id lấy từ JWT;
-        # lookup_food tra bảng foods bằng phiên DB của request (trong SAVEPOINT);
-        # get_daily_summary / get_progress_summary / recommend_program / get_training_summary chỉ đọc dữ liệu
-        # của chính user_id này. log_meal / log_body_metric GHI cho chính user_id này (lấy từ JWT, mô hình không
-        # truyền được user_id), trong SAVEPOINT, KHÔNG tự commit: phần ghi được commit cùng tin nhắn ở bước 5;
-        # lượt chat lỗi (AI lỗi, hết giờ, không lưu được tin) thì get_db rollback, mục vừa ghi cũng không còn.
+        # ── Bước 4: Intent Classifier Fast-Path & FitnessAdvisorAgent ──
         tool_context = AgentToolContext(
             load_profile=lambda: self._load_profile(user_id),
             lookup_food=lambda query: search_foods(self.db, query),
@@ -109,17 +108,29 @@ class ChatService:
                 self.db, user_id, query, grams, meal_type, ref),
             log_body_metric=lambda weight, waist, replace: agent_actions.log_body_metric(
                 self.db, user_id, weight, waist, replace),
+            log_workout=lambda act, mins, inten, cat, notes: log_workout_for_user(
+                self.db, user_id, act, mins, inten, cat, notes
+            ),
+            personalize_training=lambda eq, fb, exp: personalize_training_for_user(
+                self.db, user_id, equipment_text=eq, feedback_text=fb, experience=exp
+            ),
         )
-        try:
-            ai_reply = await fitness_agent.chat(
-                history=history,
-                user_message=message,
-                profile_data=profile_data,
-                tool_context=tool_context,
-            )
-        except ChatAgentException as e:
-            raise HTTPException(status_code=e.status_code, detail=e.message)
-        sources = tool_context.sources
+        writes: list[dict[str, str]] = []
+        fast_result = await try_fast_route(self.db, message)
+        if fast_result is not None:
+            ai_reply, sources = fast_result
+        else:
+            try:
+                ai_reply = await fitness_agent.chat(
+                    history=history,
+                    user_message=message,
+                    profile_data=profile_data,
+                    tool_context=tool_context,
+                )
+            except ChatAgentException as e:
+                raise HTTPException(status_code=e.status_code, detail=e.message)
+            sources = tool_context.sources
+            writes = list(tool_context.writes)
 
         # ── Bước 5: Lưu cả tin user và tin AI trong 1 transaction an toàn ──────
         try:
@@ -161,7 +172,7 @@ class ChatService:
             )
 
         # writes: {"kind", "summary"} của các lần agent ghi thành công (giao diện hiện "Đã ghi … · Mở …")
-        return target_session_id, ai_reply, sources, list(tool_context.writes)
+        return target_session_id, ai_reply, sources, list(writes)
 
     async def _load_daily_summary(self, user_id: uuid.UUID, day) -> dict:
         # SAVEPOINT: lỗi DB ở đây không làm hỏng transaction lưu tin nhắn của lượt chat

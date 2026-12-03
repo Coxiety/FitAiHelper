@@ -12,6 +12,7 @@ import { bodyMetricsApi } from "@/api/progress";
 import { todayVN } from "@/api/types/meals";
 import { MAX_WAIST_CM, MAX_WEIGHT_KG, MIN_WAIST_CM, MIN_WEIGHT_KG, formatNumber, type BodyMetric } from "@/api/types/progress";
 import { LoaderCard } from "@/components/overview/cards";
+import { ScalePhotoButton } from "@/components/progress/ScalePhotoButton";
 import { Button, colors, Field, Notice, SmallButton, styles } from "@/components/ui";
 import { buildUpsert, waistValid, weightValid, WAIST_ERROR, WEIGHT_ERROR } from "@/lib/bodyMetrics";
 import { addDays, fullDate, weekdayVN } from "@/lib/dates";
@@ -116,6 +117,8 @@ export default function BodyMetricsScreen() {
               <SmallButton title="Về hôm nay" onPress={() => setDay(today)} disabled={locked} />
             ) : null}
           </View>
+
+          <ScalePhotoButton disabled={locked} onDetected={(wt) => setWeightText(wt)} />
 
           <Field
             label="Cân nặng (kg)"

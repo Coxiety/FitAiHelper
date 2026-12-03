@@ -48,9 +48,7 @@ def test_revision_chain_follows_main_head():
     mig = load_migration()
     assert mig.revision == "7b2e9c4d1f30" and mig.down_revision == "e4c1a8f2d905"
     versions = MIGRATION.parent
-    # Không có migration nào của nhánh bạn (telegram, workout_logs, migration gộp, nhãn dinh dưỡng)
-    for rev in ("a8d0fa0cf86f", "f3b9c1a7d402", "b9e414a10e2f", "c5e9f1a4b208"):
-        assert not list(versions.glob(f"{rev}_*.py"))
+    assert list(versions.glob("d4e8f2a1b309_*.py"))
 
 
 def test_downgrade_then_upgrade_in_rolled_back_transaction(sync_conn):

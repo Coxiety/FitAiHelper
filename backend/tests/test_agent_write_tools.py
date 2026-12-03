@@ -153,7 +153,7 @@ def test_prompt_rules_13_and_16_no_longer_claim_read_only():
     assert "làm theo quy tắc 21 (log_meal)" in prompt
     assert "làm theo quy tắc 21 (log_body_metric)" in prompt
     assert 'mục "Ghi cân nặng" ở trang Tổng quan' in prompt
-    assert "chat chưa ghi được buổi tập" in prompt            # quy tắc 18 vẫn chỉ đọc
+    assert "log_workout" in prompt                          # quy tắc 18 hỗ trợ ghi buổi tập tự do
 
 
 def test_prompt_rule_21_write_rules():

@@ -14,6 +14,7 @@ import { profileApi } from "@/api/profile";
 import { MEDICAL_NOTES_MAX_LENGTH } from "@/api/types/medical";
 import { useAuth } from "@/auth/AuthContext";
 import { Checkbox, FieldError, OptionButton } from "@/components/profile/controls";
+import { EquipmentSelector } from "@/components/onboarding/EquipmentSelector";
 import { Button, colors, Field, Notice, SmallButton, styles } from "@/components/ui";
 import {
   ACTIVITY_OPTIONS,
@@ -57,6 +58,7 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
   const [medical, setMedical] = useState<MedicalState>(EMPTY_MEDICAL);
+  const [equipment, setEquipment] = useState<string[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -88,7 +90,9 @@ export default function OnboardingScreen() {
     setSaving(true);
     setError("");
     try {
-      await profileApi.update(buildPayload(form, medical));
+      const payload = buildPayload(form, medical) as Record<string, unknown>;
+      if (equipment.length > 0) payload.available_equipment = equipment;
+      await profileApi.update(payload as Parameters<typeof profileApi.update>[0]);
       leave();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return; // client đã đăng xuất
@@ -242,6 +246,8 @@ export default function OnboardingScreen() {
                 style={multiline}
               />
             </View>
+
+            <EquipmentSelector value={equipment} onChange={setEquipment} />
 
             {error ? <Notice kind="error">{error}</Notice> : null}
           </View>
