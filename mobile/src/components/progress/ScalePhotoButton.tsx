@@ -55,7 +55,7 @@ export function ScalePhotoButton({
         type: asset.mimeType || "image/jpeg",
         name: asset.fileName || `scale_${Date.now()}.jpg`,
       } as unknown as Blob);
-      const res = await apiClient.postForm<SmartPhotoResult>("/meals/analyze-photo", form);
+      const res = await apiClient.postForm<SmartPhotoResult>("/meals/analyze-smart", form, 70_000);
       if (res.photo_type === "weight_scale" && res.scale_reading) {
         const formatted = String(res.scale_reading.weight_kg).replace(".", ",");
         const msg =
