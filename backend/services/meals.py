@@ -274,6 +274,9 @@ def summarize(
             target,
             names_list,
             entries_count=len(meals),
+            # Giữ cảnh báo MỌI lĩnh vực như main: HealthNotice lấy tên bệnh từ `codes` của mọi cảnh báo và tự chỉ
+            # hiện lời khuyên thuộc NUTRITION_DOMAINS, nên lọc ở đây làm mất tên bệnh chỉ có cảnh báo tập luyện.
+            domains=None,
         )
 
     summary = {

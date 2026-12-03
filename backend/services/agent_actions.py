@@ -233,6 +233,9 @@ async def _meal_warnings(db: AsyncSession, user_id: uuid.UUID, food_name: str) -
     # Gộp cảnh báo từ toàn nhật ký ngày (nếu có món trước đó vượt ngưỡng)
     seen = {w["id"] for w in merged}
     for w in summary.get("health_warnings") or ():
+        # Tóm tắt ngày giữ cảnh báo mọi lĩnh vực (cho HealthNotice); kết quả ghi bữa ăn chỉ kèm dinh dưỡng và chung
+        if w.get("domain") not in ("nutrition", "general"):
+            continue
         if w["id"] not in seen:
             seen.add(w["id"])
             merged.append(w)
