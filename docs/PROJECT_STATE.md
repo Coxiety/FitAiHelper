@@ -1067,7 +1067,7 @@ nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong b�
 - Các phần khác ở nhánh bạn (USDA đầy đủ, dịch máy, nhật ký tập tự do, Telegram, phân loại ý định, giao diện mới)
   chưa đưa vào main.
 
-### Lát A1 (nhánh thử `thu-merge-dong`, chưa commit): cảnh báo kiêng cữ / dị ứng theo từ khoá
+### Lát A1 (nhánh thử `thu-merge-dong`, commit 78bb21d; phần đồ mặn chưa commit): cảnh báo kiêng cữ / dị ứng theo từ khoá
 
 Sửa trực tiếp code của Đông (Coxiety/FitAiHelper@62f82ff) trong `backend/services/health_rules.py`
 (`_ALLERGEN_GROUPS`, `dietary_allergen_warnings`). Chưa đụng phần AI (`meal_safety_ai.py`) và chưa thêm bước đồng ý.
@@ -1094,3 +1094,11 @@ Sửa trực tiếp code của Đông (Coxiety/FitAiHelper@62f82ff) trong `backe
 - **Giao diện:** gắn lại `HealthNotice` (đọc `summary.health_warnings`) ở trang Nhật ký ăn uống web
   (`MealLogView.tsx`) và tab Bữa ăn của app (`(tabs)/meals.tsx`), vì commit `2863f83` của Đông đã bỏ.
 - **Test:** `backend/tests/test_allergen_keywords.py` (26 trường hợp, không cần DB).
+- **Cảnh báo món mặn (`habit_high_sodium`, `eating_habit_warnings`):** bản của Đông bỏ dấu rồi so chuỗi với
+  `_SALTY_PROCESSED_HINTS`, nên "Gạo trắng nấu chín (cơm, không muối)" bị báo vì có chữ "muoi". Nay dùng cùng cách
+  tách từ giữ dấu như trên (hàm `_is_salty_food`): bỏ qua các từ thuộc cụm phủ định ("không muối", "ít muối",
+  "giảm muối", "không mặn", "ít mặn", "nhạt") rồi mới khớp từ khoá mặn theo từ/cụm nguyên vẹn. Từ khoá viết lại có dấu
+  (muối, mắm, mặn, xúc xích, lạp xưởng, thịt nguội, mì tôm, mì gói, chả lụa, giò lụa, cá khô, mực khô, tôm khô, khô
+  bò…). Chữ ký hàm, id, domain, codes, nội dung cảnh báo giữ nguyên. Bỏ hai hàm bỏ dấu `_norm_vn`, `_has_phrase` vì
+  không còn chỗ dùng. Giới hạn: vẫn chỉ theo tên món; phủ định ở chỗ khác ("Dưa muối, rửa sạch cho bớt mặn") không
+  được hiểu. Test: `backend/tests/test_salty_food_warnings.py` (không cần DB).

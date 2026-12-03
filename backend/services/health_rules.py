@@ -172,22 +172,6 @@ def rules_table() -> list[dict]:
 
 
 # ── Cảnh báo ngữ cảnh thực tế: dị ứng / kiêng cữ & thói quen ăn uống theo ngày ──
-def _norm_vn(text: str) -> str:
-    """Chuẩn hoá chữ thường, bỏ dấu tiếng Việt (kể cả đ → d) và gom dấu câu thành khoảng trắng."""
-    replaced = text.replace("đ", "d").replace("Đ", "d").lower()
-    decomposed = "".join(
-        ch for ch in unicodedata.normalize("NFD", replaced)
-        if unicodedata.category(ch) != "Mn"
-    )
-    cleaned = re.sub(r"[^a-z0-9]+", " ", decomposed).strip()
-    return f" {cleaned} " if cleaned else " "
-
-
-def _has_phrase(haystack_norm: str, phrase: str) -> bool:
-    needle = _norm_vn(phrase).strip()
-    return bool(needle) and f" {needle} " in haystack_norm
-
-
 # ── Cảnh báo kiêng cữ / dị ứng theo từ khoá trong TÊN MÓN (lát A1, viết lại từ bản của Coxiety/FitAiHelper@62f82ff) ──
 # Bản gốc bỏ dấu cả hai phía rồi so chuỗi, nên "cà" khớp "cá", "bơ" khớp "bò", "sô" khớp "sò". Bản này:
 # - Phía TÊN MÓN: giữ dấu tiếng Việt, chỉ khớp nguyên từ hoặc nguyên cụm từ (không khớp chuỗi con).
@@ -309,10 +293,33 @@ def _exact(a: str, b: str) -> bool:
     return a == b
 
 
+# Từ khoá món mặn / chế biến sẵn, khớp theo từ hoặc cụm nguyên vẹn, GIỮ dấu (cùng cách với dietary_allergen_warnings).
+# "muối" phủ cả "dưa muối", "cá muối", "rang muối", "muối ớt"; "mắm" phủ "nước mắm", "mắm tôm", "mắm nêm".
 _SALTY_PROCESSED_HINTS = (
-    "muoi", "mam", "nuoc mam", "xuc xich", "lap xuong", "thit nguoi",
-    "dua muoi", "ca muoi", "mi an lien", "mi tom", "kho man", "cha lua", "gio lua",
+    "muối", "mắm", "mặn", "xúc xích", "lạp xưởng", "lạp xường", "thịt nguội", "mì ăn liền", "mì tôm", "mì gói",
+    "chả lụa", "giò lụa", "cá khô", "mực khô", "tôm khô", "khô bò", "khô gà", "khô mực",
 )
+# Cụm phủ định: các từ thuộc cụm này không được tính khi khớp từ khoá mặn ("cơm, không muối" không phải món mặn).
+_SALT_NEGATIONS = ("không muối", "ít muối", "giảm muối", "không mặn", "ít mặn", "nhạt")
+
+
+def _is_salty_food(food_name: str) -> bool:
+    """Tên món có từ khoá mặn nằm NGOÀI các cụm phủ định (chỉ theo tên món, không biết lượng muối thật)."""
+    tokens = _vn_tokens(food_name)
+    negated: set[int] = set()
+    for neg in _SALT_NEGATIONS:
+        neg_tokens = _vn_tokens(neg)
+        n = len(neg_tokens)
+        for i in range(len(tokens) - n + 1):
+            if tokens[i:i + n] == neg_tokens:
+                negated.update(range(i, i + n))
+    for kw in _SALTY_PROCESSED_HINTS:
+        kw_tokens = _vn_tokens(kw)
+        n = len(kw_tokens)
+        for i in range(len(tokens) - n + 1):
+            if tokens[i:i + n] == kw_tokens and not negated.intersection(range(i, i + n)):
+                return True
+    return False
 
 
 def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iterable[str]) -> list[dict]:
@@ -426,7 +433,7 @@ def eating_habit_warnings(
     if salt_codes:
         salty_foods = [
             f.strip() for f in food_names
-            if f and f.strip() and any(_has_phrase(_norm_vn(f), kw) for kw in _SALTY_PROCESSED_HINTS)
+            if f and f.strip() and _is_salty_food(f)
         ]
         if salty_foods:
             sample = ", ".join(dict.fromkeys(salty_foods[:2]))
