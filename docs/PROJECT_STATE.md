@@ -1031,3 +1031,31 @@ nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong b�
   ISBN của FAO khác cách viết, trang Harvard không nhắc NIDDK) ghi ở docs/CHI_SO_CAN_CU.md mục b2.
 - Các phần khác ở nhánh bạn (USDA đầy đủ, dịch máy, nhật ký tập tự do, Telegram, phân loại ý định, giao diện mới)
   chưa đưa vào main.
+
+### Lát A1 (nhánh thử `thu-merge-dong`, chưa commit): cảnh báo kiêng cữ / dị ứng theo từ khoá
+
+Sửa trực tiếp code của Đông (Coxiety/FitAiHelper@62f82ff) trong `backend/services/health_rules.py`
+(`_ALLERGEN_GROUPS`, `dietary_allergen_warnings`). Chưa đụng phần AI (`meal_safety_ai.py`) và chưa thêm bước đồng ý.
+
+- **Bản của Đông:** bỏ dấu cả tên món lẫn điều người dùng khai rồi so chuỗi, nên báo nhầm: kiêng "cá" khớp "Cà phê",
+  "Cà chua"; ăn chay khớp "Bơ", "Bánh bò"; "sò" khớp "Sô cô la"; "ốc" khớp "Óc heo".
+- **Tên món:** giữ dấu, chỉ khớp nguyên từ hoặc nguyên cụm từ, không khớp chuỗi con. Từ khoá phía món viết lại có dấu
+  (tôm, cua, ghẹ, mực, bạch tuộc, ốc, sò, ngao, nghêu, hàu, cá, chả cá, nước mắm, mắm tôm…), giữ từ tiếng Anh. Thịt
+  bò khớp theo cụm ("thịt bò", "phở bò", "bò kho"…) chứ không theo chữ "bò" đứng riêng, để tránh "Bánh bò".
+- **"Hải sản"** kích hoạt cả nhóm hải sản có vỏ lẫn nhóm cá.
+- **Điều người dùng khai (điểm 1, đã chốt):** so từng từ; từ gõ CÓ dấu phải trùng có dấu, từ gõ KHÔNG dấu so với từ
+  khoá đã bỏ dấu. Nhờ vậy "hai san", "tom" vẫn dùng được, còn "kiêng cà phê" không kích hoạt nhóm cá.
+  Rủi ro: gõ không dấu vẫn mơ hồ ("ca phe" kích hoạt nhóm cá, "oc heo" kích hoạt nhóm có vỏ).
+- **Cụm người dùng tự gõ (điểm 2, đã chốt):** tách theo dấu phẩy, chấm phẩy, gạch chéo, xuống dòng; bỏ từ đệm (dị
+  ứng, kiêng, không, ăn…). Cụm có dấu khớp nguyên cụm có dấu với tên món. Cụm không dấu từ 3 ký tự trở xuống chỉ dùng
+  để tìm nhóm. Cụm không dấu dài hơn 3 ký tự khớp nguyên từ với tên món đã bỏ dấu. **Rủi ro:** "hanh" (ý là hành)
+  khớp cả "Hạnh nhân rang"; gõ có dấu "hành" thì không nhầm.
+- **Nội dung cảnh báo:** trung tính, nêu từ đã khớp và điều người dùng khai, ví dụ `Món "Tôm biển" có từ "tôm" trùng
+  với điều bạn khai: hải sản`, kèm câu "chỉ dựa trên tên món và chỉ để tham khảo; hãy xem thành phần thực tế của
+  món"; liệt kê tối đa 3 món, phần còn lại ghi "(và N món khác)". Bỏ câu khuyên "hỏi bác sĩ" của bản gốc.
+- **Giới hạn:** chỉ dựa trên TÊN món, không biết thành phần thật (món tên chung như "Hủ tiếu", "Lẩu Thái" không được
+  báo). Tên ghép vẫn có thể báo nhầm ("Trứng gà" với người ăn chay, "Gà chay", "Sữa đậu nành" với nhóm sữa). Cách bỏ
+  dấu khác nhau giữa kiểu cũ và kiểu mới ("hoà" và "hòa") không được quy về một.
+- **Giao diện:** gắn lại `HealthNotice` (đọc `summary.health_warnings`) ở trang Nhật ký ăn uống web
+  (`MealLogView.tsx`) và tab Bữa ăn của app (`(tabs)/meals.tsx`), vì commit `2863f83` của Đông đã bỏ.
+- **Test:** `backend/tests/test_allergen_keywords.py` (26 trường hợp, không cần DB).

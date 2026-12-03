@@ -18,6 +18,8 @@ import {
   type MealEntry,
   type MealType,
 } from "@/api/types/meals";
+import { NUTRITION_DOMAINS } from "@/api/types/medical";
+import { HealthNotice } from "@/components/health/HealthNotice";
 import { DatePicker } from "@/components/meals/DatePicker";
 import { DaySummaryCard } from "@/components/meals/DaySummaryCard";
 import { MealRow } from "@/components/meals/MealRow";
@@ -155,6 +157,7 @@ export default function MealsScreen() {
 
           {shown && (
             <>
+              <HealthNotice warnings={shown.summary.health_warnings} domains={NUTRITION_DOMAINS} />
               <DaySummaryCard summary={shown.summary} />
 
               {shown.summary.entries_count === 0 && (

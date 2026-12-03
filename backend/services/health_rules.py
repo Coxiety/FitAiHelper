@@ -188,51 +188,127 @@ def _has_phrase(haystack_norm: str, phrase: str) -> bool:
     return bool(needle) and f" {needle} " in haystack_norm
 
 
-_ALLERGEN_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
-    # (Từ khoá trong dietary_restrictions, từ khoá trong tên món ăn)
+# ── Cảnh báo kiêng cữ / dị ứng theo từ khoá trong TÊN MÓN (lát A1, viết lại từ bản của Coxiety/FitAiHelper@62f82ff) ──
+# Bản gốc bỏ dấu cả hai phía rồi so chuỗi, nên "cà" khớp "cá", "bơ" khớp "bò", "sô" khớp "sò". Bản này:
+# - Phía TÊN MÓN: giữ dấu tiếng Việt, chỉ khớp nguyên từ hoặc nguyên cụm từ (không khớp chuỗi con).
+# - Phía KIÊNG CỮ người dùng gõ: so từng từ; từ gõ CÓ dấu phải trùng có dấu, từ gõ KHÔNG dấu so với từ khoá đã bỏ dấu
+#   (nên "hai san", "tom" vẫn dùng được, còn "cà phê" không kích hoạt nhóm cá).
+# Chỉ dựa trên tên món, không biết thành phần thật của món: đây là lưu ý tham khảo, không phải kết luận.
+
+_BEEF_FOODS = ("thịt bò", "bò viên", "bò kho", "bò lúc lắc", "bò bít tết", "bò nướng", "bò xào", "bò sốt", "bò tái",
+               "bò nhúng", "bò cuốn", "bò lá lốt", "phở bò", "bún bò", "beef", "steak")
+_PORK_FOODS = ("thịt heo", "thịt lợn", "heo", "lợn", "ba chỉ", "ba rọi", "chả lụa", "giò lụa", "giò heo",
+               "lạp xưởng", "lạp xường", "thịt nguội", "pork", "bacon", "ham")
+_POULTRY_FOODS = ("thịt gà", "gà", "vịt", "ngan", "ngỗng", "chicken", "duck")
+_SEAFOOD_DECLARED = ("hải sản", "seafood")
+
+# (nhãn nhóm, từ khoá phía kiêng cữ, từ khoá phía tên món); viết CÓ dấu, viết thường.
+_ALLERGEN_GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
-        ("hai san", "seafood", "shellfish", "tom cua", "giap xac", "tom", "cua", "muc", "so", "oc", "ngao", "hau"),
-        ("tom", "cua", "ghe", "muc", "bach tuoc", "oc", "so", "ngao", "ngheu", "hau", "hai san", "shrimp", "prawn", "crab", "lobster", "squid", "mussel", "clam", "oyster", "mam tom"),
+        "hải sản có vỏ",
+        (*_SEAFOOD_DECLARED, "shellfish", "giáp xác", "tôm", "cua", "ghẹ", "mực", "bạch tuộc", "ốc", "sò", "ngao",
+         "nghêu", "hến", "hàu"),
+        ("tôm", "tôm hùm", "cua", "ghẹ", "mực", "bạch tuộc", "ốc", "sò", "sò điệp", "ngao", "nghêu", "hến", "hàu",
+         "mắm tôm", "mắm ruốc", "ruốc", "hải sản", "shrimp", "prawn", "crab", "lobster", "squid", "octopus",
+         "mussel", "clam", "oyster", "scallop", "shellfish", "seafood"),
     ),
     (
-        ("ca", "fish"),
-        ("ca", "ca hoi", "ca thu", "ca ngu", "ca ro", "ca chep", "ca loc", "ca qua", "ca basa", "cha ca", "nuoc mam", "fish", "salmon", "tuna"),
+        "cá",
+        (*_SEAFOOD_DECLARED, "cá", "fish"),
+        ("cá", "chả cá", "nước mắm", "mắm nêm", "mắm cá", "hải sản", "fish", "salmon", "tuna", "mackerel",
+         "anchovy", "seafood"),
     ),
     (
-        ("dau phong", "lac", "peanut", "hat", "nut", "tree nut"),
-        ("dau phong", "lac", "peanut", "bo dau phong", "hanh nhan", "oc cho", "hat dieu", "almond", "walnut", "cashew"),
+        "đậu phộng và các loại hạt",
+        ("đậu phộng", "lạc", "peanut", "hạt", "nut", "nuts", "tree nut", "hạnh nhân", "óc chó", "hạt điều"),
+        ("đậu phộng", "lạc", "bơ đậu phộng", "hạnh nhân", "óc chó", "hạt điều", "hạt dẻ", "hạt dẻ cười", "macca",
+         "peanut", "peanuts", "almond", "walnut", "cashew", "hazelnut", "pistachio"),
     ),
     (
-        ("sua", "lactose", "dairy", "bo sua", "pho mai", "milk"),
-        ("sua", "pho mai", "cheese", "butter", "whey", "sua chua", "yogurt", "kem tuoi", "milk"),
+        "sữa",
+        ("sữa", "sữa bò", "lactose", "dairy", "bơ sữa", "phô mai", "milk"),
+        ("sữa", "sữa chua", "phô mai", "bơ sữa", "kem tươi", "váng sữa", "cheese", "butter", "whey", "yogurt",
+         "milk", "cream"),
     ),
     (
-        ("trung", "egg"),
-        ("trung", "hot ga", "hot vit", "egg", "omelet", "mayonnaise"),
+        "trứng",
+        ("trứng", "egg"),
+        ("trứng", "hột gà", "hột vịt", "egg", "omelet", "omelette", "mayonnaise"),
     ),
     (
-        ("gluten", "lua mi", "bot mi", "wheat"),
-        ("banh mi", "banh my", "bot mi", "mi soi", "mi tom", "mi goi", "pasta", "wheat", "bread", "noodle", "gluten"),
+        "gluten",
+        ("gluten", "lúa mì", "bột mì", "wheat"),
+        ("bánh mì", "bánh mỳ", "bột mì", "lúa mì", "mì tôm", "mì gói", "mì ăn liền", "mì sợi", "mì ý", "pasta",
+         "spaghetti", "wheat", "bread", "gluten"),
     ),
     (
-        ("dau nanh", "dau tuong", "soy"),
-        ("dau nanh", "dau phu", "tau hu", "sua dau nanh", "tuong", "tofu", "soy"),
+        "đậu nành",
+        ("đậu nành", "đậu tương", "soy", "soya"),
+        ("đậu nành", "đậu tương", "đậu phụ", "đậu hũ", "tàu hũ", "tào phớ", "sữa đậu nành", "nước tương",
+         "xì dầu", "tofu", "soy", "edamame", "miso"),
     ),
     (
-        ("an chay", "chay", "kieng thit", "vegetarian", "vegan", "thit do"),
-        ("thit", "bo", "lon", "heo", "ga", "vit", "suon", "cha lua", "gio lua", "xuc xich", "lap xuong", "beef", "pork", "chicken", "duck", "meat", "bacon", "sausage"),
+        "ăn chay",
+        ("ăn chay", "chay", "kiêng thịt", "vegetarian", "vegan"),
+        ("thịt", *_BEEF_FOODS, *_PORK_FOODS, *_POULTRY_FOODS, "sườn", "xúc xích", "pate", "meat", "sausage"),
     ),
     (
-        ("thit bo", "beef"),
-        ("thit bo", "bo", "pho bo", "beef"),
+        "thịt đỏ",
+        ("thịt đỏ", "red meat"),
+        (*_BEEF_FOODS, *_PORK_FOODS, "cừu", "dê", "lamb"),
     ),
     (
-        ("thit heo", "thit lon", "pork"),
-        ("thit lon", "thit heo", "suon", "cha lua", "gio lua", "lap xuong", "pork", "bacon", "ham"),
+        "thịt bò",
+        ("thịt bò", "beef"),
+        _BEEF_FOODS,
+    ),
+    (
+        "thịt heo",
+        ("thịt heo", "thịt lợn", "pork"),
+        _PORK_FOODS,
     ),
 )
 
-_IGNORE_CUSTOM_WORDS = frozenset({"di", "ung", "kieng", "khong", "an", "uong", "tranh", "han", "che", "cac", "mon", "thuc", "pham", "va", "hoac", "voi"})
+# Từ đệm bỏ khi tách cụm người dùng tự gõ (so theo bản đã bỏ dấu).
+_IGNORE_CUSTOM_WORDS = frozenset({"di", "ung", "kieng", "khong", "an", "uong", "tranh", "han", "che", "cac", "mon",
+                                  "thuc", "pham", "va", "hoac", "voi", "bi", "duoc"})
+# Cụm tự gõ KHÔNG dấu ngắn tới mức này (tính cả khoảng trắng) chỉ dùng để tìm nhóm, không khớp thẳng với tên món.
+_SHORT_PLAIN_PHRASE_MAX = 3
+
+
+def _vn_tokens(text: str) -> list[str]:
+    """Tách từ, GIỮ dấu: chuẩn hoá NFC, viết thường, dấu câu thành khoảng trắng."""
+    return [t for t in re.split(r"[\W_]+", unicodedata.normalize("NFC", text).lower()) if t]
+
+
+def _strip_vn(token: str) -> str:
+    """Bỏ dấu một từ đã viết thường (kể cả đ → d)."""
+    decomposed = unicodedata.normalize("NFD", token.replace("đ", "d"))
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
+def _has_marks(token: str) -> bool:
+    return _strip_vn(token) != token
+
+
+def _find_seq(hay: list[str], needle: list[str], same) -> int:
+    """Vị trí đầu tiên `needle` nằm nguyên cụm trong `hay` (so từng từ bằng `same`); -1 nếu không có."""
+    n = len(needle)
+    for i in range(len(hay) - n + 1):
+        if all(same(hay[i + j], needle[j]) for j in range(n)):
+            return i
+    return -1
+
+
+def _declared_word_matches(typed: str, keyword: str) -> bool:
+    """Từ người dùng gõ khớp từ khoá: có dấu thì phải trùng có dấu; không dấu thì so với từ khoá đã bỏ dấu."""
+    return typed == keyword or (not _has_marks(typed) and typed == _strip_vn(keyword))
+
+
+def _exact(a: str, b: str) -> bool:
+    return a == b
+
+
 _SALTY_PROCESSED_HINTS = (
     "muoi", "mam", "nuoc mam", "xuc xich", "lap xuong", "thit nguoi",
     "dua muoi", "ca muoi", "mi an lien", "mi tom", "kho man", "cha lua", "gio lua",
@@ -240,53 +316,76 @@ _SALTY_PROCESSED_HINTS = (
 
 
 def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iterable[str]) -> list[dict]:
-    """Đối chiếu danh sách món ăn với chuỗi dị ứng / kiêng cữ để phát cảnh báo an toàn tức thì."""
+    """Đối chiếu tên món đã ghi với điều người dùng khai kiêng / dị ứng (chỉ theo tên món, xem ghi chú ở trên).
+
+    Trả [] hoặc một cảnh báo `allergy_conflict` liệt kê tối đa 3 món, mỗi món kèm từ đã khớp và điều người dùng khai.
+    """
     restriction_text = (dietary_restrictions or "").strip()
     if not restriction_text:
         return []
-    restr_norm = _norm_vn(restriction_text)
     foods = [f.strip() for f in food_names if f and f.strip()]
     if not foods:
         return []
 
-    matched_foods: list[str] = []
-    seen_foods: set[str] = set()
+    declared_tokens = _vn_tokens(restriction_text)
+    # Nhóm được kích hoạt: (từ khoá phía món, chữ người dùng đã gõ để hiển thị)
+    active: list[tuple[tuple[str, ...], str]] = []
+    for _label, declared_kws, food_kws in _ALLERGEN_GROUPS:
+        for kw in declared_kws:
+            kw_tokens = _vn_tokens(kw)
+            pos = _find_seq(declared_tokens, kw_tokens, _declared_word_matches)
+            if pos >= 0:
+                active.append((food_kws, " ".join(declared_tokens[pos:pos + len(kw_tokens)])))
+                break
 
-    # Tách thêm các cụm tuỳ biến theo dấu phẩy / chấm phẩy
-    custom_phrases = []
+    # Cụm người dùng tự gõ (tách theo , ; / xuống dòng), bỏ từ đệm.
+    custom: list[tuple[list[str], bool]] = []  # (các từ, có dấu hay không)
     for raw_part in re.split(r"[,;/\n]+", restriction_text):
-        tokens = [t for t in _norm_vn(raw_part).split() if t not in _IGNORE_CUSTOM_WORDS and len(t) >= 2]
-        if tokens:
-            custom_phrases.append(" ".join(tokens))
+        tokens = [t for t in _vn_tokens(raw_part) if _strip_vn(t) not in _IGNORE_CUSTOM_WORDS]
+        if not tokens:
+            continue
+        marked = any(_has_marks(t) for t in tokens)
+        if not marked and len(" ".join(tokens)) <= _SHORT_PLAIN_PHRASE_MAX:
+            continue  # chỉ dùng để tìm nhóm (đã xét ở trên)
+        custom.append((tokens, marked))
 
-    for food_name in foods:
-        f_norm = _norm_vn(food_name)
-        hit = False
-        for restr_kws, food_kws in _ALLERGEN_GROUPS:
-            if any(_has_phrase(restr_norm, rk) for rk in restr_kws):
-                if any(_has_phrase(f_norm, fk) for fk in food_kws):
-                    hit = True
+    hits: list[tuple[str, str, str]] = []  # (tên món, từ đã khớp trong tên món, điều người dùng khai)
+    for food_name in dict.fromkeys(foods):
+        food_tokens = _vn_tokens(food_name)
+        hit: tuple[str, str] | None = None
+        for food_kws, declared_shown in active:
+            for fk in food_kws:
+                fk_tokens = _vn_tokens(fk)
+                pos = _find_seq(food_tokens, fk_tokens, _exact)
+                if pos >= 0:
+                    hit = (" ".join(food_tokens[pos:pos + len(fk_tokens)]), declared_shown)
                     break
-        if not hit:
-            for phrase in custom_phrases:
-                if _has_phrase(f_norm, phrase):
-                    hit = True
+            if hit:
+                break
+        if hit is None:
+            plain_food = [_strip_vn(t) for t in food_tokens]
+            for tokens, marked in custom:
+                hay = food_tokens if marked else plain_food
+                pos = _find_seq(hay, tokens, _exact)
+                if pos >= 0:
+                    hit = (" ".join(food_tokens[pos:pos + len(tokens)]), " ".join(tokens))
                     break
-        if hit and food_name not in seen_foods:
-            seen_foods.add(food_name)
-            matched_foods.append(food_name)
+        if hit:
+            hits.append((food_name, *hit))
 
-    if not matched_foods:
+    if not hits:
         return []
-    preview = ", ".join(matched_foods[:3]) + ("..." if len(matched_foods) > 3 else "")
+    parts = [f'món "{food}" có từ "{word}" trùng với điều bạn khai: {declared}' for food, word, declared in hits[:3]]
+    listed = "; ".join(parts)
+    more = f" (và {len(hits) - 3} món khác)" if len(hits) > 3 else ""
     return [
         {
             "id": "allergy_conflict",
             "domain": "nutrition",
             "codes": ["dietary_restriction"],
             "message": (
-                f"Món đã ghi ({preview}) có thể chứa thành phần bạn khai báo kiêng cữ hoặc dị ứng; "
-                "hãy kiểm tra kỹ nguyên liệu và hỏi bác sĩ nếu có biểu hiện bất thường"
+                f"{listed[0].upper()}{listed[1:]}{more}. Cảnh báo này chỉ dựa trên tên món và chỉ để tham khảo; "
+                "hãy xem thành phần thực tế của món"
             ),
             "source": DESIGN_RULE,
             "source_short": None,
