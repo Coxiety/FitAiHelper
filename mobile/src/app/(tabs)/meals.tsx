@@ -18,8 +18,6 @@ import {
   type MealEntry,
   type MealType,
 } from "@/api/types/meals";
-import { NUTRITION_DOMAINS } from "@/api/types/medical";
-import { HealthNotice } from "@/components/health/HealthNotice";
 import { DatePicker } from "@/components/meals/DatePicker";
 import { DaySummaryCard } from "@/components/meals/DaySummaryCard";
 import { MealRow } from "@/components/meals/MealRow";
@@ -94,7 +92,7 @@ export default function MealsScreen() {
   );
 
   const openAdd = (meal?: MealType) =>
-    router.push({ pathname: "/scan-meal", params: meal ? { date, meal } : { date } });
+    router.push({ pathname: "/add-meal", params: meal ? { date, meal } : { date } });
 
   const today = todayVN();
   const isToday = date === today;
@@ -114,7 +112,7 @@ export default function MealsScreen() {
           paddingVertical: 8,
           backgroundColor: colors.white,
           borderBottomWidth: 1,
-          borderBottomColor: colors.line,
+          borderBottomColor: "#e5e7eb",
         }}
       >
         <SmallButton title="‹ Trước" accessibilityLabel="Ngày trước" onPress={() => setDate(addDays(date, -1))} />
@@ -148,14 +146,13 @@ export default function MealsScreen() {
           contentContainerStyle={{ padding: 16, gap: 12 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         >
-          <Button title="+ Ghi món đã ăn" onPress={() => openAdd()} disabled={!shown} />
+          <Button title="+ Thêm món" onPress={() => openAdd()} disabled={!shown} />
           {!isToday && <Button title="Về hôm nay" variant="secondary" onPress={() => setDate(today)} />}
 
           {error ? <ErrorRetry message={error} onRetry={reload} /> : null}
 
           {shown && (
             <>
-              <HealthNotice warnings={shown.summary.health_warnings} domains={NUTRITION_DOMAINS} />
               <DaySummaryCard summary={shown.summary} />
 
               {shown.summary.entries_count === 0 && (
@@ -192,7 +189,7 @@ export default function MealsScreen() {
                       entries.map((entry, i) => (
                         <View
                           key={entry.id}
-                          style={i > 0 ? { borderTopWidth: 1, borderTopColor: colors.line } : undefined}
+                          style={i > 0 ? { borderTopWidth: 1, borderTopColor: "#f3f4f6" } : undefined}
                         >
                           <MealRow entry={entry} onChanged={() => void load(date, "silent")} />
                         </View>

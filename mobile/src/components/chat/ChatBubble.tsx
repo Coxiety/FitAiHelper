@@ -90,39 +90,6 @@ export function ChatBubble({
             </View>
           ) : null}
         </View>
-        {!isUser && writes && writes.length > 0
-          ? writes.map((w, i) => {
-              const link = WRITE_LINKS[w.kind];
-              return (
-                <View
-                  key={`${w.kind}-${i}`}
-                  style={{
-                    borderRadius: 10,
-                    backgroundColor: colors.brandSoft,
-                    borderWidth: 1,
-                    borderColor: "#a7f3d0",
-                    paddingHorizontal: 10,
-                    paddingVertical: 7,
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: colors.brandDark }}>
-                    ✓ {w.summary} ·{" "}
-                    <Text
-                      accessibilityRole="link"
-                      onPress={() =>
-                        w.kind === "meal" || w.kind === "workout"
-                          ? router.navigate(link.path)
-                          : router.push(link.path)
-                      }
-                      style={[styles.link, { fontSize: 12, textDecorationLine: "underline" }]}
-                    >
-                      {link.label}
-                    </Text>
-                  </Text>
-                </View>
-              );
-            })
-          : null}
         {warnUnsourced ? (
           <View
             style={{

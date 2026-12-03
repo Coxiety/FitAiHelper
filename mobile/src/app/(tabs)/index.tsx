@@ -18,6 +18,7 @@ import { NUTRITION_DOMAINS } from "@/api/types/medical";
 import type { ProgressDays } from "@/api/types/progress";
 import { useAuth } from "@/auth/AuthContext";
 import { HealthNotice } from "@/components/health/HealthNotice";
+import { DaySummaryCard } from "@/components/meals/DaySummaryCard";
 import {
   CalorieBody,
   ChatLinkCard,
@@ -29,7 +30,6 @@ import {
   WeightBody,
 } from "@/components/overview/cards";
 import { MetricsBody } from "@/components/overview/MetricsCard";
-import { TodayFlowerCard } from "@/components/overview/TodayFlowerCard";
 import { Button, colors, ErrorRetry, SmallButton, styles } from "@/components/ui";
 import { addDays, fullDate, mondayOf } from "@/lib/dates";
 import { useLoader } from "@/lib/useLoader";
@@ -66,15 +66,8 @@ export default function OverviewScreen() {
   const metrics = useLoader(overviewApi.metrics, "Không tải được chỉ số cơ thể.");
 
   const reloadAll = useCallback(
-    () =>
-      Promise.all([
-        today.reload(),
-        metrics.reload(),
-        progress.reload(),
-        weekly.reload(),
-        training.reload(),
-      ]),
-    [today.reload, metrics.reload, progress.reload, weekly.reload, training.reload],
+    () => Promise.all([today.reload(), progress.reload(), weekly.reload(), training.reload(), metrics.reload()]),
+    [today.reload, progress.reload, weekly.reload, training.reload, metrics.reload],
   );
   const { refreshing, onRefresh } = useScreenReload(reloadAll);
 
@@ -93,61 +86,41 @@ export default function OverviewScreen() {
         name={user?.full_name || user?.email || "bạn"}
         today={summary}
         onLogMeal={() => router.navigate("/meals")}
-        onOpenBodyMetrics={() => router.push("/body-metrics")}
-        onOpenProfile={() => router.push("/onboarding")}
       />
 
       {/* Cảnh báo bệnh lý: dinh dưỡng + chung, lấy từ summary hôm nay (giống Dashboard web) */}
       {summary ? <HealthNotice warnings={summary.health_warnings} domains={NUTRITION_DOMAINS} /> : null}
 
-      {/* Hôm nay: Sơ đồ 4 cánh hoa đầy dần như ly nước (giống TodayCard web) */}
+      {/* Hôm nay: dùng lại thẻ tóm tắt của tab Ăn uống */}
       {summary ? (
         <View style={{ gap: 8 }}>
-          <TodayFlowerCard
-            summary={summary}
-            title={`Hôm nay · ${fullDate(summary.date)}`}
-            onPressCenter={() => router.push("/scan-meal")}
-          />
+          <DaySummaryCard summary={summary} title={`Hôm nay · ${fullDate(summary.date)}`} />
           {today.error ? <ErrorRetry message={today.error} onRetry={() => void today.reload()} /> : null}
         </View>
       ) : (
-        <LoaderCard title="Hôm nay" icon="restaurant-outline" iconColor={colors.calo} iconBg="#f2eeff" loader={today}>
+        <LoaderCard title="Hôm nay" loader={today}>
           {() => null}
         </LoaderCard>
       )}
 
-      {/* Chỉ số cơ thể (thang BMI trực quan, phân bổ macro, BMR, TDEE & căn cứ khoa học) */}
-      <LoaderCard
-        title="Chỉ số cơ thể"
-        subtitle="Công thức chuẩn y khoa — không suy đoán AI"
-        icon="heart-outline"
-        iconColor={colors.protein}
-        iconBg="#e8f8f0"
-        loader={metrics}
-      >
+      <LoaderCard title="Chỉ số cơ thể" loader={metrics}>
         {(m) => <MetricsBody metrics={m} />}
       </LoaderCard>
 
       <LoaderCard
         title="Calo theo ngày"
-        icon="flame-outline"
-        iconColor={colors.fat}
-        iconBg="#fdf3e7"
         loader={progress}
         right={<DaysPicker value={days} onChange={setDays} disabled={progress.loading} />}
       >
         {(p) => <CalorieBody progress={p} />}
       </LoaderCard>
 
-      <LoaderCard title="Cân nặng" icon="scale-outline" iconColor={colors.carb} iconBg="#e8f6fb" loader={progress}>
+      <LoaderCard title="Cân nặng" loader={progress}>
         {(p) => <WeightBody progress={p} onOpen={() => router.push("/body-metrics")} />}
       </LoaderCard>
 
       <LoaderCard
         title={weekTitle}
-        icon="calendar-outline"
-        iconColor={colors.calo}
-        iconBg="#f2eeff"
         loader={{ ...weekly, data: report }}
         right={
           <View style={{ flexDirection: "row", gap: 2 }}>
@@ -169,7 +142,7 @@ export default function OverviewScreen() {
         {(r) => <WeeklyReportBody report={r} />}
       </LoaderCard>
 
-      <LoaderCard title="Tập luyện tuần này" icon="barbell-outline" iconColor={colors.brand} iconBg={colors.brandSoft} loader={training}>
+      <LoaderCard title="Tập luyện tuần này" loader={training}>
         {(week) => <TrainingWeekBody week={week} />}
       </LoaderCard>
 

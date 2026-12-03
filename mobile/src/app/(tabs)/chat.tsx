@@ -169,15 +169,7 @@ export default function ChatScreen() {
       }
       setMessages((m) => [
         ...m.map((x) => (x.id === temp.id ? { ...x, session_id: res.session_id } : x)),
-        {
-          id: `local-ai-${Date.now()}`,
-          session_id: res.session_id,
-          role: "assistant",
-          content: res.reply,
-          sources: res.sources ?? [],
-          writes: res.writes ?? [],
-          created_at: now,
-        },
+        { id: `local-ai-${Date.now()}`, session_id: res.session_id, role: "assistant", content: res.reply, sources: res.sources ?? [], writes: res.writes ?? [], created_at: now },
       ]);
       setDraft(""); // chỉ xoá ô nhập khi gửi thành công
     } catch (err) {

@@ -17,7 +17,7 @@ import {
 } from "react-native";
 
 import { ApiError } from "@/api/client";
-import { trainingApi } from "@/api/training";
+import { extraPalette, trainingExtrasApi } from "@/api/training-extras";
 import {
   MUSCLE_GROUP_LABELS,
   WORKOUT_CATEGORY_LABELS,
@@ -27,7 +27,7 @@ import {
   type WorkoutLogCategory,
   type WorkoutLogIntensity,
   type WorkoutLogItem,
-} from "@/api/types/training";
+} from "@/api/training-extras";
 import { MuscleBodyMap } from "@/components/training/MuscleBodyMap";
 import { Badge, Button, colors, styles } from "@/components/ui";
 import { fullDate } from "@/lib/dates";
@@ -88,7 +88,7 @@ function WorkoutLogModal({
     setBusy(true);
     setError("");
     try {
-      const created = await trainingApi.createWorkout({
+      const created = await trainingExtrasApi.createWorkout({
         activity_name: trimmed,
         duration_min: mins,
         category,
@@ -142,8 +142,8 @@ function WorkoutLogModal({
                       style={{
                         borderRadius: 999,
                         borderWidth: 1,
-                        borderColor: active ? colors.brand : colors.line,
-                        backgroundColor: active ? colors.brandSoft : colors.canvas,
+                        borderColor: active ? colors.brand : extraPalette.line,
+                        backgroundColor: active ? extraPalette.brandSoft : extraPalette.canvas,
                         paddingHorizontal: 10,
                         paddingVertical: 5,
                       }}
@@ -163,7 +163,7 @@ function WorkoutLogModal({
                 value={activityName}
                 onChangeText={setActivityName}
                 placeholder="Ví dụ: Chạy bộ công viên, Tập thân trên…"
-                placeholderTextColor={colors.subtle}
+                placeholderTextColor={extraPalette.subtle}
                 maxLength={120}
                 style={styles.input}
               />
@@ -191,8 +191,8 @@ function WorkoutLogModal({
                       style={{
                         borderRadius: 10,
                         borderWidth: 1,
-                        borderColor: on ? colors.brand : colors.line,
-                        backgroundColor: on ? colors.brandSoft : colors.canvas,
+                        borderColor: on ? colors.brand : extraPalette.line,
+                        backgroundColor: on ? extraPalette.brandSoft : extraPalette.canvas,
                         paddingHorizontal: 10,
                         paddingVertical: 6,
                       }}
@@ -220,8 +220,8 @@ function WorkoutLogModal({
                         alignItems: "center",
                         borderRadius: 10,
                         borderWidth: 1,
-                        borderColor: on ? colors.brand : colors.line,
-                        backgroundColor: on ? colors.brand : colors.canvas,
+                        borderColor: on ? colors.brand : extraPalette.line,
+                        backgroundColor: on ? colors.brand : extraPalette.canvas,
                         paddingVertical: 8,
                       }}
                     >
@@ -240,7 +240,7 @@ function WorkoutLogModal({
                 value={notes}
                 onChangeText={setNotes}
                 placeholder="Ví dụ: 5km pace 6:30, hoặc 4 hiệp squat"
-                placeholderTextColor={colors.subtle}
+                placeholderTextColor={extraPalette.subtle}
                 maxLength={300}
                 style={styles.input}
               />
@@ -278,7 +278,7 @@ export function WorkoutLogsSection({
   const [expandedMapId, setExpandedMapId] = useState<string | null>(null);
 
   const loadLogs = useCallback(() => {
-    trainingApi
+    trainingExtrasApi
       .listWorkouts()
       .then((res) => {
         setItems(res.items);
@@ -307,7 +307,7 @@ export function WorkoutLogsSection({
         onPress: () => {
           setDeletingId(item.id);
           setError("");
-          trainingApi
+          trainingExtrasApi
             .deleteWorkout(item.id)
             .then(() => setItems((prev) => (prev ? prev.filter((x) => x.id !== item.id) : prev)))
             .catch((err) => setError(friendlyTrainingError(err, "Không xoá được buổi tập.")))
@@ -329,7 +329,7 @@ export function WorkoutLogsSection({
           gap: 10,
           paddingBottom: 10,
           borderBottomWidth: 1,
-          borderBottomColor: colors.line,
+          borderBottomColor: extraPalette.line,
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
@@ -338,7 +338,7 @@ export function WorkoutLogsSection({
               width: 34,
               height: 34,
               borderRadius: 12,
-              backgroundColor: colors.brandSoft,
+              backgroundColor: extraPalette.brandSoft,
               alignItems: "center",
               justifyContent: "center",
             }}
@@ -405,8 +405,8 @@ export function WorkoutLogsSection({
                   gap: 8,
                   borderRadius: 14,
                   borderWidth: 1,
-                  borderColor: colors.line,
-                  backgroundColor: colors.canvas,
+                  borderColor: extraPalette.line,
+                  backgroundColor: extraPalette.canvas,
                   padding: 10,
                 }}
               >

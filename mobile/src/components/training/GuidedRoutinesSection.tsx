@@ -8,9 +8,9 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError } from "@/api/client";
-import { trainingApi } from "@/api/training";
-import { friendlyTrainingError } from "@/api/types/training";
-import { PoseIllustration } from "@/components/training/PoseIllustration";
+import { extraPalette, trainingExtrasApi } from "@/api/training-extras";
+import { friendlyTrainingError } from "@/api/training-extras";
+import { PoseIllustration } from "@/components/training/GuidedPoseIllustration";
 import { colors, styles } from "@/components/ui";
 import { GUIDED_ROUTINES, type GuidedRoutine } from "@/data/guidedRoutines";
 
@@ -32,7 +32,7 @@ function SaveRoutineButton({
     setError("");
     setSavedMsg("");
     try {
-      await trainingApi.createWorkout({
+      await trainingExtrasApi.createWorkout({
         activity_name: routine.title,
         duration_min: routine.logMinutes,
         category: "mobility",
@@ -66,15 +66,15 @@ function SaveRoutineButton({
             gap: 6,
             borderRadius: 12,
             borderWidth: 1,
-            borderColor: colors.line,
-            backgroundColor: colors.pureWhite,
+            borderColor: extraPalette.line,
+            backgroundColor: extraPalette.pureWhite,
             paddingHorizontal: 14,
             paddingVertical: 10,
             opacity: busy ? 0.6 : pressed ? 0.75 : 1,
           },
         ]}
       >
-        <Ionicons name="checkmark-circle-outline" size={16} color={colors.protein} />
+        <Ionicons name="checkmark-circle-outline" size={16} color={extraPalette.protein} />
         <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>
           {busy ? "Đang lưu…" : `Lưu buổi tập (${routine.logMinutes} phút)`}
         </Text>
@@ -239,8 +239,8 @@ function BreathingPlayer({
           alignItems: "center",
           borderRadius: 18,
           borderWidth: 1,
-          borderColor: colors.line,
-          backgroundColor: colors.pureWhite,
+          borderColor: extraPalette.line,
+          backgroundColor: extraPalette.pureWhite,
           padding: 16,
           gap: 12,
         }}
@@ -324,8 +324,8 @@ function BreathingPlayer({
                 gap: 4,
                 borderRadius: 12,
                 borderWidth: 1,
-                borderColor: colors.line,
-                backgroundColor: colors.canvas,
+                borderColor: extraPalette.line,
+                backgroundColor: extraPalette.canvas,
                 paddingHorizontal: 12,
                 paddingVertical: 10,
                 opacity: completed ? 0.5 : pressed ? 0.75 : 1,
@@ -346,8 +346,8 @@ function BreathingPlayer({
                 gap: 4,
                 borderRadius: 12,
                 borderWidth: 1,
-                borderColor: colors.line,
-                backgroundColor: colors.canvas,
+                borderColor: extraPalette.line,
+                backgroundColor: extraPalette.canvas,
                 paddingHorizontal: 12,
                 paddingVertical: 10,
                 opacity: pressed ? 0.75 : 1,
@@ -372,8 +372,8 @@ function BreathingPlayer({
                 minWidth: 72,
                 borderRadius: 12,
                 borderWidth: 1,
-                borderColor: isCurrent ? p.color : colors.line,
-                backgroundColor: isCurrent ? `${p.color}14` : colors.pureWhite,
+                borderColor: isCurrent ? p.color : extraPalette.line,
+                backgroundColor: isCurrent ? `${p.color}14` : extraPalette.pureWhite,
                 padding: 8,
                 gap: 2,
               }}
@@ -392,8 +392,8 @@ function BreathingPlayer({
         style={{
           borderRadius: 14,
           borderWidth: 1,
-          borderColor: colors.line,
-          backgroundColor: colors.pureWhite,
+          borderColor: extraPalette.line,
+          backgroundColor: extraPalette.pureWhite,
           padding: 12,
           gap: 6,
         }}
@@ -483,13 +483,13 @@ function StepMobilityPlayer({
                 gap: 4,
                 borderRadius: 999,
                 borderWidth: 1,
-                borderColor: active ? routine.accentColor : colors.line,
-                backgroundColor: active ? routine.accentColor : colors.pureWhite,
+                borderColor: active ? routine.accentColor : extraPalette.line,
+                backgroundColor: active ? routine.accentColor : extraPalette.pureWhite,
                 paddingHorizontal: 12,
                 paddingVertical: 6,
               }}
             >
-              {done && !active ? <Ionicons name="checkmark-circle" size={13} color={colors.protein} /> : null}
+              {done && !active ? <Ionicons name="checkmark-circle" size={13} color={extraPalette.protein} /> : null}
               <Text style={{ fontSize: 12, fontWeight: "700", color: active ? "#ffffff" : colors.text }}>
                 {idx + 1}. {s.title}
               </Text>
@@ -503,8 +503,8 @@ function StepMobilityPlayer({
         style={{
           borderRadius: 18,
           borderWidth: 1,
-          borderColor: colors.line,
-          backgroundColor: colors.pureWhite,
+          borderColor: extraPalette.line,
+          backgroundColor: extraPalette.pureWhite,
           padding: 14,
           gap: 10,
         }}
@@ -568,8 +568,8 @@ function StepMobilityPlayer({
                 gap: 4,
                 borderRadius: 12,
                 borderWidth: 1,
-                borderColor: colors.line,
-                backgroundColor: colors.canvas,
+                borderColor: extraPalette.line,
+                backgroundColor: extraPalette.canvas,
                 paddingHorizontal: 12,
                 paddingVertical: 10,
                 opacity: pressed ? 0.75 : 1,
@@ -587,8 +587,8 @@ function StepMobilityPlayer({
         style={{
           borderRadius: 16,
           borderWidth: 1,
-          borderColor: colors.line,
-          backgroundColor: colors.pureWhite,
+          borderColor: extraPalette.line,
+          backgroundColor: extraPalette.pureWhite,
           padding: 14,
           gap: 8,
         }}
@@ -651,8 +651,8 @@ function StepMobilityPlayer({
             gap: 4,
             borderRadius: 12,
             borderWidth: 1,
-            borderColor: colors.line,
-            backgroundColor: colors.pureWhite,
+            borderColor: extraPalette.line,
+            backgroundColor: extraPalette.pureWhite,
             paddingVertical: 10,
             opacity: stepIdx === 0 ? 0.45 : 1,
           }}
@@ -673,8 +673,8 @@ function StepMobilityPlayer({
             gap: 4,
             borderRadius: 12,
             borderWidth: 1,
-            borderColor: colors.line,
-            backgroundColor: colors.pureWhite,
+            borderColor: extraPalette.line,
+            backgroundColor: extraPalette.pureWhite,
             paddingVertical: 10,
             opacity: stepIdx >= steps.length - 1 ? 0.45 : 1,
           }}
@@ -709,7 +709,7 @@ export function GuidedRoutinesSection({
           gap: 10,
           paddingBottom: 10,
           borderBottomWidth: 1,
-          borderBottomColor: colors.line,
+          borderBottomColor: extraPalette.line,
         }}
       >
         <View
@@ -722,7 +722,7 @@ export function GuidedRoutinesSection({
             justifyContent: "center",
           }}
         >
-          <Ionicons name="body-outline" size={18} color={colors.fat} />
+          <Ionicons name="body-outline" size={18} color={extraPalette.fat} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>Hướng dẫn Cơ bản Từng bước</Text>
@@ -743,8 +743,8 @@ export function GuidedRoutinesSection({
                 width: "48.5%",
                 borderRadius: 14,
                 borderWidth: 1.5,
-                borderColor: active ? item.accentColor : colors.line,
-                backgroundColor: active ? `${item.accentColor}12` : colors.canvas,
+                borderColor: active ? item.accentColor : extraPalette.line,
+                backgroundColor: active ? `${item.accentColor}12` : extraPalette.canvas,
                 padding: 10,
                 gap: 4,
               }}
@@ -766,8 +766,8 @@ export function GuidedRoutinesSection({
         style={{
           borderRadius: 14,
           borderWidth: 1,
-          borderColor: colors.line,
-          backgroundColor: colors.canvas,
+          borderColor: extraPalette.line,
+          backgroundColor: extraPalette.canvas,
           padding: 12,
           gap: 12,
         }}

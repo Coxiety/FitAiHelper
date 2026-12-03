@@ -6,14 +6,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { ApiError } from "@/api/client";
-import { trainingApi } from "@/api/training";
+import { extraPalette, trainingExtrasApi } from "@/api/training-extras";
 import {
   friendlyTrainingError,
   MUSCLE_GROUP_LABELS,
   type CalendarDaySummary,
   type MuscleGroupCode,
   type TrainingCalendar,
-} from "@/api/types/training";
+} from "@/api/training-extras";
 import { MuscleBodyMap } from "@/components/training/MuscleBodyMap";
 import { Badge, Button, colors, styles as uiStyles } from "@/components/ui";
 import { fullDate } from "@/lib/dates";
@@ -75,7 +75,7 @@ export function TrainingCalendarSection({
     (targetMonth: string) => {
       setLoading(true);
       setError("");
-      trainingApi
+      trainingExtrasApi
         .calendar(targetMonth)
         .then((res) => {
           setData(res);
@@ -120,7 +120,7 @@ export function TrainingCalendarSection({
     setSavingQuick(true);
     setQuickError("");
     try {
-      await trainingApi.createWorkout({
+      await trainingExtrasApi.createWorkout({
         activity_name: title,
         duration_min: mins,
         category: "strength",
@@ -307,7 +307,7 @@ export function TrainingCalendarSection({
                       </Text>
                       <Badge
                         text={entry.source === "program" ? "Chương trình" : `${entry.duration_min} phút`}
-                        bg={colors.brandSoft}
+                        bg={extraPalette.brandSoft}
                         fg={colors.brand}
                       />
                     </View>
@@ -351,13 +351,13 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingBottom: 8,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: extraPalette.line,
   },
   iconBox: {
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: colors.brandSoft,
+    backgroundColor: extraPalette.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -372,8 +372,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.canvas,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.canvas,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
@@ -394,8 +394,8 @@ const styles = StyleSheet.create({
     width: "48.5%",
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.canvas,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.canvas,
     padding: 10,
   },
   statLabel: {
@@ -411,8 +411,8 @@ const styles = StyleSheet.create({
   calendarBox: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.pureWhite,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.pureWhite,
     padding: 10,
   },
   weekRow: {
@@ -476,8 +476,8 @@ const styles = StyleSheet.create({
   detailBox: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.canvas,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.canvas,
     padding: 12,
     gap: 10,
   },
@@ -504,13 +504,13 @@ const styles = StyleSheet.create({
   markBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: colors.pureWhite,
+    color: extraPalette.pureWhite,
   },
   quickForm: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.brandSoft,
-    backgroundColor: colors.pureWhite,
+    borderColor: extraPalette.brandSoft,
+    backgroundColor: extraPalette.pureWhite,
     padding: 10,
     gap: 8,
   },
@@ -522,8 +522,8 @@ const styles = StyleSheet.create({
   entryCard: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.pureWhite,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.pureWhite,
     padding: 10,
     gap: 6,
   },

@@ -4,7 +4,7 @@
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Ellipse, Line, Path, Text as SvgText } from "react-native-svg";
 
-import { MUSCLE_GROUP_LABELS, type MuscleGroupCode } from "@/api/types/training";
+import { extraPalette, MUSCLE_GROUP_LABELS, type MuscleGroupCode } from "@/api/training-extras";
 import { colors } from "@/components/ui";
 
 interface MuscleBodyMapProps {
@@ -178,8 +178,8 @@ const styles = StyleSheet.create({
   container: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.canvas,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.canvas,
     padding: 12,
   },
   headerRow: {

@@ -7,13 +7,14 @@
  */
 import { router, Stack } from "expo-router";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from "react-native";
 
 import { ApiError, friendlyError } from "@/api/client";
 import { profileApi } from "@/api/profile";
-import { EQUIPMENT_OPTIONS, MEDICAL_NOTES_MAX_LENGTH } from "@/api/types/medical";
+import { MEDICAL_NOTES_MAX_LENGTH } from "@/api/types/medical";
 import { useAuth } from "@/auth/AuthContext";
 import { Checkbox, FieldError, OptionButton } from "@/components/profile/controls";
+import { EquipmentSelector } from "@/components/onboarding/EquipmentSelector";
 import { Button, colors, Field, Notice, SmallButton, styles } from "@/components/ui";
 import {
   ACTIVITY_OPTIONS,
@@ -59,9 +60,6 @@ export default function OnboardingScreen() {
   const [medical, setMedical] = useState<MedicalState>(EMPTY_MEDICAL);
   const [equipment, setEquipment] = useState<string[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
-
-  const toggleEquipment = (code: string) =>
-    setEquipment((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -92,7 +90,9 @@ export default function OnboardingScreen() {
     setSaving(true);
     setError("");
     try {
-      await profileApi.update(buildPayload(form, medical, equipment));
+      const payload = buildPayload(form, medical) as Record<string, unknown>;
+      if (equipment.length > 0) payload.available_equipment = equipment;
+      await profileApi.update(payload as Parameters<typeof profileApi.update>[0]);
       leave();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return; // client đã đăng xuất
@@ -233,36 +233,6 @@ export default function OnboardingScreen() {
               </View>
             ) : null}
 
-            <View style={{ gap: 6 }}>
-              <Text style={styles.label}>Thiết bị tập luyện hiện có</Text>
-              <Text style={styles.muted}>Để AI gợi ý bài tập &amp; thay thế phù hợp tại nhà hoặc phòng gym.</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {EQUIPMENT_OPTIONS.map((item) => {
-                  const active = equipment.includes(item.code);
-                  return (
-                    <Pressable
-                      key={item.code}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: active }}
-                      onPress={() => toggleEquipment(item.code)}
-                      style={{
-                        borderWidth: 1,
-                        borderColor: active ? colors.brand : colors.border,
-                        backgroundColor: active ? colors.brandSoft : colors.white,
-                        borderRadius: 999,
-                        paddingHorizontal: 12,
-                        paddingVertical: 7,
-                      }}
-                    >
-                      <Text style={{ fontSize: 13, fontWeight: active ? "600" : "400", color: active ? colors.brand : colors.text }}>
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
             <View style={{ gap: 4 }}>
               <Text style={styles.label}>Dị ứng hoặc món kiêng cữ</Text>
               <Text style={styles.muted}>Để AI không gợi ý những thực phẩm bạn không thể ăn. Bỏ trống nếu không có.</Text>
@@ -276,6 +246,8 @@ export default function OnboardingScreen() {
                 style={multiline}
               />
             </View>
+
+            <EquipmentSelector value={equipment} onChange={setEquipment} />
 
             {error ? <Notice kind="error">{error}</Notice> : null}
           </View>

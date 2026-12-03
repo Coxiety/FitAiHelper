@@ -8,11 +8,11 @@ import {
   WORKOUT_CATEGORY_LABELS,
   WORKOUT_INTENSITY_LABELS,
   friendlyTrainingError,
-  trainingApi,
+  trainingExtrasApi,
   type WorkoutLogCategory,
   type WorkoutLogIntensity,
   type WorkoutLogItem,
-} from "@/lib/training";
+} from "@/lib/training-extras";
 import { cn } from "@/lib/utils";
 
 const PRESETS: { label: string; category: WorkoutLogCategory; minutes: number }[] = [
@@ -66,7 +66,7 @@ export function WorkoutLogModal({ open, onClose, onSaved }: Props) {
     setBusy(true);
     setError("");
     try {
-      const created = await trainingApi.createWorkout({
+      const created = await trainingExtrasApi.createWorkout({
         activity_name: trimmed,
         duration_min: mins,
         category,

@@ -11,11 +11,11 @@ import { fullDate } from "@/lib/progress";
 import {
   friendlyTrainingError,
   MUSCLE_GROUP_LABELS,
-  trainingApi,
+  trainingExtrasApi,
   type CalendarDaySummary,
   type MuscleGroupCode,
   type TrainingCalendar,
-} from "@/lib/training";
+} from "@/lib/training-extras";
 import { cn } from "@/lib/utils";
 
 interface TrainingCalendarSectionProps {
@@ -76,7 +76,7 @@ export function TrainingCalendarSection({
     (targetMonth: string) => {
       setLoading(true);
       setError("");
-      trainingApi
+      trainingExtrasApi
         .calendar(targetMonth)
         .then((res) => {
           setData(res);
@@ -122,7 +122,7 @@ export function TrainingCalendarSection({
     setSavingQuick(true);
     setQuickError("");
     try {
-      await trainingApi.createWorkout({
+      await trainingExtrasApi.createWorkout({
         activity_name: title,
         duration_min: mins,
         category: "strength",

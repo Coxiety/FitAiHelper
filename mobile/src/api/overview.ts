@@ -10,5 +10,4 @@ export const overviewApi = {
     apiClient.get<WeeklyReport>(`/progress/weekly-report${weekStart ? `?week_start=${weekStart}` : ""}`),
   metrics: () => apiClient.get<ProfileMetrics>("/profile/metrics"),
   trainingSummary: () => apiClient.get<TrainingWeekSummary>("/training/summary"),
-  profileMetrics: () => apiClient.get<ProfileMetrics>("/profile/metrics"),
 };

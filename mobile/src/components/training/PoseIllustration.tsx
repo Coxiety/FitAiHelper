@@ -1,284 +1,136 @@
 /**
- * Minh họa SVG động cho 9 tư thế Khởi động & Giãn cơ (bản native dùng react-native-svg).
- * Dùng nhịp frame (~30fps) khi `active` bật để người tập quan sát biên độ di chuyển mượt mà trên cả iOS & Android.
+ * Hình vẽ tư thế (bản native của frontend/src/components/training/PoseIllustration.tsx): cùng viewBox và toạ độ,
+ * vẽ bằng react-native-svg. Nét vẽ chép từ Coxiety/FitAiHelper@f097112 (Hai Dong Nguyen).
  */
-import { useEffect, useState } from "react";
-import { View } from "react-native";
-import Svg, { Circle, Ellipse, G, Line, Path } from "react-native-svg";
+import Svg, { Circle, Ellipse, G, Line, Path, Polyline, Rect } from "react-native-svg";
 
-import { colors } from "@/components/ui";
-import type { PoseKey } from "@/data/guidedRoutines";
+import type { PoseKey } from "@/lib/guidedRoutines";
 
-const PERIOD_MS = 2800;
-
-export function PoseIllustration({ pose, active = true }: { pose: PoseKey; active?: boolean }) {
-  const [phase, setPhase] = useState(0); // 0..1 tuần hoàn
-
-  useEffect(() => {
-    if (!active) {
-      setPhase(0);
-      return;
-    }
-    let rafId = 0;
-    const start = Date.now();
-    let lastTick = 0;
-    const tick = () => {
-      const now = Date.now();
-      if (now - lastTick >= 33) {
-        lastTick = now;
-        setPhase(((now - start) % PERIOD_MS) / PERIOD_MS);
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [active, pose]);
-
-  // Biến động nhịp điều hòa: osc in [-1, 1], wave in [0, 1]
-  const rad = phase * Math.PI * 2;
-  const osc = Math.sin(rad);
-  const cos = Math.cos(rad);
-  const wave = 0.5 - 0.5 * cos;
-
-  const stroke = "#334155";
-  const accent = colors.fat;
-  const floor = "#d6cbc5";
-
+export function PoseIllustration({ pose, label, accent = "#059669" }: { pose: PoseKey; label: string; accent?: string }) {
   return (
-    <View
-      style={{
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: colors.line,
-        backgroundColor: colors.pureWhite,
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-      }}
+    <Svg
+      viewBox="0 0 200 160"
+      width="100%"
+      height={160}
+      style={{ maxWidth: 240 }}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`Hình minh họa: ${label}`}
     >
-      <Svg width={180} height={140} viewBox="0 0 180 140">
-        {/* Mặt sàn */}
-        <Line x1={22} y1={124} x2={158} y2={124} stroke={floor} strokeWidth={2.5} strokeLinecap="round" />
+      <Rect x="8" y="8" width="184" height="144" rx="20" fill="#fbfaf8" stroke="#e5e0d8" strokeWidth="1.5" />
+      {/* Đường mặt sàn */}
+      <Line x1="28" y1="134" x2="172" y2="134" stroke="#cbd5e1" strokeWidth="2" strokeLinecap="round" />
 
-        {pose === "neck_roll" && (
-          <G>
-            <Path
-              d="M72 44 C82 54, 98 54, 108 44"
-              stroke={accent}
-              strokeWidth={3}
-              strokeLinecap="round"
-              fill="none"
-            />
-            <G translateX={osc * 7} translateY={Math.abs(osc) * 2.5}>
-              <Circle cx={90} cy={32} r={11} stroke={stroke} strokeWidth={3} fill="none" />
-              <Circle cx={90 + osc * 3} cy={34} r={1.8} fill={accent} />
-            </G>
-            <Line x1={90} y1={43} x2={90} y2={88} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={68} y1={58} x2={112} y2={58} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={90} y1={88} x2={76} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={90} y1={88} x2={104} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-          </G>
-        )}
+      {pose === "neck_roll" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <Circle cx="100" cy="48" r="14" fill="#fff" />
+          <Path d="M100 62 V102 M72 78 H128 M84 102 L78 134 M116 102 L122 134" />
+          {/* Mũi tên cong hướng dẫn xoay cổ chữ U */}
+          <Path d="M78 54 C84 68, 116 68, 122 54" stroke={accent} strokeWidth="2.6" />
+          <Polyline points="118,50 123,54 119,59" stroke={accent} strokeWidth="2.4" />
+          <Polyline points="82,50 77,54 81,59" stroke={accent} strokeWidth="2.4" />
+        </G>
+      )}
 
-        {pose === "shoulder_roll" && (
-          <G>
-            <Circle cx={90} cy={32} r={11} stroke={stroke} strokeWidth={3} fill="none" />
-            <Line x1={90} y1={43} x2={90} y2={88} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={90} y1={88} x2={76} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={90} y1={88} x2={104} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Circle cx={62} cy={58} r={9} stroke={accent} strokeWidth={2} strokeDasharray="3 3" fill="none" />
-            <Circle cx={118} cy={58} r={9} stroke={accent} strokeWidth={2} strokeDasharray="3 3" fill="none" />
-            <Line
-              x1={90}
-              y1={56}
-              x2={64 - cos * 4}
-              y2={58 - osc * 4}
-              stroke={stroke}
-              strokeWidth={3.5}
-              strokeLinecap="round"
-            />
-            <Line
-              x1={90}
-              y1={56}
-              x2={116 + cos * 4}
-              y2={58 - osc * 4}
-              stroke={stroke}
-              strokeWidth={3.5}
-              strokeLinecap="round"
-            />
-            <Circle cx={62 + cos * 6} cy={58 + osc * 6} r={3} fill={accent} />
-            <Circle cx={118 - cos * 6} cy={58 + osc * 6} r={3} fill={accent} />
-          </G>
-        )}
+      {pose === "shoulder_roll" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <Circle cx="100" cy="40" r="12" fill="#fff" />
+          <Path d="M100 52 V102 M78 68 L122 68 M84 102 L80 134 M116 102 L120 134" />
+          {/* Hai tay đặt vai */}
+          <Path d="M78 68 L64 78 L78 64 M122 68 L136 78 L122 64" />
+          {/* Vòng tròn xoay ở 2 vai */}
+          <Circle cx="66" cy="70" r="12" stroke={accent} strokeWidth="2.2" strokeDasharray="4 3" />
+          <Circle cx="134" cy="70" r="12" stroke={accent} strokeWidth="2.2" strokeDasharray="4 3" />
+        </G>
+      )}
 
-        {pose === "hip_circle" && (
-          <G>
-            <Ellipse cx={90} cy={80} rx={24} ry={7} stroke={accent} strokeWidth={2.5} strokeDasharray="4 3" fill="none" />
-            <Circle cx={90} cy={30} r={11} stroke={stroke} strokeWidth={3} fill="none" />
-            <Line x1={90} y1={41} x2={90 + cos * 7} y2={80 + osc * 2} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Path
-              d={`M90 54 L70 68 L${86 + cos * 7} ${80 + osc * 2}`}
-              stroke={stroke}
-              strokeWidth={3}
-              strokeLinecap="round"
-              fill="none"
-            />
-            <Path
-              d={`M90 54 L110 68 L${94 + cos * 7} ${80 + osc * 2}`}
-              stroke={stroke}
-              strokeWidth={3}
-              strokeLinecap="round"
-              fill="none"
-            />
-            <Line x1={90 + cos * 7} y1={80 + osc * 2} x2={74} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={90 + cos * 7} y1={80 + osc * 2} x2={106} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Circle cx={90 + cos * 14} cy={80 + osc * 4} r={3.2} fill={accent} />
-          </G>
-        )}
+      {pose === "hip_circle" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <Circle cx="100" cy="34" r="11" fill="#fff" />
+          <Path d="M100 45 V86 M74 58 L64 76 L88 84 M126 58 L136 76 L112 84 M74 58 H126" />
+          <Path d="M88 84 L78 134 M112 84 L122 134" />
+          {/* Vòng xoay hông */}
+          <Ellipse cx="100" cy="84" rx="34" ry="10" stroke={accent} strokeWidth="2.5" strokeDasharray="5 3" />
+          <Polyline points="128,79 135,84 128,89" stroke={accent} strokeWidth="2.3" />
+        </G>
+      )}
 
-        {pose === "knee_bend" && (
-          <G>
-            {/* Vòng chỉ báo lên/xuống */}
-            <Path d="M48 64 L48 92" stroke={accent} strokeWidth={2.5} strokeLinecap="round" />
-            <Path d="M44 86 L48 92 L52 86" stroke={accent} strokeWidth={2.5} strokeLinecap="round" fill="none" />
-            <Circle cx={88} cy={34 + wave * 12} r={11} stroke={stroke} strokeWidth={3} fill="none" />
-            <Line
-              x1={88}
-              y1={45 + wave * 12}
-              x2={84 - wave * 4}
-              y2={80 + wave * 12}
-              stroke={stroke}
-              strokeWidth={3.5}
-              strokeLinecap="round"
-            />
-            <Line
-              x1={86}
-              y1={56 + wave * 12}
-              x2={112}
-              y2={62 + wave * 10}
-              stroke={stroke}
-              strokeWidth={3}
-              strokeLinecap="round"
-            />
-            {/* Đùi & cẳng chân gập */}
-            <Line
-              x1={84 - wave * 4}
-              y1={80 + wave * 12}
-              x2={92 + wave * 10}
-              y2={102 + wave * 2}
-              stroke={stroke}
-              strokeWidth={3.5}
-              strokeLinecap="round"
-            />
-            <Line
-              x1={92 + wave * 10}
-              y1={102 + wave * 2}
-              x2={86}
-              y2={122}
-              stroke={stroke}
-              strokeWidth={3.5}
-              strokeLinecap="round"
-            />
-            <Circle cx={92 + wave * 10} cy={102 + wave * 2} r={3.5} fill={accent} />
-          </G>
-        )}
+      {pose === "knee_bend" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <Circle cx="96" cy="36" r="11" fill="#fff" />
+          {/* Thân hơi gập nhẹ & tay đưa trước */}
+          <Path d="M96 47 L88 86 L114 106 L104 134" />
+          <Path d="M93 60 L126 64" />
+          <Path d="M114 106 L118 134" strokeOpacity="0.45" />
+          {/* Mũi tên lên xuống ở hông */}
+          <Path d="M62 72 V102" stroke={accent} strokeWidth="2.5" />
+          <Polyline points="57,78 62,71 67,78" stroke={accent} strokeWidth="2.3" />
+          <Polyline points="57,96 62,103 67,96" stroke={accent} strokeWidth="2.3" />
+        </G>
+      )}
 
-        {pose === "ankle_raise" && (
-          <G>
-            <G translateY={-wave * 8}>
-              <Circle cx={90} cy={34} r={11} stroke={stroke} strokeWidth={3} fill="none" />
-              <Line x1={90} y1={45} x2={90} y2={88} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-              <Line x1={70} y1={60} x2={110} y2={60} stroke={stroke} strokeWidth={3} strokeLinecap="round" />
-              <Line x1={90} y1={88} x2={82} y2={118} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-              <Line x1={90} y1={88} x2={98} y2={118} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-              <Line x1={82} y1={118} x2={75} y2={123} stroke={accent} strokeWidth={3.5} strokeLinecap="round" />
-              <Line x1={98} y1={118} x2={105} y2={123} stroke={accent} strokeWidth={3.5} strokeLinecap="round" />
-            </G>
-            <Circle cx={75} cy={121} r={3} fill={accent} opacity={wave} />
-            <Circle cx={105} cy={121} r={3} fill={accent} opacity={wave} />
-          </G>
-        )}
+      {pose === "ankle_raise" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <Circle cx="100" cy="34" r="11" fill="#fff" />
+          <Path d="M100 45 V88 M78 60 L122 60 M88 88 L86 124 L94 134 M112 88 L114 124 L122 134" />
+          {/* Điểm nhấn nhón gót ở bàn chân */}
+          <Path d="M78 122 C72 130, 82 136, 92 134" stroke={accent} strokeWidth="2.4" />
+          <Path d="M122 122 C128 130, 118 136, 108 134" stroke={accent} strokeWidth="2.4" />
+          <Path d="M142 128 V110" stroke={accent} strokeWidth="2.4" />
+          <Polyline points="137,116 142,109 147,116" stroke={accent} strokeWidth="2.2" />
+        </G>
+      )}
 
-        {pose === "neck_tilt" && (
-          <G>
-            <Path d="M62 28 C66 20, 74 18, 82 18" stroke={accent} strokeWidth={2.5} strokeLinecap="round" fill="none" />
-            <G rotation={osc * 18} originX={90} originY={46}>
-              <Circle cx={90} cy={32} r={11} stroke={stroke} strokeWidth={3} fill="none" />
-              <Path
-                d="M112 58 C114 42, 108 30, 98 27"
-                stroke={stroke}
-                strokeWidth={3}
-                strokeLinecap="round"
-                fill="none"
-              />
-            </G>
-            <Line x1={90} y1={44} x2={90} y2={88} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={68} y1={58} x2={112} y2={58} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={68} y1={58} x2={64} y2={84 + wave * 3} stroke={accent} strokeWidth={3} strokeLinecap="round" />
-            <Line x1={90} y1={88} x2={76} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={90} y1={88} x2={104} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-          </G>
-        )}
+      {pose === "neck_tilt" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          {/* Đầu nghiêng sang phải */}
+          <Circle cx="109" cy="48" r="13" fill="#fff" />
+          <Path d="M100 60 V106 M76 74 H124 M84 106 L80 134 M116 106 L120 134" />
+          {/* Tay phải đặt hờ lên đầu */}
+          <Path d="M124 74 L134 52 L116 36" />
+          {/* Cung mũi tên nghiêng đầu */}
+          <Path d="M88 32 C98 24, 114 26, 122 36" stroke={accent} strokeWidth="2.5" />
+          <Polyline points="116,37 123,37 122,30" stroke={accent} strokeWidth="2.2" />
+        </G>
+      )}
 
-        {pose === "overhead_reach" && (
-          <G>
-            <Circle cx={90} cy={46} r={11} stroke={stroke} strokeWidth={3} fill="none" />
-            <Line x1={90} y1={57} x2={90} y2={92} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Path
-              d={`M90 62 L${76 + wave * 3} ${36 - wave * 6} L90 ${18 - wave * 6}`}
-              stroke={accent}
-              strokeWidth={3.2}
-              strokeLinecap="round"
-              fill="none"
-            />
-            <Path
-              d={`M90 62 L${104 - wave * 3} ${36 - wave * 6} L90 ${18 - wave * 6}`}
-              stroke={accent}
-              strokeWidth={3.2}
-              strokeLinecap="round"
-              fill="none"
-            />
-            <Circle cx={90} cy={17 - wave * 6} r={3.5} fill={accent} />
-            <Line x1={90} y1={92} x2={78} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={90} y1={92} x2={102} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-          </G>
-        )}
+      {pose === "overhead_reach" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          <Circle cx="100" cy="54" r="11" fill="#fff" />
+          <Path d="M100 65 V102 M86 102 L82 134 M114 102 L118 134" />
+          {/* Hai tay vươn thẳng lên đan nhau */}
+          <Path d="M82 68 L84 32 L100 24 L116 32 L118 68 Z" fill="none" />
+          <Path d="M62 56 V28 M138 56 V28" stroke={accent} strokeWidth="2.4" />
+          <Polyline points="57,34 62,27 67,34" stroke={accent} strokeWidth="2.2" />
+          <Polyline points="133,34 138,27 143,34" stroke={accent} strokeWidth="2.2" />
+        </G>
+      )}
 
-        {pose === "cat_cow" && (
-          <G>
-            {/* Đùi & tay chống sàn */}
-            <Line x1={54} y1={92} x2={54} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            <Line x1={54} y1={122} x2={38} y2={122} stroke={stroke} strokeWidth={3} strokeLinecap="round" />
-            <Line x1={120} y1={92} x2={120} y2={122} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-            {/* Cột sống uốn cong giữa Bò (-1) và Mèo (+1) */}
-            <Path
-              d={`M54 92 Q 87 ${92 - osc * 22} 120 92`}
-              stroke={accent}
-              strokeWidth={4}
-              strokeLinecap="round"
-              fill="none"
-            />
-            {/* Đầu ngẩng/thu nhẹ theo nhịp */}
-            <Circle cx={133} cy={84 + osc * 7} r={10} stroke={stroke} strokeWidth={3} fill="none" />
-          </G>
-        )}
+      {pose === "cat_cow" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          {/* Tư thế bò/mèo chống 4 điểm */}
+          <Circle cx="144" cy="78" r="11" fill="#fff" />
+          {/* Lưng cong (mèo) */}
+          <Path d="M66 90 C84 62, 118 62, 134 82" />
+          {/* Đường cong võng (bò) bằng nét đứt màu nhấn */}
+          <Path d="M66 90 C88 106, 116 104, 134 86" stroke={accent} strokeWidth="2.5" strokeDasharray="4 3" />
+          {/* Chân & tay chống sàn */}
+          <Path d="M66 90 V134 M134 86 L136 134 M66 124 L52 134" />
+          <Path d="M100 52 V68" stroke={accent} strokeWidth="2.4" />
+          <Polyline points="96,57 100,51 104,57" stroke={accent} strokeWidth="2.2" />
+        </G>
+      )}
 
-        {pose === "child_pose" && (
-          <G>
-            <Path
-              d={`M48 118 Q 52 96 74 ${96 - wave * 4} Q 96 ${98 - wave * 4} 118 116`}
-              stroke={stroke}
-              strokeWidth={4}
-              strokeLinecap="round"
-              fill="none"
-            />
-            <Line x1={108} y1={112} x2={150 + wave * 6} y2={121} stroke={accent} strokeWidth={3.2} strokeLinecap="round" />
-            <Circle cx={126} cy={113 + wave * 1.5} r={9.5} stroke={stroke} strokeWidth={3} fill="none" />
-            <Path d="M48 118 L72 122" stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
-          </G>
-        )}
-      </Svg>
-    </View>
+      {pose === "child_pose" && (
+        <G stroke="#334155" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+          {/* Gập người ngồi trên gót, hai tay duỗi dài phía trước */}
+          <Path d="M52 134 H84 L74 114 L56 128" />
+          <Path d="M74 114 C94 98, 120 106, 134 120" />
+          <Circle cx="140" cy="124" r="10" fill="#fff" />
+          <Path d="M132 126 L166 134" />
+          <Path d="M98 88 C108 82, 122 86, 128 94" stroke={accent} strokeWidth="2.4" />
+        </G>
+      )}
+    </Svg>
   );
 }

@@ -1,7 +1,6 @@
 /** Các thẻ của màn Tổng quan. Mỗi thẻ tự hiện đang tải / lỗi + Thử lại của riêng mình. */
-import { Ionicons } from "@expo/vector-icons";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 
 import type { DailySummary } from "@/api/types/meals";
 import { PROGRESS_DAYS, formatNumber, type Progress, type ProgressDays, type WeeklyReport } from "@/api/types/progress";
@@ -17,19 +16,11 @@ import type { Loader } from "@/lib/useLoader";
 /** Khung thẻ: chưa có dữ liệu thì hiện đang tải hoặc lỗi; có dữ liệu mà tải lại lỗi thì giữ dữ liệu + báo lỗi. */
 export function LoaderCard<T>({
   title,
-  subtitle,
-  icon,
-  iconColor = colors.brand,
-  iconBg = colors.brandSoft,
   loader,
   right,
   children,
 }: {
   title: string;
-  subtitle?: string;
-  icon?: keyof typeof Ionicons.glyphMap;
-  iconColor?: string;
-  iconBg?: string;
   loader: Loader<T>;
   /** Nút cạnh tiêu đề (vd. 7/30/90 ngày, đổi tuần) — luôn hiện, kể cả khi đang tải hay lỗi */
   right?: ReactNode;
@@ -38,37 +29,9 @@ export function LoaderCard<T>({
   const { data, error, loading, reload } = loader;
   return (
     <View style={styles.card}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 8,
-          paddingBottom: 6,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.line,
-        }}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 }}>
-          {icon ? (
-            <View
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 12,
-                backgroundColor: iconBg,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Ionicons name={icon} size={18} color={iconColor} />
-            </View>
-          ) : null}
-          <View style={{ flexShrink: 1 }}>
-            <Text style={[styles.title, { flexShrink: 1 }]}>{title}</Text>
-            {subtitle ? <Text style={[styles.muted, { fontSize: 12 }]}>{subtitle}</Text> : null}
-          </View>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
+          <Text style={[styles.title, { flexShrink: 1 }]}>{title}</Text>
           {loading && data !== null ? <ActivityIndicator size="small" color={colors.muted} /> : null}
         </View>
         {right}
@@ -246,187 +209,69 @@ export function WeightBody({ progress, onOpen }: { progress: Progress; onOpen: (
 /** Thẻ "Hỏi AI về tiến độ" (thẻ link chat cuối Dashboard web). */
 export function ChatLinkCard({ onOpen }: { onOpen: () => void }) {
   return (
-    <View style={[styles.card, { backgroundColor: colors.brand, borderColor: colors.brandDark, gap: 10 }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <View
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 12,
-            backgroundColor: "rgba(255,255,255,0.16)",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Ionicons name="sparkles-outline" size={18} color="#ffffff" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 17, fontWeight: "700", color: "#ffffff" }}>Hỏi AI về tiến độ</Text>
-          <Text style={{ fontSize: 12, color: "#c0d6c7" }}>Trợ lý FitAI cá nhân hóa</Text>
-        </View>
-      </View>
-      <Text style={{ fontSize: 14, color: "#dfeae2", lineHeight: 20 }}>
-        Ví dụ: “7 ngày gần nhất tôi ăn trung bình bao nhiêu calo?” hoặc “Hôm nay tập gì phù hợp?”
-      </Text>
+    <View style={[styles.card, { backgroundColor: colors.brandDark, borderColor: colors.brandDark, gap: 8 }]}>
+      <Text style={{ fontSize: 17, fontWeight: "700", color: colors.white }}>Hỏi AI về tiến độ</Text>
+      <Text style={{ fontSize: 14, color: "#dcfce7" }}>Ví dụ: "7 ngày gần nhất tôi ăn trung bình bao nhiêu calo?"</Text>
       <View style={{ alignItems: "flex-start" }}>
-        <Pressable
+        <Text
           accessibilityRole="button"
           onPress={onOpen}
-          style={({ pressed }) => [
-            {
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              borderRadius: 12,
-              paddingHorizontal: 14,
-              paddingVertical: 10,
-              backgroundColor: "#ffffff",
-            },
-            pressed && { opacity: 0.85 },
-          ]}
+          style={{
+            overflow: "hidden",
+            borderRadius: 10,
+            paddingHorizontal: 14,
+            paddingVertical: 9,
+            backgroundColor: colors.white,
+            color: colors.brandDark,
+            fontWeight: "700",
+          }}
         >
-          <Text style={{ color: colors.brand, fontWeight: "700", fontSize: 14 }}>Bắt đầu chat</Text>
-          <Ionicons name="arrow-forward" size={15} color={colors.brand} />
-        </Pressable>
+          Bắt đầu chat →
+        </Text>
       </View>
     </View>
   );
 }
 
-/** Thẻ chào đầu Tổng quan (GreetingCard của web): tên, ngày, calo hôm nay & lối tắt nhanh. */
+/** Thẻ chào đầu Tổng quan (GreetingCard của web): tên, thứ, ngày, calo hôm nay hoặc nút ghi bữa ăn. */
 export function GreetingCard({
   name,
   today,
   onLogMeal,
-  onOpenProfile,
-  onOpenBodyMetrics,
 }: {
   name: string;
   today: DailySummary | null;
   onLogMeal: () => void;
-  onOpenProfile?: () => void;
-  onOpenBodyMetrics?: () => void;
 }) {
   const hasLog = !!today && today.entries_count > 0;
   const target = today?.target?.energy_kcal;
   const validTarget = typeof target === "number" && Number.isFinite(target) && target > 0;
   return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: "#eff7f2",
-          borderColor: "#c0d6c7",
-          gap: 10,
-        },
-      ]}
-    >
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            borderRadius: 999,
-            backgroundColor: "#dfeae2",
-            paddingHorizontal: 10,
-            paddingVertical: 4,
-          }}
-        >
-          <Ionicons name="leaf-outline" size={12} color={colors.brand} />
-          <Text style={{ fontSize: 11, fontWeight: "800", color: colors.brand, letterSpacing: 0.6 }}>TIẾN ĐỘ</Text>
-        </View>
-        {today ? (
-          <Text style={{ fontSize: 12, fontWeight: "600", color: colors.brand }}>
+    <View style={[styles.card, { backgroundColor: "#f0fdf4", borderColor: "#bbf7d0" }]}>
+      <Text style={{ fontSize: 12, fontWeight: "700", color: colors.brandDark, letterSpacing: 0.5 }}>TIẾN ĐỘ</Text>
+      <Text style={[styles.title, { fontSize: 22 }]}>Xin chào, {name}.</Text>
+      {today ? (
+        <>
+          <Text style={styles.muted}>
             {weekdayVN(today.date)}, {fullDate(today.date)}
           </Text>
-        ) : null}
-      </View>
-
-      <Text style={[styles.title, { fontSize: 22, color: colors.brandDark }]}>Xin chào, {name}.</Text>
-
-      {today ? (
-        hasLog ? (
-          <Text style={[styles.text, { lineHeight: 20 }]}>
-            Hôm nay bạn đã ghi{" "}
-            <Text style={{ fontWeight: "800", color: colors.calo }}>
-              {formatNumber(today.eaten.energy_kcal, 0)}
-              {validTarget ? ` / ${formatNumber(target, 0)}` : ""} kcal
+          {hasLog ? (
+            <Text style={styles.text}>
+              Hôm nay bạn đã ghi{" "}
+              <Text style={{ fontWeight: "700" }}>
+                {formatNumber(today.eaten.energy_kcal, 0)}
+                {validTarget ? `/${formatNumber(target, 0)}` : ""} kcal
+              </Text>
+              .
             </Text>
-            .
-          </Text>
-        ) : (
-          <Text style={styles.text}>Bạn chưa ghi bữa ăn nào hôm nay — bắt đầu bằng một bữa nhé.</Text>
-        )
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 4 }}>
+              <Text style={styles.text}>Bạn chưa ghi bữa ăn nào hôm nay.</Text>
+              <SmallButton title="Ghi bữa ăn" onPress={onLogMeal} />
+            </View>
+          )}
+        </>
       ) : null}
-
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 }}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onLogMeal}
-          style={({ pressed }) => [
-            {
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              borderRadius: 999,
-              backgroundColor: colors.brand,
-              paddingHorizontal: 12,
-              paddingVertical: 7,
-            },
-            pressed && { opacity: 0.85 },
-          ]}
-        >
-          <Ionicons name="add-circle-outline" size={15} color="#ffffff" />
-          <Text style={{ color: "#ffffff", fontSize: 12, fontWeight: "700" }}>Ghi bữa ăn</Text>
-        </Pressable>
-        {onOpenBodyMetrics ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={onOpenBodyMetrics}
-            style={({ pressed }) => [
-              {
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 5,
-                borderRadius: 999,
-                backgroundColor: colors.pureWhite,
-                borderWidth: 1,
-                borderColor: "#c0d6c7",
-                paddingHorizontal: 12,
-                paddingVertical: 7,
-              },
-              pressed && { opacity: 0.75 },
-            ]}
-          >
-            <Ionicons name="scale-outline" size={14} color={colors.brand} />
-            <Text style={{ color: colors.brand, fontSize: 12, fontWeight: "700" }}>Cập nhật cân nặng</Text>
-          </Pressable>
-        ) : null}
-        {onOpenProfile ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={onOpenProfile}
-            style={({ pressed }) => [
-              {
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 5,
-                borderRadius: 999,
-                backgroundColor: colors.pureWhite,
-                borderWidth: 1,
-                borderColor: "#c0d6c7",
-                paddingHorizontal: 12,
-                paddingVertical: 7,
-              },
-              pressed && { opacity: 0.75 },
-            ]}
-          >
-            <Ionicons name="person-outline" size={14} color={colors.brand} />
-            <Text style={{ color: colors.brand, fontSize: 12, fontWeight: "700" }}>Hồ sơ</Text>
-          </Pressable>
-        ) : null}
-      </View>
     </View>
   );
 }

@@ -10,11 +10,11 @@ import {
   WORKOUT_CATEGORY_LABELS,
   WORKOUT_INTENSITY_LABELS,
   friendlyTrainingError,
-  trainingApi,
+  trainingExtrasApi,
   type MuscleGroupCode,
   type WorkoutLogIntensity,
   type WorkoutLogItem,
-} from "@/lib/training";
+} from "@/lib/training-extras";
 import { fullDate } from "@/lib/progress";
 
 const INTENSITY_TONE: Record<WorkoutLogIntensity, "neutral" | "brand" | "accent"> = {
@@ -39,7 +39,7 @@ export function WorkoutLogsSection({
   const [expandedMapId, setExpandedMapId] = useState<string | null>(null);
 
   const loadLogs = useCallback(() => {
-    trainingApi
+    trainingExtrasApi
       .listWorkouts()
       .then((res) => {
         setItems(res.items);
@@ -60,7 +60,7 @@ export function WorkoutLogsSection({
     setDeletingId(id);
     setError("");
     try {
-      await trainingApi.deleteWorkout(id);
+      await trainingExtrasApi.deleteWorkout(id);
       setItems((prev) => (prev ? prev.filter((item) => item.id !== id) : prev));
     } catch (err) {
       setError(friendlyTrainingError(err, "Không xoá được buổi tập."));

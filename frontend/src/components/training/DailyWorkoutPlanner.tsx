@@ -18,13 +18,13 @@ import { Button } from "@/components/ui/Button";
 import {
   friendlyTrainingError,
   MUSCLE_GROUP_LABELS,
-  trainingApi,
+  trainingExtrasApi,
   type CuratedExercise,
   type DailyWorkoutPlan,
   type MuscleGroupCode,
   type WorkoutLogCategory,
   type WorkoutLogItem,
-} from "@/lib/training";
+} from "@/lib/training-extras";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
@@ -86,7 +86,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
     (targetFocus: string) => {
       setLoading(true);
       setError("");
-      trainingApi
+      trainingExtrasApi
         .dailyPlan(targetFocus)
         .then((res) => {
           setPlan(res);
@@ -189,7 +189,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
     const category: WorkoutLogCategory = hasCardio ? "cardio" : hasMobility ? "mobility" : "strength";
 
     try {
-      const created = await trainingApi.createWorkout({
+      const created = await trainingExtrasApi.createWorkout({
         activity_name: `${focusLabel} · ${selected.length} bài (${totalSets} set)`,
         duration_min: estimatedMinutes,
         category,

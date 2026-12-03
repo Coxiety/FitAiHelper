@@ -24,7 +24,6 @@ export interface User {
   is_active: boolean;
   /** Chỉ để quyết định hiện liên kết quản trị; quyền thật luôn do server kiểm tra. */
   role?: "user" | "admin";
-  telegram_linked?: boolean;
 }
 
 export interface ProfileData {
@@ -39,19 +38,17 @@ export interface ProfileData {
   medical_conditions: string[];
   medical_notes: string | null;
   medical_consent_at: string | null;
-  available_equipment: string[];
   /** Cảnh báo do server tính từ medical_conditions (chỉ đọc) */
   health_warnings: HealthWarning[];
   is_complete: boolean;
 }
 
 export type ProfileUpdateRequest = Partial<
-  Omit<ProfileData, "is_complete" | "medical_consent_at" | "medical_conditions" | "available_equipment" | "health_warnings">
+  Omit<ProfileData, "is_complete" | "medical_consent_at" | "medical_conditions" | "health_warnings">
 > & {
   medical_conditions?: string[];
   /** Bắt buộc true khi medical_conditions không rỗng; server không lưu giá trị này */
   medical_consent?: boolean;
-  available_equipment?: string[];
 };
 
 export const authApi = {
@@ -80,9 +77,6 @@ export const authApi = {
   register: (data: RegisterRequest) => apiClient.post<User>("/auth/register", data),
 
   me: () => apiClient.get<User>("/users/me"),
-
-  createTelegramLinkCode: () =>
-    apiClient.post<{ telegram_linked: boolean; link_code: string }>("/users/me/telegram-link", {}),
 
   getProfile: () => apiClient.get<ProfileData>("/profile"),
 

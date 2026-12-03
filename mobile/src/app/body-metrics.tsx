@@ -4,17 +4,15 @@
  * Không cập nhật trước khi server trả lời; khoá nút khi đang ghi; sau mọi lần ghi (kể cả lỗi) tải lại danh sách
  * trước khi mở khoá. Không ghi log số đo.
  */
-import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, Text, View } from "react-native";
 
 import { friendlyError } from "@/api/client";
-import { mealsApi } from "@/api/meals";
 import { bodyMetricsApi } from "@/api/progress";
 import { todayVN } from "@/api/types/meals";
 import { MAX_WAIST_CM, MAX_WEIGHT_KG, MIN_WAIST_CM, MIN_WEIGHT_KG, formatNumber, type BodyMetric } from "@/api/types/progress";
 import { LoaderCard } from "@/components/overview/cards";
+import { ScalePhotoButton } from "@/components/progress/ScalePhotoButton";
 import { Button, colors, Field, Notice, SmallButton, styles } from "@/components/ui";
 import { buildUpsert, waistValid, weightValid, WAIST_ERROR, WEIGHT_ERROR } from "@/lib/bodyMetrics";
 import { addDays, fullDate, weekdayVN } from "@/lib/dates";
@@ -39,54 +37,6 @@ export default function BodyMetricsScreen() {
   const [day, setDay] = useState(() => todayVN());
   const [weightText, setWeightText] = useState("");
   const [waistText, setWaistText] = useState("");
-  const [scanningScale, setScanningScale] = useState(false);
-  const [scaleNotice, setScaleNotice] = useState("");
-
-  const scanScalePhoto = async (source: "camera" | "library") => {
-    setScaleNotice("");
-    try {
-      if (source === "camera") {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          Alert.alert("Cần quyền Camera", "Vui lòng cấp quyền máy ảnh để chụp ảnh cái cân.");
-          return;
-        }
-      } else {
-        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!perm.granted) {
-          Alert.alert("Cần quyền Thư viện ảnh", "Vui lòng cấp quyền truy cập ảnh để chọn ảnh cái cân.");
-          return;
-        }
-      }
-      const picked =
-        source === "camera"
-          ? await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 })
-          : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
-      if (picked.canceled || !picked.assets?.[0]) return;
-      const asset = picked.assets[0];
-      setScanningScale(true);
-      const res = await mealsApi.analyzePhoto(
-        asset.uri,
-        asset.mimeType || "image/jpeg",
-        asset.fileName || `scale_${Date.now()}.jpg`,
-      );
-      if (res.photo_type === "weight_scale" && res.scale_reading) {
-        const formatted = String(res.scale_reading.weight_kg).replace(".", ",");
-        setWeightText(formatted);
-        setScaleNotice(
-          res.scale_reading.unit === "lb"
-            ? `Đã đọc ${res.scale_reading.raw_value} lb (quy đổi ${formatted} kg) — kiểm tra lại rồi bấm Ghi số đo.`
-            : `Đã đọc từ ảnh cái cân: ${formatted} kg — kiểm tra lại rồi bấm Ghi số đo.`,
-        );
-      } else {
-        setScaleNotice("Không thấy số cân rõ trên ảnh. Bạn thử chụp gần màn hình cái cân hoặc nhập tay.");
-      }
-    } catch (err) {
-      setScaleNotice(friendlyError(err, "Không phân tích được ảnh cái cân lúc này."));
-    } finally {
-      setScanningScale(false);
-    }
-  };
 
   const today = todayVN();
   const items = list.data?.items ?? [];
@@ -168,62 +118,7 @@ export default function BodyMetricsScreen() {
             ) : null}
           </View>
 
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={locked || scanningScale}
-              onPress={() => void scanScalePhoto("camera")}
-              style={({ pressed }) => [
-                {
-                  flex: 1,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: colors.carb,
-                  backgroundColor: "#e8f6fb",
-                  paddingVertical: 10,
-                  opacity: locked || scanningScale ? 0.6 : pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Ionicons name="camera-outline" size={16} color={colors.carb} />
-              <Text style={{ fontSize: 13, fontWeight: "700", color: colors.carb }}>Chụp ảnh cân</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              disabled={locked || scanningScale}
-              onPress={() => void scanScalePhoto("library")}
-              style={({ pressed }) => [
-                {
-                  flex: 1,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                  borderRadius: 12,
-                  borderWidth: 1,
-                  borderColor: colors.line,
-                  backgroundColor: colors.canvas,
-                  paddingVertical: 10,
-                  opacity: locked || scanningScale ? 0.6 : pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Ionicons name="images-outline" size={16} color={colors.text} />
-              <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>Chọn ảnh cân</Text>
-            </Pressable>
-          </View>
-
-          {scanningScale ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <ActivityIndicator size="small" color={colors.carb} />
-              <Text style={styles.muted}>Đang đọc số trên mặt cân…</Text>
-            </View>
-          ) : null}
-          {scaleNotice ? <Notice kind="info">{scaleNotice}</Notice> : null}
+          <ScalePhotoButton disabled={locked} onDetected={(wt) => setWeightText(wt)} />
 
           <Field
             label="Cân nặng (kg)"

@@ -80,121 +80,10 @@ export interface TrainingWeekSummary {
   week_start: string;
   week_end: string;
   completed_days: number | null;
-  workout_sessions?: number | null;
   active_dates: number | null;
   total_minutes: number | null;
   days_without_minutes: number | null;
   series: { date: string; completed_days: number | null; minutes: number | null; days_without_minutes: number | null }[];
-}
-
-export type WorkoutLogCategory = "cardio" | "strength" | "mobility" | "sport" | "other";
-export type WorkoutLogIntensity = "light" | "moderate" | "vigorous";
-
-export const WORKOUT_CATEGORY_LABELS: Record<WorkoutLogCategory, string> = {
-  cardio: "Cardio",
-  strength: "Sức mạnh / Gym",
-  mobility: "Giãn cơ / Yoga",
-  sport: "Thể thao",
-  other: "Khác",
-};
-
-export const WORKOUT_INTENSITY_LABELS: Record<WorkoutLogIntensity, string> = {
-  light: "Nhẹ",
-  moderate: "Vừa",
-  vigorous: "Nặng",
-};
-
-export type MuscleGroupCode =
-  | "chest"
-  | "shoulders"
-  | "biceps"
-  | "triceps"
-  | "forearms"
-  | "abs"
-  | "upper_back"
-  | "lower_back"
-  | "glutes"
-  | "quads"
-  | "hamstrings"
-  | "calves";
-
-export const MUSCLE_GROUP_LABELS: Record<MuscleGroupCode, string> = {
-  chest: "Ngực",
-  shoulders: "Vai",
-  biceps: "Bắp tay trước",
-  triceps: "Tay sau",
-  forearms: "Cẳng tay & lực nắm",
-  abs: "Cơ lõi / Bụng",
-  upper_back: "Lưng xô / Lưng trên",
-  lower_back: "Lưng dưới",
-  glutes: "Mông",
-  quads: "Đùi trước",
-  hamstrings: "Đùi sau",
-  calves: "Bắp chân",
-};
-
-export interface CuratedExercise {
-  id: string;
-  name: string;
-  pattern: string;
-  track: "calisthenics" | "weights" | "cardio" | "mobility" | string;
-  level: string;
-  equipment_code: string;
-  equipment: string;
-  impact: string;
-  spine_load: string;
-  notes: string;
-  primary_muscles: MuscleGroupCode[];
-  secondary_muscles: MuscleGroupCode[];
-  default_sets: number;
-  default_reps: string;
-  est_min_per_set: number;
-}
-
-export interface DailyWorkoutPlan {
-  focus: "auto" | "full_body" | "upper" | "lower" | "calisthenics" | "weights" | string;
-  recommended_level: Level;
-  recommended_exercise_count: number;
-  recommended_sets_per_exercise: number;
-  recommended_duration_min: number;
-  recommended_intensity: WorkoutLogIntensity;
-  rationale: string;
-  profile_equipment: string[];
-  safety_restrictions: string[];
-  health_warnings: HealthWarning[];
-  primary_muscles: MuscleGroupCode[];
-  secondary_muscles: MuscleGroupCode[];
-  muscle_labels: Record<string, string>;
-  recommended_exercises: CuratedExercise[];
-  all_exercises: CuratedExercise[];
-}
-
-export interface WorkoutLogItem {
-  id: string;
-  trained_on: string;
-  activity_name: string;
-  category: WorkoutLogCategory;
-  duration_min: number;
-  intensity: WorkoutLogIntensity;
-  notes: string | null;
-  muscle_groups?: MuscleGroupCode[];
-  created_at: string;
-}
-
-export interface WorkoutLogsResponse {
-  start_date: string;
-  end_date: string;
-  items: WorkoutLogItem[];
-}
-
-export interface WorkoutLogCreateInput {
-  activity_name: string;
-  duration_min: number;
-  category: WorkoutLogCategory;
-  intensity: WorkoutLogIntensity;
-  trained_on?: string;
-  notes?: string;
-  muscle_groups?: MuscleGroupCode[];
 }
 
 export interface DayItem {
@@ -264,56 +153,7 @@ export const trainingApi = {
   uncomplete: (enrollmentId: string, n: number) =>
     apiClient.delete<Enrollment>(`/training/enrollments/${enrollmentId}/days/${n}`),
   summary: () => apiClient.get<TrainingWeekSummary>("/training/summary"),
-  listWorkouts: (params?: { date?: string; week_start?: string }) => {
-    const qs = new URLSearchParams();
-    if (params?.date) qs.set("date", params.date);
-    if (params?.week_start) qs.set("week_start", params.week_start);
-    const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return apiClient.get<WorkoutLogsResponse>(`/training/logs${suffix}`);
-  },
-  createWorkout: (data: WorkoutLogCreateInput) => apiClient.post<WorkoutLogItem>("/training/logs", data),
-  deleteWorkout: (id: string) => apiClient.delete<void>(`/training/logs/${id}`),
-  dailyPlan: (focus = "auto", equipmentText?: string) => {
-    const q = new URLSearchParams({ focus });
-    if (equipmentText && equipmentText.trim()) q.set("equipment_text", equipmentText.trim());
-    return apiClient.get<DailyWorkoutPlan>(`/training/daily-plan?${q.toString()}`);
-  },
-  calendar: (month?: string) => {
-    const q = month ? `?month=${encodeURIComponent(month)}` : "";
-    return apiClient.get<TrainingCalendar>(`/training/calendar${q}`);
-  },
 };
-
-export interface CalendarEntry {
-  id: string;
-  source: "log" | "program" | string;
-  title: string;
-  duration_min: number;
-  category: string;
-  intensity: string;
-  muscle_groups: MuscleGroupCode[];
-  notes: string | null;
-}
-
-export interface CalendarDaySummary {
-  date: string;
-  sessions_count: number;
-  total_minutes: number;
-  muscle_groups: MuscleGroupCode[];
-  entries: CalendarEntry[];
-}
-
-export interface TrainingCalendar {
-  month: string;
-  today: string;
-  start_date: string;
-  end_date: string;
-  trained_days_count: number;
-  total_sessions: number;
-  total_minutes: number;
-  current_streak_days: number;
-  days: CalendarDaySummary[];
-}
 
 export type Experience = "regular" | "new";
 

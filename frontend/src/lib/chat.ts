@@ -19,15 +19,16 @@ export interface ChatSource {
   note?: string | null;
 }
 
+/** Một lần agent GHI thành công trong lượt chat (log_meal / log_body_metric); summary do server tạo. */
 export interface ChatWrite {
-  kind: "meal" | "body_metric" | "workout";
+  kind: "meal" | "body_metric";
   summary: string;
 }
 
+/** Trang để xem, sửa hoặc xoá mục agent vừa ghi. */
 export const WRITE_LINKS: Record<ChatWrite["kind"], { href: string; label: string }> = {
   meal: { href: "/meals", label: "Mở Nhật ký" },
   body_metric: { href: "/dashboard", label: "Mở Tổng quan" },
-  workout: { href: "/training", label: "Mở Tập luyện" },
 };
 
 export interface ChatMessage {
@@ -36,7 +37,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   sources?: ChatSource[];
-  /** Mục agent vừa ghi ở lượt vừa gửi (không có trong lịch sử nạp lại từ DB) */
+  /** Chỉ có ngay sau khi gửi (server không lưu cùng tin nhắn): tải lại lịch sử thì không còn */
   writes?: ChatWrite[];
   created_at: string;
 }

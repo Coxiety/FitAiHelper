@@ -56,8 +56,7 @@ export function TrainingShell({ narrow = false, children }: Props) {
   const { age, warnings } = useProfileFacts(isAuthenticated);
 
   useEffect(() => {
-    const hasToken = typeof window !== "undefined" && !!localStorage.getItem("access_token");
-    if (!isAuthenticated && !hasToken) router.replace("/login");
+    if (!isAuthenticated) router.replace("/login");
   }, [isAuthenticated, router]);
 
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { MUSCLE_GROUP_LABELS, type MuscleGroupCode } from "@/lib/training";
+import { MUSCLE_GROUP_LABELS, type MuscleGroupCode } from "@/lib/training-extras";
 
 interface MuscleBodyMapProps {
   primaryMuscles: MuscleGroupCode[];

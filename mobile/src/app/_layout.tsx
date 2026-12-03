@@ -31,10 +31,6 @@ function RootNavigator() {
           name="add-meal"
           options={{ title: "Thêm món", presentation: "modal", headerShown: Platform.OS !== "ios" }}
         />
-        <Stack.Screen
-          name="scan-meal"
-          options={{ title: "Ghi bữa ăn", presentation: "modal", headerBackTitle: "Đóng" }}
-        />
         <Stack.Screen name="body-metrics" options={{ title: "Cân nặng", headerBackTitle: "Quay lại" }} />
         <Stack.Screen name="onboarding" options={{ title: "Thiết lập hồ sơ", headerBackTitle: "Quay lại" }} />
         <Stack.Screen name="program/[slug]/index" options={{ title: "Chương trình", headerBackTitle: "Quay lại" }} />

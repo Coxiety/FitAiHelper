@@ -14,9 +14,9 @@ import {
   Wind,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { PoseIllustration } from "@/components/training/PoseIllustration";
+import { PoseIllustration } from "@/components/training/GuidedPoseIllustration";
 import { GUIDED_ROUTINES, type GuidedRoutine } from "@/data/guidedRoutines";
-import { friendlyTrainingError, trainingApi } from "@/lib/training";
+import { friendlyTrainingError, trainingExtrasApi } from "@/lib/training-extras";
 import { cn } from "@/lib/utils";
 
 interface GuidedRoutinesSectionProps {
@@ -133,7 +133,7 @@ function SaveRoutineButton({
     setBusy(true);
     setError("");
     try {
-      await trainingApi.createWorkout({
+      await trainingExtrasApi.createWorkout({
         activity_name: routine.title,
         duration_min: routine.logMinutes,
         category: "mobility",

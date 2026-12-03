@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ApiError } from "@/api/client";
-import { trainingApi } from "@/api/training";
+import { extraPalette, trainingExtrasApi } from "@/api/training-extras";
 import {
   friendlyTrainingError,
   MUSCLE_GROUP_LABELS,
@@ -15,7 +15,7 @@ import {
   type MuscleGroupCode,
   type WorkoutLogCategory,
   type WorkoutLogItem,
-} from "@/api/types/training";
+} from "@/api/training-extras";
 import { MuscleBodyMap } from "@/components/training/MuscleBodyMap";
 import { Badge, Button, colors, styles as uiStyles } from "@/components/ui";
 
@@ -77,7 +77,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
     (targetFocus: string) => {
       setLoading(true);
       setError("");
-      trainingApi
+      trainingExtrasApi
         .dailyPlan(targetFocus)
         .then((res) => {
           setPlan(res);
@@ -180,7 +180,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
     const category: WorkoutLogCategory = hasCardio ? "cardio" : hasMobility ? "mobility" : "strength";
 
     try {
-      const created = await trainingApi.createWorkout({
+      const created = await trainingExtrasApi.createWorkout({
         activity_name: `${focusLabel} · ${selected.length} bài (${totalSets} set)`,
         duration_min: estimatedMinutes,
         category,
@@ -257,12 +257,12 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               <Badge
                 text={`AI gợi ý: ${plan.recommended_exercise_count} bài · ~${plan.recommended_duration_min} phút`}
-                bg={colors.pureWhite}
+                bg={extraPalette.pureWhite}
                 fg={colors.brand}
               />
               <Badge
                 text={plan.recommended_level === "beginner" ? "Mức Người mới" : "Mức Trung bình"}
-                bg={colors.surfaceMuted}
+                bg={extraPalette.surfaceMuted}
                 fg={colors.text}
               />
             </View>
@@ -394,7 +394,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                       </View>
                       <Badge
                         text={isSelected ? "Đã chọn" : `+ ${ex.default_sets} set`}
-                        bg={isSelected ? colors.brandSoft : colors.surfaceMuted}
+                        bg={isSelected ? extraPalette.brandSoft : extraPalette.surfaceMuted}
                         fg={isSelected ? colors.brand : colors.muted}
                       />
                     </Pressable>
@@ -446,13 +446,13 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: extraPalette.line,
   },
   iconBox: {
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: colors.brandSoft,
+    backgroundColor: extraPalette.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -469,8 +469,8 @@ const styles = StyleSheet.create({
   tabBtn: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.canvas,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.canvas,
     paddingHorizontal: 11,
     paddingVertical: 6,
   },
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   tabTextActive: {
-    color: colors.pureWhite,
+    color: extraPalette.pureWhite,
   },
   errorText: {
     fontSize: 13,
@@ -493,8 +493,8 @@ const styles = StyleSheet.create({
   aiBox: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.brandSoft,
-    backgroundColor: colors.brandSoft,
+    borderColor: extraPalette.brandSoft,
+    backgroundColor: extraPalette.brandSoft,
     padding: 12,
     gap: 6,
   },
@@ -540,7 +540,7 @@ const styles = StyleSheet.create({
   smallGhostBtn: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: extraPalette.line,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
@@ -558,13 +558,13 @@ const styles = StyleSheet.create({
   smallDarkText: {
     fontSize: 11,
     fontWeight: "600",
-    color: colors.pureWhite,
+    color: extraPalette.pureWhite,
   },
   exerciseCard: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.canvas,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.canvas,
     padding: 11,
     gap: 6,
   },
@@ -616,8 +616,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.pureWhite,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.pureWhite,
     paddingHorizontal: 4,
     paddingVertical: 2,
   },
@@ -637,8 +637,8 @@ const styles = StyleSheet.create({
   catalogBox: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.canvas,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.canvas,
     padding: 11,
     gap: 8,
   },
@@ -649,13 +649,13 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.pureWhite,
+    borderColor: extraPalette.line,
+    backgroundColor: extraPalette.pureWhite,
     padding: 10,
   },
   catalogItemActive: {
     borderColor: colors.brand,
-    backgroundColor: colors.brandSoft,
+    backgroundColor: extraPalette.brandSoft,
   },
   completedBox: {
     borderRadius: 16,

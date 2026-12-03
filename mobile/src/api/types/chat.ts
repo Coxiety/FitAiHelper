@@ -1,5 +1,6 @@
 /**
- * Đồng bộ tay từ frontend/src/lib/chat.ts — chỉ phần kiểu dữ liệu (hàm gọi API ở src/api/chat.ts).
+ * Đồng bộ tay từ frontend/src/lib/chat.ts — kiểu dữ liệu và WRITE_LINKS (đường dẫn riêng của app; hàm gọi API ở
+ * src/api/chat.ts).
  * Giới hạn độ dài tin lấy từ backend/api/schemas/chat.py (ChatMessageCreate.message: 1–2000 ký tự).
  */
 
@@ -24,15 +25,16 @@ export interface ChatSource {
   note?: string | null;
 }
 
+/** Một lần agent GHI thành công trong lượt chat (log_meal / log_body_metric); summary do server tạo. */
 export interface ChatWrite {
-  kind: "meal" | "body_metric" | "workout";
+  kind: "meal" | "body_metric";
   summary: string;
 }
 
-export const WRITE_LINKS: Record<ChatWrite["kind"], { path: "/meals" | "/body-metrics" | "/training"; label: string }> = {
+/** Màn để xem, sửa hoặc xoá mục agent vừa ghi (web: /meals và /dashboard). */
+export const WRITE_LINKS: Record<ChatWrite["kind"], { path: "/meals" | "/body-metrics"; label: string }> = {
   meal: { path: "/meals", label: "Mở Nhật ký" },
   body_metric: { path: "/body-metrics", label: "Mở Cân nặng" },
-  workout: { path: "/training", label: "Mở Tập luyện" },
 };
 
 export interface ChatMessage {
@@ -41,7 +43,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   sources?: ChatSource[];
-  /** Mục agent vừa ghi ở lượt vừa gửi (không có trong lịch sử nạp lại từ DB) */
+  /** Chỉ có ngay sau khi gửi (server không lưu cùng tin nhắn): tải lại lịch sử thì không còn */
   writes?: ChatWrite[];
   created_at: string;
 }
