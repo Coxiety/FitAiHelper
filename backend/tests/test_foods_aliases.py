@@ -10,6 +10,7 @@ from datetime import date
 import pytest
 from sqlalchemy import func, select, text
 
+from core.config import settings
 from core.security import get_password_hash
 from models.food import Food
 from models.meal_log import MealLog, MealType
@@ -484,10 +485,21 @@ async def test_resolve_best_food_prefers_cooked_over_dried_and_handles_raw_only(
     assert note and "nguyên liệu sống" in note
 
 
+async def _require_usda_ref(db_session, fdc_id: str) -> None:
+    """Bỏ qua (skip) khi bảng foods không có món USDA `fdc_id`: data/foods/usda_selected.csv của repo không có món
+    này, chỉ bộ USDA đầy đủ mới có. Điều kiện phụ thuộc dữ liệu DB nên không đặt được trong pytest.mark.skipif."""
+    found = (await db_session.execute(
+        select(Food.id).join(FoodSource, FoodSource.id == Food.source_id)
+        .where(FoodSource.code == USDA_SR, Food.source_ref == fdc_id))).first()
+    if found is None:
+        pytest.skip(f"Bảng foods không có món USDA {fdc_id} (không có trong usda_selected.csv; cần bộ USDA đầy đủ)")
+
+
 async def test_vi_en_lobster_on_real_data(db_session):
     from services.foods.lookup import resolve_best_food
 
     await _real_names(db_session)
+    await _require_usda_ref(db_session, "174209")
     matches = await search_foods(db_session, "tôm hùm", limit=5)
     assert any(m.food.source_ref == "174209" for m in matches)
     chosen, _ = await resolve_best_food(db_session, "tôm hùm")
@@ -550,8 +562,13 @@ async def test_search_foods_uses_nmt_fallback_bidirectionally(foods_session, mon
     assert "dịch NMT (en-vi)" in (en_vi[0].matched_via or "")
 
 
+@pytest.mark.skipif(
+    not settings.FOOD_NMT_ENABLED,
+    reason="Cần mô hình dịch OPUS-MT thật (Helsinki-NLP/opus-mt-vi-en): FOOD_NMT_ENABLED đang tắt",
+)
 async def test_nmt_real_model_sunflower_on_real_data(db_session):
     await _real_names(db_session)
+    await _require_usda_ref(db_session, "170562")
     matches = await search_foods(db_session, "hạt hướng dương", limit=5)
     assert any("sunflower" in m.food.name_search for m in matches)
     assert any((m.matched_via or "").startswith("dịch NMT") for m in matches)

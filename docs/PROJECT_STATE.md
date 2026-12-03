@@ -783,6 +783,41 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
 - Mô hình: gemini-2.5-flash (temperature 0,3); embedding models/gemini-embedding-001.
 - Frontend chạy bản build production: đổi giao diện cần `docker compose build frontend && docker compose up -d frontend`.
 
+### DB riêng cho pytest (`fitai_test`, dựng trên nhánh `thu-merge-dong`, 2026-12-04)
+
+`backend/tests/conftest.py` không còn dùng DB dev `fitai_db`: ưu tiên `TEST_DATABASE_URL`, không có thì lấy
+`DATABASE_URL` trong môi trường và đổi tên DB thành `fitai_test`. Tên DB không chứa "test" thì pytest dừng ngay
+(`pytest.exit`). Mỗi test vẫn chạy trong transaction và ROLLBACK. Dựng lại `fitai_test` (cùng instance Postgres
+của service `db`; lệnh không in mật khẩu, chỉ đổi tên DB ở cuối `DATABASE_URL` có sẵn trong container):
+
+```bash
+docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" fitai_test'
+T='DATABASE_URL="${DATABASE_URL%/*}/fitai_test"'
+docker compose exec backend sh -c "$T alembic upgrade head"
+docker compose exec backend sh -c "$T python scripts/ingest_foods.py"               # 509 dòng VN2007 (PDF trong data/)
+docker compose exec backend sh -c "$T python scripts/ingest_usda_foods.py"          # 80 dòng USDA (usda_selected.csv)
+docker compose exec backend sh -c "$T python scripts/backfill_food_preparation.py"
+docker compose exec backend sh -c "$T python scripts/seed_training.py"              # 2 chương trình published
+# 70 món ADMIN_MANUAL: chép nguyên dòng (giữ id, source_ref) từ fitai_db; chỉ ĐỌC fitai_db.
+COLS=$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d fitai_test -At -c "select string_agg(column_name, '"','"' order by ordinal_position) from information_schema.columns where table_name='"'foods'"'"')
+docker compose exec -T db sh -c "psql -U \"\$POSTGRES_USER\" -d fitai_db -v ON_ERROR_STOP=1 -c \"COPY (SELECT $COLS FROM foods WHERE source_id = 3 ORDER BY id) TO STDOUT\" | psql -U \"\$POSTGRES_USER\" -d fitai_test -v ON_ERROR_STOP=1 -c \"COPY foods ($COLS) FROM STDIN\""
+```
+
+- Món ADMIN_MANUAL (`source_id = 3`) có `code`, `stt` NULL và id 71522–73314, không trùng khoá với dòng đã nạp.
+  Cách chính thức là `scripts/import_admin_foods.py --admin-email …` (cần tài khoản admin); chép từ dev để có đúng
+  70 món đang dùng. Sau khi dựng: `foods` 589 + 70 = 659 dòng (VN2007 509, USDA 80, ADMIN_MANUAL 70).
+- Chạy suite không gọi LLM, không tải mô hình, không đụng Chroma dev:
+
+```bash
+docker compose exec -e LLM_PROVIDER=openrouter -e OPENROUTER_API_KEY= -e GOOGLE_API_KEY= \
+  -e INTENT_EMBEDDING_ENABLED=false -e FOOD_NMT_ENABLED=false -e CHROMA_PORT=1 backend pytest -v
+```
+
+  Không đặt `GOOGLE_API_KEY=` rỗng mà giữ `LLM_PROVIDER=gemini`: `fitness_advisor.py` tạo agent Gemini ngay khi
+  import, key rỗng làm hỏng import của mọi test. Với `CHROMA_PORT=1`, các test cần Chroma thật tự skip
+  (`test_admin_documents`, `test_knowledge_ingest`). Test cần BGE-M3, OPUS-MT thật hoặc món USDA không có trong
+  `usda_selected.csv` (174209, 170562) cũng tự skip, kèm lý do.
+
 ## 5. Bộ đánh giá
 - File: data/eval/eval_questions.csv (38 câu, nhóm A–F); code: backend/evaluation/; CLI:
   backend/scripts/run_eval.py (--group, --id, --resume, --retrieval-only, --delay mặc định 45 s).

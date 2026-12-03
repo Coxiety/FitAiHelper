@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from core.config import settings
 from services.foods.lookup import FoodMatch, MATCH_EXACT
 from services.foods.preparation import FoodPreparation
 from services.foods.sources import USDA_SR, VN2007
@@ -173,6 +174,10 @@ def test_tfidf_fallback_when_embedding_disabled_or_unavailable():
         assert clf_unavailable.predict("ghi 150g ức gà bữa trưa").intent == INTENT_LOG_ACTION
 
 
+@pytest.mark.skipif(
+    not settings.INTENT_EMBEDDING_ENABLED,
+    reason="Cần mô hình BAAI/bge-m3 thật (khoảng 2 GB): INTENT_EMBEDDING_ENABLED đang tắt nên bộ phân loại dùng TF-IDF",
+)
 def test_bge_m3_backend_active_and_generalizes_cross_lingual():
     backend = warmup_intent_classifier()
     assert backend == "bge-m3"
