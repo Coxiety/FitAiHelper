@@ -53,6 +53,7 @@ from services.foods.resolve import RAW_ONLY as RAW_ONLY_SHARED
 from services.foods.resolve import resolve_food as resolve_shared
 from services.foods.sources import ADMIN_MANUAL, ADMIN_REF_PREFIX, SHORT_LABELS, USDA_SR, VN2007, citation, source_code
 from services.health_rules import contextual_meal_warnings, health_warnings
+from services.meal_safety_ai import contextual_meal_warnings_with_ai
 
 logger = logging.getLogger(__name__)
 
@@ -221,7 +222,7 @@ async def _meal_warnings(db: AsyncSession, user_id: uuid.UUID, food_name: str) -
         summary = await meal_service.daily_summary(db, user_id, meal_service.today_vn())
     conditions = list(profile.medical_conditions or ()) if profile is not None else []
     dietary = profile.dietary_restrictions if profile is not None else None
-    merged = contextual_meal_warnings(
+    merged = await contextual_meal_warnings_with_ai(
         conditions,
         dietary,
         summary.get("eaten"),

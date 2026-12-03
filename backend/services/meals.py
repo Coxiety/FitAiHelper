@@ -23,6 +23,7 @@ from models.meal_log import LABEL_PER_100, MealLog, MealType
 from models.profile import UserProfile
 from services.foods.lookup import scale
 from services.health_rules import contextual_meal_warnings
+from services.meal_safety_ai import contextual_meal_warnings_with_ai
 from services.metrics_service import profile_metrics_summary
 
 VN_OFFSET = timedelta(hours=7)
@@ -301,11 +302,23 @@ async def daily_summary(db: AsyncSession, user_id: uuid.UUID, day: date) -> dict
         for m, f in rows
     ]
     profile = (await db.execute(select(UserProfile).where(UserProfile.user_id == user_id))).scalar_one_or_none()
-    return summarize(
+    conditions = profile.medical_conditions if profile is not None else ()
+    dietary = profile.dietary_restrictions if profile is not None else None
+    summary = summarize(
         meals,
         profile_metrics_summary(profile),
         day,
         food_names=food_names,
-        conditions=profile.medical_conditions if profile is not None else (),
-        dietary_restrictions=profile.dietary_restrictions if profile is not None else None,
+        conditions=conditions,
+        dietary_restrictions=dietary,
     )
+    summary["health_warnings"] = await contextual_meal_warnings_with_ai(
+        conditions,
+        dietary,
+        summary.get("eaten"),
+        summary.get("target"),
+        food_names,
+        entries_count=len(meals),
+        base_warnings=summary.get("health_warnings"),
+    )
+    return summary

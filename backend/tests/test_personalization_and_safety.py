@@ -327,3 +327,133 @@ async def test_daily_plan_api_and_workout_log_muscle_groups(async_client, db_ses
         assert "chest" in today_entry["muscle_groups"]
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_ai_hidden_allergen_and_habit_warnings_with_cache_and_fallback(monkeypatch):
+    from services import meal_safety_ai
+
+    meal_safety_ai.clear_ai_safety_cache()
+    calls = 0
+
+    class _FakeLLM:
+        async def ainvoke(self, _messages):
+            nonlocal calls
+            calls += 1
+            return SimpleNamespace(
+                content=(
+                    '```json\n'
+                    '{"allergen_suspects": [{"food": "Lẩu Thái", "reason": "thường nấu với tôm, mực, nước mắm"}], '
+                    '"habit_suspects": [{"food": "Lẩu Thái", "code": "hypertension", "reason": "nước lẩu thường nhiều muối"}]}\n'
+                    '```'
+                )
+            )
+
+    monkeypatch.setattr(meal_safety_ai, "has_llm_credentials", lambda: True)
+    monkeypatch.setattr(meal_safety_ai, "build_chat_llm", lambda **_: _FakeLLM())
+
+    warnings = await meal_safety_ai.contextual_meal_warnings_with_ai(
+        ["hypertension"],
+        "Dị ứng hải sản",
+        {"energy_kcal": 650, "protein_g": 30, "fat_g": 20, "carb_g": 60},
+        {"energy_kcal": 2000, "protein_g": 120, "fat_g": 60, "carb_g": 220},
+        ["Lẩu Thái", "Cơm trắng"],
+        entries_count=2,
+    )
+    ids = {w["id"] for w in warnings}
+    assert "ai_allergy_suspect" in ids
+    assert "ai_habit_suspect" in ids
+    assert "salt" in ids
+    assert calls == 1
+
+    # Lần 2 cùng bộ món + dị ứng -> trúng cache, không gọi lại LLM
+    warnings_cached = await meal_safety_ai.contextual_meal_warnings_with_ai(
+        ["hypertension"],
+        "Dị ứng hải sản",
+        {"energy_kcal": 650, "protein_g": 30, "fat_g": 20, "carb_g": 60},
+        {"energy_kcal": 2000, "protein_g": 120, "fat_g": 60, "carb_g": 220},
+        ["Lẩu Thái", "Cơm trắng"],
+        entries_count=2,
+    )
+    assert calls == 1
+    assert {w["id"] for w in warnings_cached} == ids
+
+    # Khi LLM lỗi -> tự fallback về cảnh báo rule-based, không throw
+    meal_safety_ai.clear_ai_safety_cache()
+
+    class _BrokenLLM:
+        async def ainvoke(self, _messages):
+            raise RuntimeError("provider down")
+
+    monkeypatch.setattr(meal_safety_ai, "build_chat_llm", lambda **_: _BrokenLLM())
+    fallback_warnings = await meal_safety_ai.contextual_meal_warnings_with_ai(
+        ["hypertension"],
+        "Dị ứng hải sản",
+        {"energy_kcal": 650, "protein_g": 30, "fat_g": 20, "carb_g": 60},
+        {"energy_kcal": 2000, "protein_g": 120, "fat_g": 60, "carb_g": 220},
+        ["Lẩu Thái", "Cơm trắng"],
+        entries_count=2,
+    )
+    assert "salt" in {w["id"] for w in fallback_warnings}
+    meal_safety_ai.clear_ai_safety_cache()
+
+
+@pytest.mark.asyncio
+async def test_meals_summary_api_triggers_ai_for_hidden_allergen(async_client, db_session, monkeypatch):
+    from services import meal_safety_ai
+    from services.meals import today_vn
+
+    meal_safety_ai.clear_ai_safety_cache()
+    user = User(email=f"aisafe_{uuid.uuid4().hex[:8]}@test.dev", hashed_password="x", is_active=True)
+    db_session.add(user)
+    await db_session.flush()
+    profile = UserProfile(
+        user_id=user.id,
+        age=26,
+        gender="male",
+        height_cm=172.0,
+        weight_kg=66.0,
+        activity_level="moderate",
+        fitness_goal="maintenance",
+        medical_conditions=[],
+        dietary_restrictions="Dị ứng hải sản",
+    )
+    db_session.add(profile)
+    db_session.add(
+        MealLog(
+            user_id=user.id,
+            eaten_on=today_vn(),
+            meal_type=MealType.TRUA,
+            grams=400.0,
+            label_name="Lẩu Thái",
+            label_unit="g",
+            label_energy_kcal_100=130.0,
+            energy_kcal=520.0,
+            protein_g=28.0,
+            fat_g=18.0,
+            carb_g=45.0,
+        )
+    )
+    await db_session.flush()
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=user.id, email=user.email, is_active=True)
+
+    class _FakeLLM:
+        async def ainvoke(self, _messages):
+            return SimpleNamespace(
+                content='{"allergen_suspects": [{"food": "Lẩu Thái", "reason": "thường nấu với tôm, mực, nước mắm"}], "habit_suspects": []}'
+            )
+
+    monkeypatch.setattr(meal_safety_ai, "has_llm_credentials", lambda: True)
+    monkeypatch.setattr(meal_safety_ai, "build_chat_llm", lambda **_: _FakeLLM())
+
+    try:
+        res = await async_client.get("/api/v1/meals/summary")
+        assert res.status_code == 200
+        data = res.json()
+        ai_warn = next((w for w in data["health_warnings"] if w["id"] == "ai_allergy_suspect"), None)
+        assert ai_warn is not None
+        assert "Lẩu Thái" in ai_warn["message"]
+        assert ai_warn["source_short"] == "Phân tích AI FitAI"
+    finally:
+        app.dependency_overrides.clear()
+        meal_safety_ai.clear_ai_safety_cache()
