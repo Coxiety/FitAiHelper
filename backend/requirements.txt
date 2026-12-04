@@ -9,17 +9,19 @@ asyncpg==0.29.0          # Async PostgreSQL driver
 psycopg2-binary==2.9.9   # Sync PostgreSQL driver (fallback)
 
 # Data Validation
-pydantic==2.7.1
+pydantic==2.14.4
 pydantic-settings==2.2.1
 
 # AI / LLM
-# ⚠️  Toàn bộ LangChain ecosystem phải dùng cùng dải langchain-core.
-#    langchain 0.2.x yêu cầu langchain-core >=0.2,<0.3
-#    langchain-google-genai >=1.0.5 đã tương thích với langchain-core 0.2.x
-langchain>=0.2.14,<0.3.0
-langchain-google-genai>=1.0.5,<2.0.0
-google-generativeai>=0.7.0
-langchain-community>=0.2.14,<0.3.0
+# Code chỉ import langchain_core và langchain_google_genai (không dùng langchain, langchain-community).
+# langchain-google-genai 4.x giữ thought_signature của Gemini khi gọi công cụ (bản 1.x/2.x làm mất,
+# Gemini 2.5 trả 400 "Function call is missing a thought_signature"). 4.x dùng SDK mới google-genai,
+# cần pydantic>=2.12.5 và httpx>=0.28.1.
+langchain-core==1.9.0
+langchain-google-genai==4.5.4
+google-genai==3.7.0
+# SDK cũ, chỉ còn dùng cho embedding RAG (services/knowledge/embeddings.py)
+google-generativeai==0.7.2
 
 # Vector Store
 # Thin HTTP client — phải cùng phiên bản với image chromadb/chroma trong docker-compose.yml
@@ -38,7 +40,7 @@ bcrypt==4.0.1             # Pin: passlib 1.7.4 incompatible with bcrypt>=4.1
 python-multipart==0.0.9
 
 # HTTP Client
-httpx==0.27.0
+httpx==0.28.1
 
 # Utilities
 python-dotenv==1.0.1

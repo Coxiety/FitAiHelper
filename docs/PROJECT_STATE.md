@@ -818,6 +818,55 @@ docker compose exec -e LLM_PROVIDER=openrouter -e OPENROUTER_API_KEY= -e GOOGLE_
   (`test_admin_documents`, `test_knowledge_ingest`). Test cần BGE-M3, OPUS-MT thật hoặc món USDA không có trong
   `usda_selected.csv` (174209, 170562) cũng tự skip, kèm lý do.
 
+### Nâng thư viện LLM (nhánh `nang-thu-vien-llm`, 2026-12-05, chưa commit)
+
+- **Lỗi:** chat báo "Dịch vụ AI tạm thời không khả dụng" với mọi câu khiến agent gọi công cụ (tra món, ghi bữa,
+  dụng cụ…). Gemini 2.5 trả 400 `Function call is missing a thought_signature in functionCall parts` ở lượt thứ
+  hai, khi gửi lại tin của AI kèm kết quả công cụ. Câu không gọi công cụ ("xin chào") vẫn chạy.
+- **Nguyên nhân:** `langchain-google-genai` 1.0.10 không giữ `thought_signature` mà Gemini trả kèm `functionCall`
+  (tìm trong mã nguồn wheel: 1.0.10, 2.0.10, 2.1.12 đều không có chuỗi này; 3.x và 4.x có). Không do code của
+  Đông, merge hay các lát A1/A2: main dùng cùng thư viện, cùng model, cùng vòng lặp `_run`. Không rõ Google bắt
+  buộc chữ ký này với `gemini-2.5-flash` từ khi nào. `gemini-2.0-flash` và `gemini-2.5-flash-lite` đã báo 404.
+- **Bản 4.x giữ chữ ký** trong `AIMessage.additional_kwargs["__gemini_function_call_thought_signatures__"]` theo
+  id tool call và gắn lại khi gửi; `_run` gửi lại nguyên `response` nên không phải sửa vòng lặp. Không dùng 3.x
+  vì 3.x cần `google-ai-generativelanguage>=0.9`, xung đột với `google-generativeai` (ghim `==0.6.6`) đang dùng
+  cho embedding; 4.x dùng SDK mới `google-genai`.
+
+| Gói | Trước | Sau |
+|---|---|---|
+| langchain-google-genai | 1.0.10 (`>=1.0.5,<2.0.0`) | 4.5.4 |
+| langchain-core | 0.2.43 (kéo theo) | 1.9.0 |
+| google-genai | không có | 3.7.0 |
+| google-generativeai | 0.7.2 (`>=0.7.0`) | 0.7.2 (ghim, chỉ còn cho embedding) |
+| pydantic | 2.7.1 | 2.14.4 (`google-genai` cần `>=2.12.5`) |
+| httpx | 0.27.0 | 0.28.1 (4.x cần `>=0.28.1`) |
+| langchain, langchain-community | 0.2.17, 0.2.19 | bỏ (không file nào import) |
+
+- **Sửa code kèm theo:** bản 4.x có thể trả `content` dạng danh sách khối (khối text kèm chữ ký, khối thinking)
+  thay vì chuỗi; kiểm thật thấy lượt 2 trả list. Thêm `message_text()` trong `services/ai_agents/llm_factory.py`,
+  dùng ở `meal_safety_ai.py` và `smart_vision.py` (trước đó `str(list)` làm hỏng việc đọc JSON).
+  `fitness_advisor.py` (`_response_text`) và `meal_vision.py` vốn đã xử lý list.
+- **Log:** `FitnessAdvisorAgent error` nay ghi thêm nội dung lỗi gốc, chỉ khi lỗi đến từ nhà cung cấp (lớp thuộc
+  `langchain_google_genai`, `google.*`, `httpx`): đã che `GOOGLE_API_KEY`/`OPENROUTER_API_KEY`, cắt 300 ký tự.
+  Lỗi khác vẫn chỉ ghi tên lớp.
+- **Kiểm chứng thật** (Gemini `gemini-2.5-flash`, script ngoài repo chạy trong container): `calc_body_metrics`,
+  `lookup_food`, `personalize_training` (hàm giả, không ghi DB), mỗi công cụ 2 lượt (gọi công cụ, gửi
+  `ToolMessage`): cả 3 OK, lượt 1 có chữ ký. Agent đầy đủ (`_run`) với "xin chào", "Một tô phở bò bao nhiêu
+  calo?", câu cập nhật tạ đơn và xà đơn: cả 3 OK. **Chưa kiểm vision bằng ảnh thật** (`meal_vision.py` truyền
+  `image_url` dạng chuỗi data URL; chưa rõ bản 4.x còn nhận dạng này không).
+- **Test:** `backend/tests/test_llm_message_text.py` (14 trường hợp: `message_text` với chuỗi và danh sách khối;
+  `meal_safety_ai` và `smart_vision` đọc được cả hai dạng; log che khoá và cắt độ dài). Cả suite: 1558 passed,
+  0 failed, 52 skipped (mốc trước 1544/0/52 + 14 test mới).
+- **Chưa sửa, cần biết:**
+  - `evaluation/runner.py:26` nhận lỗi hạn mức theo tên lớp `ResourceExhausted`/`TooManyRequests`/
+    `RateLimitError`; bản 4.x ném `GoogleRateLimitError`, nên bộ eval có thể không chờ khi hết hạn mức. Chỉ ảnh
+    hưởng bộ eval. Không chắc bản cũ ném lớp nào.
+  - `convert_system_message_to_human=True` bị đánh dấu deprecated ở 4.x (vẫn chạy, có warning).
+  - Test chập chờn có sẵn: `test_admin_foods_import.py::test_update_existing_writes_patch_style_audit` lỗi 1 lần
+    trong 2 lần chạy cả suite (chạy riêng 3/3 qua). Hai dòng audit trong cùng transaction có cùng `created_at`
+    (`now()` của Postgres là giờ bắt đầu transaction), nên `order_by(created_at)` không ổn định. Không liên quan
+    việc nâng thư viện.
+
 ## 5. Bộ đánh giá
 - File: data/eval/eval_questions.csv (38 câu, nhóm A–F); code: backend/evaluation/; CLI:
   backend/scripts/run_eval.py (--group, --id, --resume, --retrieval-only, --delay mặc định 45 s).

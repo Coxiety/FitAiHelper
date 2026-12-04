@@ -62,6 +62,23 @@ from services.rag_service import KnowledgeSearchError, asearch_knowledge
 logger = logging.getLogger(__name__)
 
 AGENT_TIMEOUT_SECONDS = 30.0
+
+# Lỗi do nhà cung cấp LLM trả về (Gemini qua langchain-google-genai / google-genai / google-api-core,
+# OpenRouter qua httpx): nội dung lỗi là mã HTTP và mô tả của nhà cung cấp, không chứa tin nhắn hay hồ sơ.
+_PROVIDER_ERROR_MODULES = ("langchain_google_genai", "google.", "httpx")
+_PROVIDER_ERROR_DETAIL_MAX = 300
+
+
+def _provider_error_detail(exc: BaseException) -> Optional[str]:
+    """Nội dung lỗi gốc (đã che khoá API, cắt ngắn) nếu lỗi đến từ nhà cung cấp LLM; ngược lại None."""
+    module = type(exc).__module__ or ""
+    if not module.startswith(_PROVIDER_ERROR_MODULES):
+        return None
+    text = str(exc)
+    for secret in (settings.GOOGLE_API_KEY, settings.OPENROUTER_API_KEY):
+        if secret and secret.strip():
+            text = text.replace(secret.strip(), "***")
+    return text[:_PROVIDER_ERROR_DETAIL_MAX]
 MAX_TOOL_ROUNDS = 3            # sau 3 vòng gọi công cụ, buộc trả lời (tối đa 4 lần gọi LLM)
 MAX_TOOL_CALLS_PER_ROUND = 3
 MAX_MEAL_WRITES_PER_TURN = 3   # số món log_meal ghi được trong MỘT lượt chat
@@ -812,8 +829,13 @@ class FitnessAdvisorAgent:
                 status_code=504,
             )
         except Exception as e:
-            # Tuyệt đối không log nội dung tin nhắn, API key hay thông tin hồ sơ
-            logger.error("FitnessAdvisorAgent error: %s", type(e).__name__)
+            # Tuyệt đối không log nội dung tin nhắn, API key hay thông tin hồ sơ. Chỉ với lỗi từ nhà cung cấp
+            # LLM mới ghi thêm nội dung lỗi gốc (đã che khoá, cắt ngắn) để biết nguyên nhân thật.
+            detail = _provider_error_detail(e)
+            if detail is not None:
+                logger.error("FitnessAdvisorAgent error: %s: %s", type(e).__name__, detail)
+            else:
+                logger.error("FitnessAdvisorAgent error: %s", type(e).__name__)
             raise ChatAgentException(
                 "Dịch vụ AI tạm thời không khả dụng hoặc bị gián đoạn kết nối. Vui lòng thử lại sau.",
                 status_code=503,

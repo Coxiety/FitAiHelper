@@ -19,6 +19,28 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from core.config import settings
 
 
+def message_text(content: Any) -> str:
+    """Lấy phần text từ `content` của phản hồi LLM.
+
+    langchain-google-genai 4.x có thể trả `content` dạng danh sách khối (vd. khối text kèm
+    `extras.signature` của Gemini 2.5, khối `thinking`) thay vì chuỗi. Chỉ ghép các khối text,
+    bỏ khối khác; chuỗi giữ nguyên.
+    """
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("type", "text") == "text":
+                parts.append(str(item.get("text") or ""))
+        return "".join(parts)
+    return str(content)
+
+
 def _serialize_message(msg: BaseMessage) -> dict[str, Any]:
     """Chuyển LangChain Message sang định dạng OpenAI/OpenRouter Chat Completions."""
     if isinstance(msg, SystemMessage):

@@ -20,7 +20,7 @@ from typing import Any, Iterable
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from core.config import settings
-from services.ai_agents.llm_factory import build_chat_llm
+from services.ai_agents.llm_factory import build_chat_llm, message_text
 from services.health_rules import (
     DESIGN_RULE,
     contextual_meal_warnings,
@@ -235,7 +235,7 @@ async def analyze_hidden_meal_risks(
             llm.ainvoke([SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=human_prompt)]),
             timeout=MEAL_SAFETY_AI_TIMEOUT_SECONDS,
         )
-        raw_text = str(getattr(resp, "content", "") or "")
+        raw_text = message_text(getattr(resp, "content", ""))
         payload = _extract_json_object(raw_text)
         if not _is_valid_payload(payload):
             raise _InvalidAIResponse("unexpected AI response shape")

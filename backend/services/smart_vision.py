@@ -23,7 +23,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
-from services.ai_agents.llm_factory import OpenRouterChatModel
+from services.ai_agents.llm_factory import OpenRouterChatModel, message_text
 from models.body_metric import MAX_WEIGHT_KG, MIN_WEIGHT_KG
 from models.food import Food
 from models.meal_log import MAX_MEAL_GRAMS, MealType
@@ -313,7 +313,7 @@ async def analyze_meal_photo(
         ]
     )
     response = await llm.ainvoke([message])
-    raw_content = response.content if isinstance(response.content, str) else str(response.content)
+    raw_content = message_text(response.content)
     payload = _extract_json_payload(raw_content)
 
     meal_type = infer_meal_type_vn()
