@@ -857,13 +857,13 @@ Không lưu ảnh; chỉ ghi mô tả loại nhãn. Cột "Đọc đúng?" ghi �
 
 | # | Loại ảnh nhãn | Nền tảng | Ngày thử | Tên điền sẵn | X và đơn vị | kcal / đạm / béo / carb / xơ | Đọc đúng? | Cảnh báo, ô tô vàng | Lượng ăn đã lưu | kcal nhật ký | Ghi chú |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Sữa Việt Nam, cột trên 100 ml | | | | | | | | | | |
-| 2 | Hộp chỉ in theo khẩu phần (vd. 1 hộp 180 ml) | | | | | | | | | | |
-| 3 | Snack nhãn tiếng Anh, theo khẩu phần và trên 100 g | | | | | | | | | | |
-| 4 | Nhãn chỉ in kJ | | | | | | | | | | |
-| 5 | Nhãn không có tên sản phẩm (chỉ có tiêu đề bảng) | | | | | | | | | | |
-| 6 | Ảnh nhãn mờ (mong đợi 422, vẫn tốn lượt) | | | | | | | | | | |
-| 7 | Ảnh không phải nhãn / ảnh món ăn ở thẻ "Quét nhãn" (mong đợi 422) | | | | | | | | | | |
+| 1 | Sữa Việt Nam, cột trên 100 ml | | | | | | chưa test | | | | |
+| 2 | Hộp chỉ in theo khẩu phần (vd. 1 hộp 180 ml) | | | | | | chưa test | | | | |
+| 3 | Snack nhãn tiếng Anh, theo khẩu phần và trên 100 g | | | | | | chưa test | | | | |
+| 4 | Nhãn chỉ in kJ | | | | | | chưa test | | | | |
+| 5 | Nhãn không có tên sản phẩm (chỉ có tiêu đề bảng) | | | | | | chưa test | | | | |
+| 6 | Ảnh nhãn mờ (mong đợi 422, vẫn tốn lượt) | | | | | | chưa test | | | | |
+| 7 | Ảnh không phải nhãn / ảnh món ăn ở thẻ "Quét nhãn" (mong đợi 422) | | | | | | chưa test | | | | |
 
 ### Thử tay bố cục Tổng quan, thang BMI, phân bổ macro — người dùng tự điền
 CHƯA thử: mọi ô kết quả để trống, KHÔNG điền thay. Hồ sơ mẫu (22 tuổi, nam, 180 cm, 78 kg, light, weight_loss)
@@ -872,13 +872,28 @@ mong đợi BMI 24,1: Châu Á "Có nguy cơ", Quốc tế "Bình thường"; ma
 
 | # | Việc thử | Nền tảng | Ngày thử | Kết quả | Ghi chú |
 |---|---|---|---|---|---|
-| 1 | Màn ≥ 1024 px: hàng trên hai cột, biểu đồ calo ngang thẻ chào; đổi 7/30/90 ngày | Web | | | |
-| 2 | Màn hẹp (điện thoại): mọi khối một cột, không cuộn ngang trang | Web | | | |
-| 3 | Hồ sơ mẫu: huy hiệu và mức tô đậm trên thang khớp nhau ở Châu Á và Quốc tế; chấm ở 24,1 | Web, App | | | |
-| 4 | Phân bổ macro: thanh 3 màu, gam, %, câu lệch 2 kcal | Web, App | | | |
-| 5 | "Ẩn căn cứ tài liệu" / "Xem căn cứ tài liệu (7)" | Web | | | |
-| 6 | Hồ sơ chưa đủ: chỉ hiện lời mời hoàn tất hồ sơ, không vẽ thang hay macro | Web, App | | | |
-| 7 | BMI ngoài 14–35 (hồ sơ thử): chấm nằm ở mép, không tràn | Web, App | | | |
+| 1 | Màn ≥ 1024 px: hàng trên hai cột, biểu đồ calo ngang thẻ chào; đổi 7/30/90 ngày | Web | | chưa test | |
+| 2 | Màn hẹp (điện thoại): mọi khối một cột, không cuộn ngang trang | Web | | chưa test | |
+| 3 | Hồ sơ mẫu: huy hiệu và mức tô đậm trên thang khớp nhau ở Châu Á và Quốc tế; chấm ở 24,1 | Web, App | | chưa test | |
+| 4 | Phân bổ macro: thanh 3 màu, gam, %, câu lệch 2 kcal | Web, App | | chưa test | |
+| 5 | "Ẩn căn cứ tài liệu" / "Xem căn cứ tài liệu (7)" | Web | | chưa test | |
+| 6 | Hồ sơ chưa đủ: chỉ hiện lời mời hoàn tất hồ sơ, không vẽ thang hay macro | Web, App | | chưa test | |
+| 7 | BMI ngoài 14–35 (hồ sơ thử): chấm nằm ở mép, không tràn | Web, App | | chưa test | |
+
+### Thử tay cảnh báo dị ứng (từ khoá và AI) — người dùng tự điền
+Tài khoản thử kiêng "hải sản".
+
+| # | Việc thử | Thiết bị / môi trường | Ngày test | Kết quả | Ghi chú |
+|---|---|---|---|---|---|
+| 1 | Cảnh báo dị ứng theo từ khoá: Tôm biển và Cá hồi có cảnh báo, Cà phê sữa đá không bị cảnh báo nhầm | Web | 04/12/2026 | ổn | |
+| 2 | Cảnh báo AI (Hủ tiếu Nam Vang): có cảnh báo nhãn "Phân tích AI FitAI", tách khỏi cảnh báo từ khoá | Web | 04/12/2026 | ổn | Đã kiểm tra lại sau khi sửa lỗi cache AI |
+| 3 | Tab Nhật ký ăn uống hiển thị cảnh báo dị ứng | iPhone, Expo Go, cùng Wi-Fi, API qua IP máy chủ trong mạng nội bộ | 04/12/2026 | tạm ổn | Chưa ghi chú lỗi cụ thể |
+| 4 | Cảnh báo dị ứng trên Android | Android | | chưa test | |
+| 5 | Tính năng tập luyện | | | chưa test | |
+| 6 | Thông báo đẩy | | | chưa test | |
+| 7 | Các chức năng khác | | | chưa test | |
+
+Kết quả do người dùng tự thử bằng tay; các dòng "chưa test" chưa được kiểm tra.
 
 ## 6. Hạn chế đã biết
 - Quét ảnh (hạng mục G): CHƯA thử với Gemini thật; prompt (cả bản v2 của G9) chưa được đo độ đúng (nhận diện món,
