@@ -1102,3 +1102,18 @@ Sửa trực tiếp code của Đông (Coxiety/FitAiHelper@62f82ff) trong `backe
   bò…). Chữ ký hàm, id, domain, codes, nội dung cảnh báo giữ nguyên. Bỏ hai hàm bỏ dấu `_norm_vn`, `_has_phrase` vì
   không còn chỗ dùng. Giới hạn: vẫn chỉ theo tên món; phủ định ở chỗ khác ("Dưa muối, rửa sạch cho bớt mặn") không
   được hiểu. Test: `backend/tests/test_salty_food_warnings.py` (không cần DB).
+- **Sửa lỗi cache AI (`backend/services/meal_safety_ai.py`, chưa commit):** giữ nguyên thiết kế của Đông (cache
+  trong bộ nhớ `_RISK_CACHE`, gọi trong `daily_summary` và agent `log_meal`, chưa có bước đồng ý, vẫn gửi cả bệnh
+  lý). Chỉ sửa 3 điểm:
+  - Bản gốc lưu cả kết quả rỗng khi JSON hỏng vào cache, nên món đó không bao giờ được kiểm lại tới khi khởi động
+    lại backend. Nay chỉ lưu khi AI trả JSON đúng dạng (có `allergen_suspects` hoặc `habit_suspects`, giá trị là
+    danh sách, kể cả danh sách rỗng). Lỗi, timeout, hết hạn mức, JSON hỏng hoặc sai dạng thì không lưu, lần sau gọi
+    lại LLM.
+  - Lỗi được ghi log mức warning (trước là debug), chỉ gồm tên lớp lỗi và loại `timeout` / `quota` / `parse` /
+    `other`; không ghi tên món, điều kiêng, bệnh lý. Loại `quota` đoán theo tên lớp lỗi hoặc chữ "429", "quota",
+    "rate limit" trong lỗi, nên có thể sót nếu nhà cung cấp báo khác.
+  - Timeout tăng từ 4,5 lên 8 giây, đặt thành hằng số `MEAL_SAFETY_AI_TIMEOUT_SECONDS`.
+  - Còn nguyên các vấn đề đã nêu: gửi dữ liệu sức khoẻ cho AI khi chưa có bước đồng ý, gọi AI ở mỗi lần
+    `GET /meals/summary`, cache mất khi khởi động lại, chưa giới hạn lượt gọi mỗi ngày; khi AI lỗi người dùng không
+    thấy thông báo "chưa kiểm tra được".
+  - Test: `backend/tests/test_meal_safety_ai_cache.py` (16 trường hợp, LLM giả, không cần mạng hay DB).

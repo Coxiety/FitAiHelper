@@ -5,7 +5,8 @@ hỗn hợp/ngoại nhập mà tên món không ghi rõ nguyên liệu (vd. Lẩ
 Pad Thái, Bánh bông lan, Chả giò...) khi người dùng tự khai báo dị ứng hoặc bệnh lý liên quan.
 
 Luôn chạy an toàn: có cache theo bộ (dị ứng, bệnh lý, danh sách món), timeout ngắn và tự fallback
-về kết quả rule-based nếu thiếu API key hoặc nhà cung cấp AI tạm thời lỗi.
+về kết quả rule-based nếu thiếu API key hoặc nhà cung cấp AI tạm thời lỗi. Chỉ cache câu trả lời
+hợp lệ; lỗi, timeout, hết hạn mức hay JSON hỏng không được cache để lần sau gọi lại.
 """
 from __future__ import annotations
 
@@ -30,7 +31,8 @@ from services.health_rules import (
 logger = logging.getLogger(__name__)
 
 _CACHE_MAX = 512
-_AI_TIMEOUT_SECONDS = 4.5
+# Thời gian tối đa chờ LLM trả lời cho một lần kiểm tra món (giây).
+MEAL_SAFETY_AI_TIMEOUT_SECONDS = 8.0
 _RISK_CACHE: OrderedDict[tuple[str, tuple[str, ...], tuple[str, ...]], list[dict]] = OrderedDict()
 
 _RELEVANT_HABIT_CONDITIONS = frozenset({"cardiovascular", "hypertension", "stroke", "metabolic"})
@@ -64,6 +66,40 @@ def has_llm_credentials() -> bool:
 def clear_ai_safety_cache() -> None:
     """Xoá cache in-memory (chủ yếu dùng cho unit test)."""
     _RISK_CACHE.clear()
+
+
+class _InvalidAIResponse(ValueError):
+    """LLM trả lời nhưng không phải JSON đúng dạng mong đợi."""
+
+
+_PAYLOAD_KEYS = ("allergen_suspects", "habit_suspects")
+
+
+def _is_valid_payload(payload: dict[str, Any]) -> bool:
+    """JSON hợp lệ: có ít nhất một khoá mong đợi và mọi khoá có mặt đều là list (có thể rỗng)."""
+    present = [k for k in _PAYLOAD_KEYS if k in payload]
+    return bool(present) and all(isinstance(payload[k], list) for k in present)
+
+
+def _classify_ai_error(exc: BaseException) -> str:
+    """Phân loại lỗi để ghi log; không đọc/ghi nội dung prompt."""
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
+        return "timeout"
+    if isinstance(exc, _InvalidAIResponse):
+        return "parse"
+    name = type(exc).__name__.lower()
+    text = str(exc).lower()
+    if (
+        "ratelimit" in name
+        or "resourceexhausted" in name
+        or "quota" in name
+        or "429" in text
+        or "quota" in text
+        or "rate limit" in text
+        or "resource_exhausted" in text
+    ):
+        return "quota"
+    return "other"
 
 
 def _extract_json_object(raw: str) -> dict[str, Any]:
@@ -197,10 +233,12 @@ async def analyze_hidden_meal_risks(
         llm = build_chat_llm(temperature=0.0)
         resp = await asyncio.wait_for(
             llm.ainvoke([SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=human_prompt)]),
-            timeout=_AI_TIMEOUT_SECONDS,
+            timeout=MEAL_SAFETY_AI_TIMEOUT_SECONDS,
         )
         raw_text = str(getattr(resp, "content", "") or "")
         payload = _extract_json_object(raw_text)
+        if not _is_valid_payload(payload):
+            raise _InvalidAIResponse("unexpected AI response shape")
         warnings = _build_ai_warnings_from_payload(
             payload,
             allowed_foods=set(foods),
@@ -208,9 +246,16 @@ async def analyze_hidden_meal_risks(
             has_dietary=bool(dietary_clean),
         )
     except Exception as exc:
-        logger.debug("AI hidden meal risk check skipped (%s)", type(exc).__name__)
+        # Không lưu cache để lần sau thử lại. Log chỉ có tên lớp lỗi và loại lỗi,
+        # không có tên món, điều kiêng hay bệnh lý.
+        logger.warning(
+            "AI hidden meal risk check failed: error=%s kind=%s",
+            type(exc).__name__,
+            _classify_ai_error(exc),
+        )
         return []
 
+    # Chỉ tới đây khi AI trả lời hợp lệ (kể cả hợp lệ nhưng không có rủi ro).
     _RISK_CACHE[cache_key] = [dict(w) for w in warnings]
     if len(_RISK_CACHE) > _CACHE_MAX:
         _RISK_CACHE.popitem(last=False)
