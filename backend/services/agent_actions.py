@@ -229,6 +229,7 @@ async def _meal_warnings(db: AsyncSession, user_id: uuid.UUID, food_name: str) -
         summary.get("target"),
         [food_name],
         entries_count=int(summary.get("entries_count") or 1),
+        db=db,
     )
     # Gộp cảnh báo từ toàn nhật ký ngày (nếu có món trước đó vượt ngưỡng)
     seen = {w["id"] for w in merged}

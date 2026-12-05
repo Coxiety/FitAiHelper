@@ -21,6 +21,7 @@ from models.chat import ChatSession, ChatMessage  # noqa: F401
 from models.food_source import FoodSource  # noqa: F401
 from models.food import Food  # noqa: F401
 from models.meal_log import MealLog  # noqa: F401
+from models.dish_safety_cache import DishSafetyCache  # noqa: F401
 from models.meal_photo_scan import MealPhotoScan  # noqa: F401
 from models.body_metric import BodyMetric  # noqa: F401
 from models.admin_audit_log import AdminAuditLog  # noqa: F401

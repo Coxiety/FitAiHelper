@@ -457,3 +457,120 @@ async def test_meals_summary_api_triggers_ai_for_hidden_allergen(async_client, d
     finally:
         app.dependency_overrides.clear()
         meal_safety_ai.clear_ai_safety_cache()
+
+
+def test_dietary_no_false_positive_coffee_tomato_avocado_and_seafish_vs_riverfish():
+    """Đảm bảo Cà phê sữa/Cà chua/Bơ không nhầm thành cá/bò; cá biển thuộc hải sản còn cá sông thì không."""
+    # Không cảnh báo nhầm khi dị ứng cá / dị ứng bò
+    assert dietary_allergen_warnings("Dị ứng cá", ["Cà phê sữa", "Cà chua bi", "Cà tím nướng", "Cà ri gà"]) == []
+    assert dietary_allergen_warnings("Dị ứng bò", ["Bơ dầm sữa", "Sinh tố bơ", "Bơ đậu phộng"]) == []
+
+    # Dị ứng hải sản: cá biển BẮT, cá sông KHÔNG bắt
+    seafood_sea_fish = dietary_allergen_warnings("Dị ứng hải sản", ["Cá hồi nướng", "Cá ngừ đại dương"])
+    assert len(seafood_sea_fish) == 1
+    assert "Cá hồi nướng" in seafood_sea_fish[0]["message"]
+    assert "Cá ngừ đại dương" in seafood_sea_fish[0]["message"]
+
+    assert dietary_allergen_warnings("Dị ứng hải sản", ["Cá rô kho tộ", "Canh chua cá lóc", "Cá chép om dưa"]) == []
+
+    # Dị ứng cá: bắt cả cá biển lẫn cá sông
+    fish_both = dietary_allergen_warnings("Dị ứng cá", ["Cá hồi nướng", "Cá rô kho tộ"])
+    assert len(fish_both) == 1
+    assert "Cá hồi nướng" in fish_both[0]["message"]
+    assert "Cá rô kho tộ" in fish_both[0]["message"]
+
+
+@pytest.mark.asyncio
+async def test_adaptive_db_persistence_for_hu_tieu_nam_vang(db_session, monkeypatch):
+    """Món học được từ LLM (vd. Hủ tiếu Nam Vang) được lưu xuống PostgreSQL và dùng lại ổn định không cần gọi LLM."""
+    from sqlalchemy import select
+    from models.dish_safety_cache import DishSafetyCache
+    from services import meal_safety_ai
+
+    meal_safety_ai.clear_ai_safety_cache()
+    llm_calls = 0
+
+    class _FakeLLM:
+        async def ainvoke(self, _messages):
+            nonlocal llm_calls
+            llm_calls += 1
+            return SimpleNamespace(
+                content=(
+                    '{"dishes": [{"food": "Hủ tiếu Nam Vang", '
+                    '"ingredients": ["tôm", "mực", "trứng cút", "nước dùng đậm"], '
+                    '"allergen_tags": ["seafood", "egg"], "habit_tags": ["high_sodium"]}]}'
+                )
+            )
+
+    monkeypatch.setattr(meal_safety_ai, "has_llm_credentials", lambda: True)
+    monkeypatch.setattr(meal_safety_ai, "build_chat_llm", lambda **_: _FakeLLM())
+
+    try:
+        # Lần 1: Học món mới qua LLM (user chưa có bệnh nền -> chỉ cảnh báo dị ứng, vẫn lưu đủ habit_tags xuống DB)
+        w1 = await meal_safety_ai.analyze_hidden_meal_risks(
+            "Dị ứng hải sản",
+            [],
+            ["Hủ tiếu Nam Vang"],
+            db=db_session,
+        )
+        assert llm_calls == 1
+        assert {w["id"] for w in w1} == {"ai_allergy_suspect"}
+
+        row = (
+            await db_session.execute(
+                select(DishSafetyCache).where(DishSafetyCache.display_name == "Hủ tiếu Nam Vang")
+            )
+        ).scalar_one_or_none()
+        assert row is not None
+        assert "seafood" in (row.allergen_tags or [])
+        assert "high_sodium" in (row.habit_tags or [])
+
+        # Xoá cache RAM và tắt LLM -> Lần 2 đọc trực tiếp từ PostgreSQL cho user tăng huyết áp -> đủ cả dị ứng + thói quen
+        meal_safety_ai.clear_ai_safety_cache()
+        monkeypatch.setattr(meal_safety_ai, "has_llm_credentials", lambda: False)
+
+        w2 = await meal_safety_ai.analyze_hidden_meal_risks(
+            "Dị ứng hải sản",
+            ["hypertension"],
+            ["Hủ tiếu Nam Vang"],
+            db=db_session,
+        )
+        assert llm_calls == 1
+        assert any(w["id"] == "ai_allergy_suspect" and "Hủ tiếu Nam Vang" in w["message"] for w in w2)
+        assert any(w["id"] == "ai_habit_suspect" for w in w2)
+    finally:
+        meal_safety_ai.clear_ai_safety_cache()
+
+
+def test_bge_m3_semantic_layer_matches_risk_and_skips_neutral(monkeypatch):
+    """Tầng BAAI/bge-m3 so khớp vector ngữ nghĩa bắt đúng món ẩn hải sản nhưng bỏ qua đồ uống trung tính."""
+    import numpy as np
+    from services import meal_safety_ai
+
+    meal_safety_ai.clear_ai_safety_cache()
+
+    def _fake_encode(texts, _tok, _mod):
+        # 4 chiều đơn vị: [hải sản, cá, sữa, trung tính]
+        vecs = []
+        for t in texts:
+            low = t.lower()
+            if "cà phê" in low or "nước lọc" in low or "cơm trắng" in low:
+                v = np.array([0.05, 0.05, 0.25, 0.96], dtype=float)
+            elif "hải sản" in low or "tôm" in low or "súp cua" in low or "ghẹ" in low:
+                v = np.array([0.98, 0.15, 0.0, 0.05], dtype=float)
+            elif "cá sông" in low or "cá rô" in low:
+                v = np.array([0.1, 0.98, 0.0, 0.1], dtype=float)
+            else:
+                v = np.array([0.1, 0.1, 0.1, 0.98], dtype=float)
+            vecs.append(v / np.linalg.norm(v))
+        return np.vstack(vecs)
+
+    monkeypatch.setattr(meal_safety_ai, "_get_bge_encoder", lambda: (object(), object(), _fake_encode))
+
+    try:
+        hits = meal_safety_ai._semantic_bge_matches("Dị ứng hải sản", ["Súp cua bể", "Cà phê sữa"])
+        assert len(hits) == 1
+        assert hits[0][0] == "Súp cua bể"
+        assert "BGE-M3" in hits[0][1]
+    finally:
+        meal_safety_ai.clear_ai_safety_cache()

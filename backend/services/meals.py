@@ -320,5 +320,6 @@ async def daily_summary(db: AsyncSession, user_id: uuid.UUID, day: date) -> dict
         food_names,
         entries_count=len(meals),
         base_warnings=summary.get("health_warnings"),
+        db=db,
     )
     return summary

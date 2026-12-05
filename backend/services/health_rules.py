@@ -183,20 +183,72 @@ def _norm_vn(text: str) -> str:
     return f" {cleaned} " if cleaned else " "
 
 
+def _norm_vn_accented(text: str) -> str:
+    """Chuẩn hoá chữ thường (NFC), giữ nguyên dấu tiếng Việt để phân biệt các từ ngắn dễ nhầm (cá/cà, bò/bơ)."""
+    nfc = unicodedata.normalize("NFC", text.lower())
+    cleaned = re.sub(r"[^\w]+", " ", nfc, flags=re.UNICODE).replace("_", " ").strip()
+    return f" {cleaned} " if cleaned else " "
+
+
 def _has_phrase(haystack_norm: str, phrase: str) -> bool:
     needle = _norm_vn(phrase).strip()
     return bool(needle) and f" {needle} " in haystack_norm
+
+
+_STRICT_ACCENT_WORDS: dict[str, str] = {
+    "ca": "cá",
+    "bo": "bò",
+    "ga": "gà",
+    "so": "sò",
+    "oc": "ốc",
+    "cua": "cua",
+    "tom": "tôm",
+    "trung": "trứng",
+}
+
+_NEGATIVE_CONTEXT: dict[str, tuple[str, ...]] = {
+    "ca": ("ca phe", "ca chua", "ca tim", "ca phao", "ca rot", "ca cao", "ca ri", "coca", "ca si"),
+    "bo": ("bo dau phong", "bo hat", "trai bo", "qua bo", "sinh to bo", "banh bo", "bo sua", "bo toi"),
+    "ga": ("nuoc ga", "ga giuong"),
+}
+
+
+def _matches_kw(raw: str, norm_unaccented: str, norm_accented: str, kw: str) -> bool:
+    """So khớp từ khoá an toàn: tránh nhầm 'cà phê' thành 'cá', 'bơ' thành 'bò', 'của' thành 'cua'."""
+    neg = _NEGATIVE_CONTEXT.get(kw)
+    if neg and any(f" {n} " in norm_unaccented for n in neg):
+        # Nếu câu không còn chứa đúng từ có dấu (vd. "cà phê sữa" không có "cá") thì bỏ qua
+        strict_word = _STRICT_ACCENT_WORDS.get(kw)
+        if not strict_word or f" {strict_word} " not in norm_accented:
+            return False
+    strict_word = _STRICT_ACCENT_WORDS.get(kw)
+    if strict_word and any(ord(ch) > 127 for ch in raw):
+        return f" {strict_word} " in norm_accented
+    return _has_phrase(norm_unaccented, kw)
 
 
 _ALLERGEN_GROUPS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     # (Từ khoá trong dietary_restrictions, từ khoá trong tên món ăn)
     (
         ("hai san", "seafood", "shellfish", "tom cua", "giap xac", "tom", "cua", "muc", "so", "oc", "ngao", "hau"),
-        ("tom", "cua", "ghe", "muc", "bach tuoc", "oc", "so", "ngao", "ngheu", "hau", "hai san", "shrimp", "prawn", "crab", "lobster", "squid", "mussel", "clam", "oyster", "mam tom"),
+        (
+            "tom", "cua", "ghe", "muc", "bach tuoc", "oc", "so", "ngao", "ngheu", "hau", "be be", "hai san",
+            "mam tom", "mam ruoc", "nuoc mam",
+            # Cá biển được xếp vào nhóm hải sản (cá sông/nước ngọt để ở nhóm Cá riêng bên dưới)
+            "ca bien", "ca hoi", "ca ngu", "ca thu", "ca nuc", "ca trich", "ca moi", "ca tuyet", "ca com",
+            "ca duoi", "ca kiem", "ca chim", "ca mu", "ca hong", "ca bop", "ca trac",
+            "shrimp", "prawn", "crab", "lobster", "squid", "octopus", "mussel", "clam", "oyster", "scallop",
+            "salmon", "tuna", "mackerel", "sardine", "cod", "anchovy", "snapper", "grouper", "halibut", "herring", "sea bass",
+        ),
     ),
     (
-        ("ca", "fish"),
-        ("ca", "ca hoi", "ca thu", "ca ngu", "ca ro", "ca chep", "ca loc", "ca qua", "ca basa", "cha ca", "nuoc mam", "fish", "salmon", "tuna"),
+        ("ca", "fish", "ca song", "ca nuoc ngot", "ca bien"),
+        (
+            "ca", "ca bien", "ca hoi", "ca thu", "ca ngu", "ca nuc", "ca trich", "ca moi", "ca tuyet", "ca com",
+            "ca ro", "ca chep", "ca loc", "ca qua", "ca tram", "ca basa", "ca dieu hong", "ca tre", "ca hu",
+            "ca me", "ca thac lac", "cha ca", "nuoc mam", "mam ca",
+            "fish", "salmon", "tuna", "mackerel", "cod", "catfish", "tilapia", "carp",
+        ),
     ),
     (
         ("dau phong", "lac", "peanut", "hat", "nut", "tree nut"),
@@ -245,6 +297,7 @@ def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iter
     if not restriction_text:
         return []
     restr_norm = _norm_vn(restriction_text)
+    restr_acc = _norm_vn_accented(restriction_text)
     foods = [f.strip() for f in food_names if f and f.strip()]
     if not foods:
         return []
@@ -253,23 +306,32 @@ def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iter
     seen_foods: set[str] = set()
 
     # Tách thêm các cụm tuỳ biến theo dấu phẩy / chấm phẩy
-    custom_phrases = []
+    custom_phrases: list[tuple[str, str]] = []
     for raw_part in re.split(r"[,;/\n]+", restriction_text):
         tokens = [t for t in _norm_vn(raw_part).split() if t not in _IGNORE_CUSTOM_WORDS and len(t) >= 2]
         if tokens:
-            custom_phrases.append(" ".join(tokens))
+            raw_tokens = [t for t in _norm_vn_accented(raw_part).split() if _norm_vn(t).strip() not in _IGNORE_CUSTOM_WORDS and len(t) >= 2]
+            custom_phrases.append((raw_part.strip(), " ".join(raw_tokens or tokens)))
 
     for food_name in foods:
         f_norm = _norm_vn(food_name)
+        f_acc = _norm_vn_accented(food_name)
         hit = False
         for restr_kws, food_kws in _ALLERGEN_GROUPS:
-            if any(_has_phrase(restr_norm, rk) for rk in restr_kws):
-                if any(_has_phrase(f_norm, fk) for fk in food_kws):
+            if any(_matches_kw(restriction_text, restr_norm, restr_acc, rk) for rk in restr_kws):
+                if any(_matches_kw(food_name, f_norm, f_acc, fk) for fk in food_kws):
                     hit = True
                     break
         if not hit:
-            for phrase in custom_phrases:
-                if _has_phrase(f_norm, phrase):
+            for raw_part, phrase in custom_phrases:
+                unacc = _norm_vn(phrase).strip()
+                if not unacc:
+                    continue
+                if any(ord(ch) > 127 for ch in raw_part) and any(ord(ch) > 127 for ch in food_name):
+                    if f" {phrase} " in f_acc:
+                        hit = True
+                        break
+                elif _matches_kw(food_name, f_norm, f_acc, unacc):
                     hit = True
                     break
         if hit and food_name not in seen_foods:
