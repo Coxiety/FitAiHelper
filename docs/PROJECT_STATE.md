@@ -1067,6 +1067,18 @@ Kết quả do người dùng tự thử bằng tay; các dòng "chưa test" ch�
    trong giao diện. Ghi nhận ngày 05/12/2026; chưa kiểm bằng script trên fitai_test (nội dung là giao diện).
 5. **Bài kéo xà đơn chưa được chọn dù hồ sơ có xà đơn** (chưa kết luận là lỗi). Ghi nhận ngày 05/12/2026; chưa kiểm
    bằng script trên fitai_test (các script ngày 05/12 chỉ thử hồ sơ không dụng cụ và hồ sơ có tạ đơn).
+6. **Màn quét thông minh trên app (`mobile/src/app/scan-meal.tsx`) chưa giống LabelScan ở phần nhãn.** Các ô số
+   liệu là số của LƯỢNG ĂN (tự đổi theo ô lượng ăn) và lưu qua `/meals/from-label` với `per_serving`,
+   `serving_amount` = lượng ăn; LabelScan thì các ô là số in trên nhãn cho X g/ml, lượng ăn là ô riêng. Smart scan
+   không trả `unit` (luôn lưu "g", kể cả nhãn ghi ml), `basis` (trên 100 hay theo khẩu phần) hay các ô chưa chắc;
+   thiếu gam khẩu phần thì server tự đặt 100 g (`smart_vision._parse_nutrition_label`), không phân biệt được với nhãn
+   ghi thật 100 g. Ngày 06/12/2026 mới chỉnh phần hiển thị (bỏ lặp "(19g) (19g)", nhãn "Lượng ăn (g)", khối xem
+   trước dùng `labelPreview`); dòng "Nhãn ghi số liệu cho X + Sửa" chưa làm. Đọc code, chưa thử trên iPhone.
+7. **`POST /meals/analyze-smart` chưa kiểm đồng ý gửi ảnh, chưa xoá EXIF/GPS (ảnh gốc gửi thẳng cho mô hình), chưa
+   đếm lượt** (luồng quét cũ `/analyze-photo`, `/analyze-label` đều có qua `_accept_photo`). Dùng ở màn quét thông
+   minh và nút đọc số cân (`ScalePhotoButton`) trên app. Hướng gộp sau: cho `analyze-smart` đi qua cùng cổng kiểm tra
+   (`_accept_photo`: đồng ý, `sanitize_photo`, `reserve_scan`) và dùng `label_vision` cho nhánh nhãn. Ghi nhận ngày
+   06/12/2026 khi đọc code; chưa sửa.
 
 ## 7. Việc còn lại (thứ tự dự kiến)
 1. Thử trên trình duyệt: dashboard, /admin tab Thực phẩm và tab Tài liệu (tải lên, lập chỉ mục, xem trước, bật/tắt,

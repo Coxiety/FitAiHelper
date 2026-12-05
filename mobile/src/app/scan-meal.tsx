@@ -32,6 +32,7 @@ import {
 } from "@/api/photo-scan-extras";
 import { bodyMetricsApi } from "@/api/progress";
 import {
+  formatValue,
   MEAL_TYPES,
   todayVN,
   type FoodSearchItem,
@@ -43,6 +44,7 @@ import { Badge, Button, colors, Notice, SmallButton, styles } from "@/components
 import { parseMeasure, weightValid, WEIGHT_ERROR } from "@/lib/bodyMetrics";
 import { fullDate } from "@/lib/dates";
 import { parseGrams } from "@/lib/grams";
+import { labelPreview, type LabelDraft } from "@/lib/labelDraft";
 
 interface EditableDetected extends DetectedFoodItem {
   selected: boolean;
@@ -83,6 +85,37 @@ function scaleItemValue(baseVal: number | null, origGrams: number, nextGrams: nu
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Chuỗi khẩu phần trên nhãn đã có sẵn số g/ml (vd. "2 bánh (19g)") thì không ghép thêm "(19g)" lần nữa. */
+const HAS_AMOUNT_RE = /\d+(?:[.,]\d+)?\s*(?:g|ml)\b/i;
+
+function servingLabel(info: NutritionLabelInfo): string {
+  const text = info.serving_size_text.trim();
+  return HAS_AMOUNT_RE.test(text) ? text : `${text} (${info.serving_grams}g)`;
+}
+
+/**
+ * Xem trước số liệu của lượng ăn, dùng lại labelPreview của LabelScan (làm tròn như server). Ở màn này các ô số liệu
+ * đã là số của chính lượng ăn (đi theo ô lượng ăn), nên X = lượng ăn; khớp với dữ liệu gửi lên /meals/from-label
+ * (per_serving, serving_amount = lượng ăn). Chỉ để hiển thị.
+ */
+function smartLabelPreview(form: LabelFormState) {
+  const draft: LabelDraft = {
+    name: form.productName,
+    unit: "g",
+    basisAmountText: form.gramsText,
+    values: {
+      energy_kcal: form.kcalText,
+      protein_g: form.proteinText,
+      fat_g: form.fatText,
+      carb_g: form.carbText,
+      fiber_g: form.fiberText,
+    },
+    amountText: form.gramsText,
+    amountEdited: true,
+  };
+  return labelPreview(draft);
+}
 
 function defaultMealType(): MealType {
   const hourVN = (new Date().getUTCHours() + 7) % 24;
@@ -242,6 +275,8 @@ export default function ScanMealScreen() {
     if (didAutoOpen.current) return;
     if (params.auto !== "camera") return;
     didAutoOpen.current = true;
+    // auto=camera chỉ dùng một lần: nếu màn bị mount lại, effect không tự mở camera lần nữa
+    router.setParams({ auto: undefined });
     const t = setTimeout(() => {
       void pickImage("camera");
     }, 180);
@@ -346,7 +381,7 @@ export default function ScanMealScreen() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Stack.Screen options={{ title: "Quét ảnh thông minh", presentation: "modal", headerBackTitle: "Đóng" }} />
+      <Stack.Screen options={{ title: "Quét ảnh thông minh", headerBackTitle: "Đóng" }} />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
         {/* Hai nút lớn: Chụp ảnh hoặc Tải ảnh từ thư viện */}
         <View style={styles.card}>
@@ -564,7 +599,7 @@ export default function ScanMealScreen() {
                       }}
                     >
                       <Text style={{ fontSize: 12, fontWeight: "700", color: scanPalette.calo }}>
-                        Khẩu phần gốc đọc từ nhãn: {baseLabel.serving_size_text} ({baseLabel.serving_grams}g)
+                        Khẩu phần gốc đọc từ nhãn: {servingLabel(baseLabel)}
                       </Text>
                       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                         {[0.5, 1, 1.5, 2].map((mult) => (
@@ -601,7 +636,8 @@ export default function ScanMealScreen() {
                     </View>
 
                     <View style={styles.field}>
-                      <Text style={styles.label}>Khối lượng / thể tích đã dùng (gam / ml) *</Text>
+                      {/* Đơn vị luôn "g": màn này gửi unit "g" lên /meals/from-label */}
+                      <Text style={styles.label}>Lượng ăn (g) *</Text>
                       <TextInput
                         value={labelForm.gramsText}
                         onChangeText={handleLabelGramsChange}
@@ -671,6 +707,25 @@ export default function ScanMealScreen() {
                         />
                       </View>
                     </View>
+
+                    {(() => {
+                      const preview = smartLabelPreview(labelForm);
+                      return (
+                        <View style={[styles.card, { gap: 4, backgroundColor: "#ecfdf5", borderColor: "#a7f3d0" }]}>
+                          {preview ? (
+                            <Text style={[styles.text, { color: colors.text }]}>
+                              Xem trước ({labelForm.gramsText} g):{" "}
+                              <Text style={{ fontWeight: "700" }}>{formatValue(preview.energy_kcal, "kcal")}</Text> · đạm{" "}
+                              {formatValue(preview.protein_g, "g")} · béo {formatValue(preview.fat_g, "g")} · carb{" "}
+                              {formatValue(preview.carb_g, "g")} · xơ {formatValue(preview.fiber_g, "g")}
+                            </Text>
+                          ) : (
+                            <Text style={styles.muted}>Điền đủ số liệu và lượng ăn để xem trước.</Text>
+                          )}
+                          <Text style={styles.muted}>Chỉ để xem; hệ thống tự tính lại khi lưu.</Text>
+                        </View>
+                      );
+                    })()}
 
                     <Button
                       title={saving ? "Đang lưu…" : "Lưu sản phẩm từ nhãn vào nhật ký"}
