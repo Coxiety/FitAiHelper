@@ -1048,6 +1048,26 @@ Kết quả do người dùng tự thử bằng tay; các dòng "chưa test" ch�
   Chưa có: trang quản trị (chủ ý không làm), nút Dừng chương trình (backend và web chưa có), trang sửa hồ sơ đã đủ
   (web cũng chưa có).
 
+### Hạn chế đã biết (chưa sửa)
+
+1. **Danh mục "Chọn thêm bài tập" không lọc theo bệnh lý.** Trong `backend/services/training/personalization.py`
+   (`build_daily_workout_plan`), `all_exercises` lấy từ `filter_safe_exercises(..., conditions=())`, đồng thời mở mọi
+   dụng cụ và mức intermediate, nên luôn trả đủ 34/34 bài, giống nhau ở cả 5 tab. Người có bệnh tim mạch, tiểu đường
+   (`metabolic`) hay cơ xương khớp vẫn thấy và thêm được Burpee, Jump Squat, Deadlift, Kettlebell Swing vào buổi
+   tập. Danh sách AI gợi ý (`recommended_exercises`) thì có lọc theo bệnh lý, dụng cụ và mức (đã kiểm với 3 hồ sơ
+   bệnh). Kiểm tra ngày 05/12/2026, đã kiểm bằng script trên fitai_test.
+2. **Ghi chú bài tập chưa đúng sự thật hoặc quá mức.** Jump Squat ghi "tự động loại bỏ nếu có bệnh cơ xương khớp
+   hoặc tim mạch", nhưng bài vẫn hiện trong danh mục của các hồ sơ đó (mục 1). Bird-Dog ghi "an toàn tuyệt đối".
+   Chưa sửa. Kiểm tra ngày 05/12/2026, đã kiểm bằng script trên fitai_test.
+3. **Tiểu đường dùng mã chung `metabolic`, chưa có cảnh báo nêu tên món ngọt.** Hồ sơ tiểu đường ghi Trà sữa trân
+   châu và Chè đậu xanh chỉ nhận cảnh báo chung `metabolic_diet` ("chú ý lượng, loại carb"). Cảnh báo theo số liệu
+   chỉ có carb tổng vượt 115% mục tiêu ngày (`habit_high_carb`, `health_rules.eating_habit_warnings`). Kiểm tra ngày
+   05/12/2026, đã kiểm bằng script trên fitai_test.
+4. **Đổi dụng cụ chỉ làm được ở onboarding hoặc qua chat** (công cụ `personalize_training`), chưa có trang chỉnh sửa
+   trong giao diện. Ghi nhận ngày 05/12/2026; chưa kiểm bằng script trên fitai_test (nội dung là giao diện).
+5. **Bài kéo xà đơn chưa được chọn dù hồ sơ có xà đơn** (chưa kết luận là lỗi). Ghi nhận ngày 05/12/2026; chưa kiểm
+   bằng script trên fitai_test (các script ngày 05/12 chỉ thử hồ sơ không dụng cụ và hồ sơ có tạ đơn).
+
 ## 7. Việc còn lại (thứ tự dự kiến)
 1. Thử trên trình duyệt: dashboard, /admin tab Thực phẩm và tab Tài liệu (tải lên, lập chỉ mục, xem trước, bật/tắt,
    xoá); thử get_progress_summary, một dòng ADMIN_MANUAL qua lookup_food và search_knowledge có tài liệu tải lên
