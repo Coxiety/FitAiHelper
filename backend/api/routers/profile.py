@@ -8,8 +8,17 @@ from core.database import get_db
 from models.user import User
 from models.profile import UserProfile
 from api.dependencies.auth import get_current_user
-from api.schemas.profile import ProfileOut, ProfileUpdate, ProfileMetricsOut
-from services.metrics_service import get_bmi_scales, get_health_metrics_references, profile_metrics_summary
+from api.schemas.profile import (
+    HealthMetricReferenceOut,
+    ProfileMetricsOut,
+    ProfileOut,
+    ProfileUpdate,
+)
+from services.metrics_service import (
+    get_bmi_scales,
+    get_health_metrics_references,
+    profile_metrics_summary,
+)
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
@@ -57,6 +66,12 @@ async def update_profile(
     return ProfileOut.from_orm_with_complete(profile)
 
 
+@router.get("/metrics/references", response_model=list[HealthMetricReferenceOut])
+async def get_metrics_references():
+    """Trả về danh mục tài liệu khoa học làm căn cứ cho các chỉ số sức khỏe."""
+    return [HealthMetricReferenceOut(**ref) for ref in get_health_metrics_references()]
+
+
 @router.get("/metrics", response_model=ProfileMetricsOut)
 async def get_profile_metrics(
     current_user: User = Depends(get_current_user),
@@ -69,11 +84,9 @@ async def get_profile_metrics(
     Nếu hồ sơ chưa đủ các trường bắt buộc, trả về HTTP 200 kèm is_complete=False
     và danh sách missing_fields (không trả 400). Cùng quy tắc với công cụ calc_body_metrics của agent.
     """
+    refs = [HealthMetricReferenceOut(**ref) for ref in get_health_metrics_references()]
     result = await db.execute(
         select(UserProfile).where(UserProfile.user_id == current_user.id)
     )
-    return ProfileMetricsOut(
-        **profile_metrics_summary(result.scalar_one_or_none()),
-        references=get_health_metrics_references(),
-        bmi_scales=get_bmi_scales(),
-    )
+    summary = profile_metrics_summary(result.scalar_one_or_none())
+    return ProfileMetricsOut(**summary, references=refs, bmi_scales=get_bmi_scales())

@@ -7,25 +7,29 @@ import uuid
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies.auth import get_current_user
 from api.schemas.meals import (
+    AnalyzeMealPhotoOut,
     DailySummaryOut,
     DayMealsOut,
+    DetectedFoodItemOut,
     LabelAnalysisOut,
     LabelMealCreate,
     LabelNutrientsOut,
     MealCreate,
     MealOut,
     MealUpdate,
+    NutritionLabelOut,
     PhotoAnalysisOut,
     PhotoConsentIn,
     PhotoDishOption,
     PhotoItemOut,
     PhotoScanStatusOut,
+    ScaleReadingOut,
 )
 from api.routers.foods import food_search_item
 from core.config import settings
@@ -37,6 +41,10 @@ from services import meals as meal_service
 from services import label_vision, meal_vision, photo_quota
 from services.foods.lookup import FoodLookupError
 from services.meal_photo import ALLOWED_MIME, CleanPhoto, PhotoError, PhotoTooLarge, read_limited, sanitize_photo
+from services.meal_vision import analyze_meal_photo
+
+MAX_PHOTO_BYTES = 10 * 1024 * 1024
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif"}
 
 router = APIRouter(prefix="/meals", tags=["Meals"])
 
@@ -52,7 +60,6 @@ PHOTO_NOTICE = (
     "thông tin riêng. Kết quả chỉ là ước lượng: bạn xem và sửa trước khi lưu. Bạn có thể rút lại đồng ý bất cứ lúc nào."
 )
 
-
 def meal_out(meal: MealLog, food: Optional[Food]) -> MealOut:
     """food = None với món từ nhãn dinh dưỡng: tên, đơn vị, khẩu phần lấy từ chính dòng nhật ký."""
     common = dict(
@@ -61,9 +68,15 @@ def meal_out(meal: MealLog, food: Optional[Food]) -> MealOut:
         carb_g=meal.carb_g, fiber_g=meal.fiber_g,
     )
     if meal.is_label:
-        return MealOut(**common, food_name=meal.label_name, refuse_pct=None, source=meal_service.SOURCE_LABEL,
-                       unit=meal.label_unit, serving_text=meal.label_serving_text,
-                       carb_note=meal_service.LABEL_CARB_NOTE)
+        return MealOut(
+            **common,
+            food_name=meal.label_name or meal.custom_food_name or "Sản phẩm từ nhãn dinh dưỡng",
+            refuse_pct=None,
+            source=meal_service.SOURCE_LABEL,
+            unit=meal.label_unit or "g",
+            serving_text=meal.label_serving_text,
+            carb_note=meal_service.LABEL_CARB_NOTE,
+        )
     return MealOut(**common, food_name=food.name_vi, refuse_pct=food.refuse_pct)
 
 
@@ -131,6 +144,100 @@ async def get_daily_summary(
     db: AsyncSession = Depends(get_db),
 ):
     return await meal_service.daily_summary(db, current_user.id, _day(day))
+
+
+@router.post("/analyze-smart", response_model=AnalyzeMealPhotoOut)
+async def analyze_meal_photo_endpoint(
+    file: UploadFile = File(...),
+    caption: Optional[str] = Form(None),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Nhận diện đa chế độ (món ăn / bảng Nutrition Facts / mặt cân) và đối chiếu dinh dưỡng từ bảng foods."""
+    content_type = (file.content_type or "image/jpeg").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_IMAGE_TYPES and not content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Vui lòng chọn tệp ảnh hợp lệ (JPG, PNG, WEBP hoặc HEIC).",
+        )
+
+    raw_bytes = await file.read(MAX_PHOTO_BYTES + 1)
+    if not raw_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Tệp ảnh rỗng, vui lòng chụp hoặc chọn ảnh khác.",
+        )
+    if len(raw_bytes) > MAX_PHOTO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Ảnh quá lớn (tối đa 10 MB). Vui lòng chọn ảnh nhẹ hơn.",
+        )
+
+    mime_type = "image/jpeg" if content_type == "image/jpg" else content_type
+    try:
+        result = await analyze_meal_photo(
+            db=db,
+            image_bytes=raw_bytes,
+            mime_type=mime_type,
+            caption=caption,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Không thể phân tích ảnh lúc này. Vui lòng thử lại sau.",
+        )
+
+    return AnalyzeMealPhotoOut(
+        photo_type=result.photo_type,
+        meal_type=result.meal_type,
+        items=[
+            DetectedFoodItemOut(
+                display_name=i.display_name,
+                query_vi=i.query_vi,
+                grams=i.grams,
+                matched=i.matched,
+                food_id=i.food_id,
+                food_name_vi=i.food_name_vi,
+                energy_kcal=i.energy_kcal,
+                protein_g=i.protein_g,
+                fat_g=i.fat_g,
+                carb_g=i.carb_g,
+                note=i.note,
+            )
+            for i in result.items
+        ],
+        nutrition_label=(
+            NutritionLabelOut(
+                product_name=result.nutrition_label.product_name,
+                serving_size_text=result.nutrition_label.serving_size_text,
+                serving_grams=result.nutrition_label.serving_grams,
+                energy_kcal=result.nutrition_label.energy_kcal,
+                protein_g=result.nutrition_label.protein_g,
+                fat_g=result.nutrition_label.fat_g,
+                carb_g=result.nutrition_label.carb_g,
+                fiber_g=result.nutrition_label.fiber_g,
+            )
+            if result.nutrition_label is not None
+            else None
+        ),
+        scale_reading=(
+            ScaleReadingOut(
+                weight_kg=result.scale_reading.weight_kg,
+                raw_value=result.scale_reading.raw_value,
+                unit=result.scale_reading.unit,
+            )
+            if result.scale_reading is not None
+            else None
+        ),
+        notes=result.notes,
+        disclaimer=result.disclaimer,
+        total_kcal=result.total_kcal,
+        total_protein_g=result.total_protein_g,
+        total_fat_g=result.total_fat_g,
+        total_carb_g=result.total_carb_g,
+    )
 
 
 # ── Quét ảnh: đồng ý gửi ảnh và lượt còn lại (khai báo TRƯỚC "/{meal_id}") ───

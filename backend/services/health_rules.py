@@ -9,6 +9,8 @@ Bảng cho tài liệu đồ án: `python scripts/export_health_rules.py` (docs/
 Câu cảnh báo không kèm năm hay định dạng trích dẫn kiểu "WHO (2026)" (lớp chống trích dẫn không nguồn ở
 frontend/src/lib/citations.ts sẽ bắt mẫu đó). Không ghi tên bệnh hay ghi chú ra log.
 """
+import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Iterable, Literal
 
@@ -167,3 +169,345 @@ def rules_table() -> list[dict]:
         }
         for r in HEALTH_RULES
     ]
+
+
+# ── Cảnh báo ngữ cảnh thực tế: dị ứng / kiêng cữ & thói quen ăn uống theo ngày ──
+# ── Cảnh báo kiêng cữ / dị ứng theo từ khoá trong TÊN MÓN (lát A1, viết lại từ bản của Coxiety/FitAiHelper@62f82ff) ──
+# Bản gốc bỏ dấu cả hai phía rồi so chuỗi, nên "cà" khớp "cá", "bơ" khớp "bò", "sô" khớp "sò". Bản này:
+# - Phía TÊN MÓN: giữ dấu tiếng Việt, chỉ khớp nguyên từ hoặc nguyên cụm từ (không khớp chuỗi con).
+# - Phía KIÊNG CỮ người dùng gõ: so từng từ; từ gõ CÓ dấu phải trùng có dấu, từ gõ KHÔNG dấu so với từ khoá đã bỏ dấu
+#   (nên "hai san", "tom" vẫn dùng được, còn "cà phê" không kích hoạt nhóm cá).
+# Chỉ dựa trên tên món, không biết thành phần thật của món: đây là lưu ý tham khảo, không phải kết luận.
+
+_BEEF_FOODS = ("thịt bò", "bò viên", "bò kho", "bò lúc lắc", "bò bít tết", "bò nướng", "bò xào", "bò sốt", "bò tái",
+               "bò nhúng", "bò cuốn", "bò lá lốt", "phở bò", "bún bò", "beef", "steak")
+_PORK_FOODS = ("thịt heo", "thịt lợn", "heo", "lợn", "ba chỉ", "ba rọi", "chả lụa", "giò lụa", "giò heo",
+               "lạp xưởng", "lạp xường", "thịt nguội", "pork", "bacon", "ham")
+_POULTRY_FOODS = ("thịt gà", "gà", "vịt", "ngan", "ngỗng", "chicken", "duck")
+_SEAFOOD_DECLARED = ("hải sản", "seafood")
+
+# (nhãn nhóm, từ khoá phía kiêng cữ, từ khoá phía tên món); viết CÓ dấu, viết thường.
+_ALLERGEN_GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        "hải sản có vỏ",
+        (*_SEAFOOD_DECLARED, "shellfish", "giáp xác", "tôm", "cua", "ghẹ", "mực", "bạch tuộc", "ốc", "sò", "ngao",
+         "nghêu", "hến", "hàu"),
+        ("tôm", "tôm hùm", "cua", "ghẹ", "mực", "bạch tuộc", "ốc", "sò", "sò điệp", "ngao", "nghêu", "hến", "hàu",
+         "mắm tôm", "mắm ruốc", "ruốc", "hải sản", "shrimp", "prawn", "crab", "lobster", "squid", "octopus",
+         "mussel", "clam", "oyster", "scallop", "shellfish", "seafood"),
+    ),
+    (
+        "cá",
+        (*_SEAFOOD_DECLARED, "cá", "fish"),
+        ("cá", "chả cá", "nước mắm", "mắm nêm", "mắm cá", "hải sản", "fish", "salmon", "tuna", "mackerel",
+         "anchovy", "seafood"),
+    ),
+    (
+        "đậu phộng và các loại hạt",
+        ("đậu phộng", "lạc", "peanut", "hạt", "nut", "nuts", "tree nut", "hạnh nhân", "óc chó", "hạt điều"),
+        ("đậu phộng", "lạc", "bơ đậu phộng", "hạnh nhân", "óc chó", "hạt điều", "hạt dẻ", "hạt dẻ cười", "macca",
+         "peanut", "peanuts", "almond", "walnut", "cashew", "hazelnut", "pistachio"),
+    ),
+    (
+        "sữa",
+        ("sữa", "sữa bò", "lactose", "dairy", "bơ sữa", "phô mai", "milk"),
+        ("sữa", "sữa chua", "phô mai", "bơ sữa", "kem tươi", "váng sữa", "cheese", "butter", "whey", "yogurt",
+         "milk", "cream"),
+    ),
+    (
+        "trứng",
+        ("trứng", "egg"),
+        ("trứng", "hột gà", "hột vịt", "egg", "omelet", "omelette", "mayonnaise"),
+    ),
+    (
+        "gluten",
+        ("gluten", "lúa mì", "bột mì", "wheat"),
+        ("bánh mì", "bánh mỳ", "bột mì", "lúa mì", "mì tôm", "mì gói", "mì ăn liền", "mì sợi", "mì ý", "pasta",
+         "spaghetti", "wheat", "bread", "gluten"),
+    ),
+    (
+        "đậu nành",
+        ("đậu nành", "đậu tương", "soy", "soya"),
+        ("đậu nành", "đậu tương", "đậu phụ", "đậu hũ", "tàu hũ", "tào phớ", "sữa đậu nành", "nước tương",
+         "xì dầu", "tofu", "soy", "edamame", "miso"),
+    ),
+    (
+        "ăn chay",
+        ("ăn chay", "chay", "kiêng thịt", "vegetarian", "vegan"),
+        ("thịt", *_BEEF_FOODS, *_PORK_FOODS, *_POULTRY_FOODS, "sườn", "xúc xích", "pate", "meat", "sausage"),
+    ),
+    (
+        "thịt đỏ",
+        ("thịt đỏ", "red meat"),
+        (*_BEEF_FOODS, *_PORK_FOODS, "cừu", "dê", "lamb"),
+    ),
+    (
+        "thịt bò",
+        ("thịt bò", "beef"),
+        _BEEF_FOODS,
+    ),
+    (
+        "thịt heo",
+        ("thịt heo", "thịt lợn", "pork"),
+        _PORK_FOODS,
+    ),
+)
+
+# Từ đệm bỏ khi tách cụm người dùng tự gõ (so theo bản đã bỏ dấu).
+_IGNORE_CUSTOM_WORDS = frozenset({"di", "ung", "kieng", "khong", "an", "uong", "tranh", "han", "che", "cac", "mon",
+                                  "thuc", "pham", "va", "hoac", "voi", "bi", "duoc"})
+# Cụm tự gõ KHÔNG dấu ngắn tới mức này (tính cả khoảng trắng) chỉ dùng để tìm nhóm, không khớp thẳng với tên món.
+_SHORT_PLAIN_PHRASE_MAX = 3
+
+
+def _vn_tokens(text: str) -> list[str]:
+    """Tách từ, GIỮ dấu: chuẩn hoá NFC, viết thường, dấu câu thành khoảng trắng."""
+    return [t for t in re.split(r"[\W_]+", unicodedata.normalize("NFC", text).lower()) if t]
+
+
+def _strip_vn(token: str) -> str:
+    """Bỏ dấu một từ đã viết thường (kể cả đ → d)."""
+    decomposed = unicodedata.normalize("NFD", token.replace("đ", "d"))
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+
+
+def _has_marks(token: str) -> bool:
+    return _strip_vn(token) != token
+
+
+def _find_seq(hay: list[str], needle: list[str], same) -> int:
+    """Vị trí đầu tiên `needle` nằm nguyên cụm trong `hay` (so từng từ bằng `same`); -1 nếu không có."""
+    n = len(needle)
+    for i in range(len(hay) - n + 1):
+        if all(same(hay[i + j], needle[j]) for j in range(n)):
+            return i
+    return -1
+
+
+def _declared_word_matches(typed: str, keyword: str) -> bool:
+    """Từ người dùng gõ khớp từ khoá: có dấu thì phải trùng có dấu; không dấu thì so với từ khoá đã bỏ dấu."""
+    return typed == keyword or (not _has_marks(typed) and typed == _strip_vn(keyword))
+
+
+def _exact(a: str, b: str) -> bool:
+    return a == b
+
+
+# Từ khoá món mặn / chế biến sẵn, khớp theo từ hoặc cụm nguyên vẹn, GIỮ dấu (cùng cách với dietary_allergen_warnings).
+# "muối" phủ cả "dưa muối", "cá muối", "rang muối", "muối ớt"; "mắm" phủ "nước mắm", "mắm tôm", "mắm nêm".
+_SALTY_PROCESSED_HINTS = (
+    "muối", "mắm", "mặn", "xúc xích", "lạp xưởng", "lạp xường", "thịt nguội", "mì ăn liền", "mì tôm", "mì gói",
+    "chả lụa", "giò lụa", "cá khô", "mực khô", "tôm khô", "khô bò", "khô gà", "khô mực",
+)
+# Cụm phủ định: các từ thuộc cụm này không được tính khi khớp từ khoá mặn ("cơm, không muối" không phải món mặn).
+_SALT_NEGATIONS = ("không muối", "ít muối", "giảm muối", "không mặn", "ít mặn", "nhạt")
+
+
+def _is_salty_food(food_name: str) -> bool:
+    """Tên món có từ khoá mặn nằm NGOÀI các cụm phủ định (chỉ theo tên món, không biết lượng muối thật)."""
+    tokens = _vn_tokens(food_name)
+    negated: set[int] = set()
+    for neg in _SALT_NEGATIONS:
+        neg_tokens = _vn_tokens(neg)
+        n = len(neg_tokens)
+        for i in range(len(tokens) - n + 1):
+            if tokens[i:i + n] == neg_tokens:
+                negated.update(range(i, i + n))
+    for kw in _SALTY_PROCESSED_HINTS:
+        kw_tokens = _vn_tokens(kw)
+        n = len(kw_tokens)
+        for i in range(len(tokens) - n + 1):
+            if tokens[i:i + n] == kw_tokens and not negated.intersection(range(i, i + n)):
+                return True
+    return False
+
+
+def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iterable[str]) -> list[dict]:
+    """Đối chiếu tên món đã ghi với điều người dùng khai kiêng / dị ứng (chỉ theo tên món, xem ghi chú ở trên).
+
+    Trả [] hoặc một cảnh báo `allergy_conflict` liệt kê tối đa 3 món, mỗi món kèm từ đã khớp và điều người dùng khai.
+    """
+    restriction_text = (dietary_restrictions or "").strip()
+    if not restriction_text:
+        return []
+    foods = [f.strip() for f in food_names if f and f.strip()]
+    if not foods:
+        return []
+
+    declared_tokens = _vn_tokens(restriction_text)
+    # Nhóm được kích hoạt: (từ khoá phía món, chữ người dùng đã gõ để hiển thị)
+    active: list[tuple[tuple[str, ...], str]] = []
+    for _label, declared_kws, food_kws in _ALLERGEN_GROUPS:
+        for kw in declared_kws:
+            kw_tokens = _vn_tokens(kw)
+            pos = _find_seq(declared_tokens, kw_tokens, _declared_word_matches)
+            if pos >= 0:
+                active.append((food_kws, " ".join(declared_tokens[pos:pos + len(kw_tokens)])))
+                break
+
+    # Cụm người dùng tự gõ (tách theo , ; / xuống dòng), bỏ từ đệm.
+    custom: list[tuple[list[str], bool]] = []  # (các từ, có dấu hay không)
+    for raw_part in re.split(r"[,;/\n]+", restriction_text):
+        tokens = [t for t in _vn_tokens(raw_part) if _strip_vn(t) not in _IGNORE_CUSTOM_WORDS]
+        if not tokens:
+            continue
+        marked = any(_has_marks(t) for t in tokens)
+        if not marked and len(" ".join(tokens)) <= _SHORT_PLAIN_PHRASE_MAX:
+            continue  # chỉ dùng để tìm nhóm (đã xét ở trên)
+        custom.append((tokens, marked))
+
+    hits: list[tuple[str, str, str]] = []  # (tên món, từ đã khớp trong tên món, điều người dùng khai)
+    for food_name in dict.fromkeys(foods):
+        food_tokens = _vn_tokens(food_name)
+        hit: tuple[str, str] | None = None
+        for food_kws, declared_shown in active:
+            for fk in food_kws:
+                fk_tokens = _vn_tokens(fk)
+                pos = _find_seq(food_tokens, fk_tokens, _exact)
+                if pos >= 0:
+                    hit = (" ".join(food_tokens[pos:pos + len(fk_tokens)]), declared_shown)
+                    break
+            if hit:
+                break
+        if hit is None:
+            plain_food = [_strip_vn(t) for t in food_tokens]
+            for tokens, marked in custom:
+                hay = food_tokens if marked else plain_food
+                pos = _find_seq(hay, tokens, _exact)
+                if pos >= 0:
+                    hit = (" ".join(food_tokens[pos:pos + len(tokens)]), " ".join(tokens))
+                    break
+        if hit:
+            hits.append((food_name, *hit))
+
+    if not hits:
+        return []
+    parts = [f'món "{food}" có từ "{word}" trùng với điều bạn khai: {declared}' for food, word, declared in hits[:3]]
+    listed = "; ".join(parts)
+    more = f" (và {len(hits) - 3} món khác)" if len(hits) > 3 else ""
+    return [
+        {
+            "id": "allergy_conflict",
+            "domain": "nutrition",
+            "codes": ["dietary_restriction"],
+            "message": (
+                f"{listed[0].upper()}{listed[1:]}{more}. Cảnh báo này chỉ dựa trên tên món và chỉ để tham khảo; "
+                "hãy xem thành phần thực tế của món"
+            ),
+            "source": DESIGN_RULE,
+            "source_short": None,
+            "source_url": None,
+        }
+    ]
+
+
+def eating_habit_warnings(
+    conditions,
+    eaten: dict | None,
+    target: dict | None,
+    food_names: Iterable[str],
+    entries_count: int = 0,
+) -> list[dict]:
+    """Chiếu thói quen ăn uống thực tế trong ngày với bệnh lý và mục tiêu dinh dưỡng để cảnh báo tức thì."""
+    if not entries_count:
+        return []
+    declared = declared_conditions(conditions)
+    declared_set = set(declared)
+    eaten = eaten or {}
+    target = target or {}
+    out: list[dict] = []
+
+    def _add(wid: str, codes: list[str], message: str) -> None:
+        out.append({
+            "id": wid,
+            "domain": "nutrition",
+            "codes": codes,
+            "message": message,
+            "source": DESIGN_RULE,
+            "source_short": None,
+            "source_url": None,
+        })
+
+    # 1. Món nhiều muối / chế biến sẵn khi có bệnh tim mạch, tăng huyết áp, đột quỵ
+    salt_codes = [c for c in ("cardiovascular", "hypertension", "stroke") if c in declared_set]
+    if salt_codes:
+        salty_foods = [
+            f.strip() for f in food_names
+            if f and f.strip() and _is_salty_food(f)
+        ]
+        if salty_foods:
+            sample = ", ".join(dict.fromkeys(salty_foods[:2]))
+            _add(
+                "habit_high_sodium",
+                salt_codes,
+                f"Nhật ký hôm nay có món dễ chứa nhiều muối hoặc chế biến sẵn ({sample}); "
+                "nên tiết chế gia vị mặn và hỏi bác sĩ về khẩu phần phù hợp",
+            )
+
+    # 2. Tổng chất béo vượt > 15% mục tiêu với bệnh tim mạch
+    fat_eaten = eaten.get("fat_g")
+    fat_target = target.get("fat_g")
+    if "cardiovascular" in declared_set and fat_eaten is not None and fat_target and fat_eaten > fat_target * 1.15:
+        _add(
+            "habit_high_fat",
+            ["cardiovascular"],
+            "Lượng chất béo hôm nay đã vượt ngưỡng mục tiêu ngày; "
+            "cần lưu ý nguồn chất béo bão hòa và hỏi bác sĩ nếu cần điều chỉnh thực đơn",
+        )
+
+    # 3. Bệnh chuyển hóa (tiểu đường): tinh bột vượt > 15% mục tiêu HOẶC ăn quá ít calo (< 45% mục tiêu khi >= 2 món)
+    if "metabolic" in declared_set:
+        carb_eaten = eaten.get("carb_g")
+        carb_target = target.get("carb_g")
+        if carb_eaten is not None and carb_target and carb_eaten > carb_target * 1.15:
+            _add(
+                "habit_high_carb",
+                ["metabolic"],
+                "Lượng tinh bột (carb) hôm nay đang vượt mức mục tiêu ngày; "
+                "nên chia nhỏ bữa, ưu tiên nguồn giàu xơ và hỏi bác sĩ cách theo dõi đường huyết",
+            )
+        kcal_eaten = eaten.get("energy_kcal")
+        kcal_target = target.get("energy_kcal")
+        if entries_count >= 2 and kcal_eaten is not None and kcal_target and kcal_eaten < kcal_target * 0.45:
+            _add(
+                "habit_low_kcal_metabolic",
+                ["metabolic"],
+                "Tổng năng lượng ghi nhận còn rất thấp so với mục tiêu trong khi bạn có bệnh chuyển hóa; "
+                "tránh nhịn đói quá mức để phòng hạ đường huyết và hãy hỏi bác sĩ",
+            )
+
+    # 4. Năng lượng ngày vượt > 20% mục tiêu (cảnh báo thói quen ăn vượt mức chung)
+    kcal_eaten = eaten.get("energy_kcal")
+    kcal_target = target.get("energy_kcal")
+    if kcal_eaten is not None and kcal_target and kcal_eaten > kcal_target * 1.2:
+        _add(
+            "habit_calorie_surplus",
+            declared or ["general"],
+            "Tổng năng lượng hôm nay đã vượt hơn 20% so với mục tiêu ngày; "
+            "bạn có thể cân đối lại khẩu phần các bữa còn lại",
+        )
+
+    return out
+
+
+def contextual_meal_warnings(
+    conditions,
+    dietary_restrictions: str | None,
+    eaten: dict | None,
+    target: dict | None,
+    food_names: Iterable[str],
+    entries_count: int = 0,
+    domains: Iterable[str] = ("nutrition", "general"),
+) -> list[dict]:
+    """Tổng hợp cảnh báo bệnh lý nền + cảnh báo dị ứng/kiêng cữ + cảnh báo thói quen ăn uống thực tế."""
+    foods = list(food_names)
+    base = health_warnings(conditions, domains)
+    allergens = dietary_allergen_warnings(dietary_restrictions, foods)
+    habits = eating_habit_warnings(conditions, eaten, target, foods, entries_count=entries_count)
+    merged: list[dict] = []
+    seen_ids: set[str] = set()
+    for w in [*allergens, *habits, *base]:
+        if w["id"] not in seen_ids:
+            seen_ids.add(w["id"])
+            merged.append(w)
+    return merged

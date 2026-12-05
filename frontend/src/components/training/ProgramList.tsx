@@ -5,7 +5,7 @@ import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 import { useAuthStore } from "@/store/auth-store";
 import { TrainingShell, useTrainingUnauthorized } from "@/components/training/TrainingShell";
-import { GuidedRoutines } from "@/components/training/GuidedRoutines";
+import { TrainingHub } from "@/components/training/TrainingHub";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/Badge";
 import {
@@ -66,8 +66,9 @@ export function ProgramList() {
     <TrainingShell>
       <div>
         <h1 className="text-2xl font-bold text-ink">Tập luyện</h1>
-        <p className="text-sm text-muted">Chọn một chương trình, mở từng ngày và bấm “Bắt đầu” để xem video.</p>
+        <p className="text-sm text-muted">Chọn mục bên dưới: giáo án AI hôm nay, lịch điểm danh theo tháng hoặc chương trình nhiều ngày.</p>
       </div>
+      <TrainingHub onUnauthorized={onUnauthorized}>
       {rec && programs && programs.length > 0 && (
         <section className="rounded-card border border-brand-200 bg-brand-50 p-5 shadow-card sm:p-6" aria-labelledby="rec-title">
           <h2 id="rec-title" className="text-base font-semibold text-ink">
@@ -196,8 +197,7 @@ export function ProgramList() {
           })}
         </ul>
       )}
-      {/* Bài thở và giãn cơ có hướng dẫn: đặt dưới danh sách chương trình, không gọi API */}
-      <GuidedRoutines />
+      </TrainingHub>
     </TrainingShell>
   );
 }

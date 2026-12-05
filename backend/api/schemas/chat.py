@@ -49,8 +49,8 @@ class SourceOut(BaseModel):
 
 
 class ChatWriteOut(BaseModel):
-    """Một lần agent GHI thành công trong lượt chat (log_meal / log_body_metric); câu tóm tắt do code tạo."""
-    kind: Literal["meal", "body_metric"]
+    """Một lần agent GHI thành công trong lượt chat (log_meal / log_body_metric / log_workout); câu tóm tắt do code tạo."""
+    kind: Literal["meal", "body_metric", "workout"]
     summary: str
 
 

@@ -225,6 +225,51 @@ class DailySummaryOut(BaseModel):
     health_warnings: list[HealthWarningOut] = []
 
 
+class DetectedFoodItemOut(BaseModel):
+    display_name: str
+    query_vi: str
+    grams: float
+    matched: bool
+    food_id: Optional[int] = None
+    food_name_vi: Optional[str] = None
+    energy_kcal: Optional[float] = None
+    protein_g: Optional[float] = None
+    fat_g: Optional[float] = None
+    carb_g: Optional[float] = None
+    note: Optional[str] = None
+
+
+class NutritionLabelOut(BaseModel):
+    product_name: str
+    serving_size_text: str
+    serving_grams: float
+    energy_kcal: Optional[float] = None
+    protein_g: Optional[float] = None
+    fat_g: Optional[float] = None
+    carb_g: Optional[float] = None
+    fiber_g: Optional[float] = None
+
+
+class ScaleReadingOut(BaseModel):
+    weight_kg: float
+    raw_value: float
+    unit: Literal["kg", "lb"] = "kg"
+
+
+class AnalyzeMealPhotoOut(BaseModel):
+    photo_type: Literal["dish", "nutrition_label", "weight_scale", "non_food"] = "dish"
+    meal_type: MealType
+    items: list[DetectedFoodItemOut]
+    nutrition_label: Optional[NutritionLabelOut] = None
+    scale_reading: Optional[ScaleReadingOut] = None
+    notes: str = ""
+    disclaimer: str
+    total_kcal: float
+    total_protein_g: float
+    total_fat_g: float
+    total_carb_g: float
+
+
 class PhotoConsentIn(BaseModel):
     """Đồng ý gửi ảnh bữa ăn tới nhà cung cấp mô hình. Chỉ nhận đúng `true`; rút lại dùng DELETE."""
     model_config = ConfigDict(extra="forbid")

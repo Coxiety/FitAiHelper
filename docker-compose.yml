@@ -30,8 +30,8 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-fitai_db}
       - CHROMA_HOST=chromadb
+      - HF_HOME=/cache/huggingface
     depends_on:
       db:
         condition: service_healthy
@@ -42,6 +42,7 @@ services:
       - ./data:/app/data:ro     # kho tri thức RAG (chỉ đọc)
       - ./data/eval/results:/app/eval_results   # kết quả đánh giá chatbot (ghi được, ngoài /app/data)
       - ./data/knowledge/uploads:/app/uploads  # tài liệu RAG do quản trị viên tải lên (ghi được, ngoài /app/data)
+      - hf_cache:/cache/huggingface            # cache BAAI/bge-m3 & OPUS-MT ngoài repo/Google Drive
       - ./docs:/app/docs:ro     # tài liệu dự án (chỉ đọc; test đồng bộ tests/test_health_rules.py)
     command: >
       uvicorn main:app
@@ -97,3 +98,4 @@ services:
 volumes:
   postgres_data:
   chroma_data:
+  hf_cache:

@@ -237,9 +237,7 @@ def label_columns(conn) -> set[str]:
 def test_revision_follows_single_head():
     mig = load_migration()
     assert mig.revision == "1b04275102ac" and mig.down_revision == "7b2e9c4d1f30"
-    downs = [p for p in MIGRATION.parent.glob("*.py") if "'1b04275102ac'" in p.read_text().split("down_revision")[1][:40]]
-    assert downs == []                                                              # chưa revision nào nối sau
-    assert not list(MIGRATION.parent.glob("c5e9f1a4b208_*.py"))                     # không dùng migration của bạn
+    assert list(MIGRATION.parent.glob("d4e8f2a1b309_*.py"))                          # đã merge với c5e9f1a4b208
 
 
 def test_downgrade_refused_with_label_rows_then_ok_without(sync_conn):

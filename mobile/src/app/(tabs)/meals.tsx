@@ -18,9 +18,12 @@ import {
   type MealEntry,
   type MealType,
 } from "@/api/types/meals";
+import { NUTRITION_DOMAINS } from "@/api/types/medical";
+import { HealthNotice } from "@/components/health/HealthNotice";
 import { DatePicker } from "@/components/meals/DatePicker";
 import { DaySummaryCard } from "@/components/meals/DaySummaryCard";
 import { MealRow } from "@/components/meals/MealRow";
+import { QuickScanShortcut } from "@/components/meals/ScanTabButton";
 import { Button, CenteredLoading, colors, ErrorRetry, SmallButton, styles } from "@/components/ui";
 import { addDays, fullDate, weekdayVN } from "@/lib/dates";
 
@@ -147,12 +150,14 @@ export default function MealsScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         >
           <Button title="+ Thêm món" onPress={() => openAdd()} disabled={!shown} />
+          <QuickScanShortcut date={date} disabled={!shown} />
           {!isToday && <Button title="Về hôm nay" variant="secondary" onPress={() => setDate(today)} />}
 
           {error ? <ErrorRetry message={error} onRetry={reload} /> : null}
 
           {shown && (
             <>
+              <HealthNotice warnings={shown.summary.health_warnings} domains={NUTRITION_DOMAINS} />
               <DaySummaryCard summary={shown.summary} />
 
               {shown.summary.entries_count === 0 && (

@@ -591,3 +591,21 @@ async def call_model(model: VisionModel, photo: CleanPhoto) -> ParsedReply:
         logger.error("meal photo model call failed: %s", type(exc).__name__)
         raise VisionUnavailable() from None
     return parse_reply(raw)
+
+
+# ── Tương thích nhận diện đa chế độ (món ăn / nhãn Nutrition Facts / mặt cân & Telegram Bot) ──
+from langchain_google_genai import ChatGoogleGenerativeAI  # noqa: E402, F401
+from services.ai_agents.llm_factory import OpenRouterChatModel  # noqa: E402, F401
+from services.smart_vision import (  # noqa: E402, F401
+    LABEL_ACCURACY_DISCLAIMER,
+    LB_TO_KG,
+    PHOTO_ACCURACY_DISCLAIMER as SMART_PHOTO_ACCURACY_DISCLAIMER,
+    SCALE_ACCURACY_DISCLAIMER,
+    DetectedFoodItem,
+    NutritionLabelInfo,
+    PhotoType,
+    ScaleReadingInfo,
+    VisionMealResult,
+    _parse_scale_reading,
+    analyze_meal_photo,
+)

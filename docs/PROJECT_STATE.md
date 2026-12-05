@@ -783,6 +783,90 @@ cảnh báo và số dòng ở docs/CHI_SO_CAN_CU.md mục c):
 - Mô hình: gemini-2.5-flash (temperature 0,3); embedding models/gemini-embedding-001.
 - Frontend chạy bản build production: đổi giao diện cần `docker compose build frontend && docker compose up -d frontend`.
 
+### DB riêng cho pytest (`fitai_test`, dựng trên nhánh `thu-merge-dong`, 2026-12-04)
+
+`backend/tests/conftest.py` không còn dùng DB dev `fitai_db`: ưu tiên `TEST_DATABASE_URL`, không có thì lấy
+`DATABASE_URL` trong môi trường và đổi tên DB thành `fitai_test`. Tên DB không chứa "test" thì pytest dừng ngay
+(`pytest.exit`). Mỗi test vẫn chạy trong transaction và ROLLBACK. Dựng lại `fitai_test` (cùng instance Postgres
+của service `db`; lệnh không in mật khẩu, chỉ đổi tên DB ở cuối `DATABASE_URL` có sẵn trong container):
+
+```bash
+docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" fitai_test'
+T='DATABASE_URL="${DATABASE_URL%/*}/fitai_test"'
+docker compose exec backend sh -c "$T alembic upgrade head"
+docker compose exec backend sh -c "$T python scripts/ingest_foods.py"               # 509 dòng VN2007 (PDF trong data/)
+docker compose exec backend sh -c "$T python scripts/ingest_usda_foods.py"          # 80 dòng USDA (usda_selected.csv)
+docker compose exec backend sh -c "$T python scripts/backfill_food_preparation.py"
+docker compose exec backend sh -c "$T python scripts/seed_training.py"              # 2 chương trình published
+# 70 món ADMIN_MANUAL: chép nguyên dòng (giữ id, source_ref) từ fitai_db; chỉ ĐỌC fitai_db.
+COLS=$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d fitai_test -At -c "select string_agg(column_name, '"','"' order by ordinal_position) from information_schema.columns where table_name='"'foods'"'"')
+docker compose exec -T db sh -c "psql -U \"\$POSTGRES_USER\" -d fitai_db -v ON_ERROR_STOP=1 -c \"COPY (SELECT $COLS FROM foods WHERE source_id = 3 ORDER BY id) TO STDOUT\" | psql -U \"\$POSTGRES_USER\" -d fitai_test -v ON_ERROR_STOP=1 -c \"COPY foods ($COLS) FROM STDIN\""
+```
+
+- Món ADMIN_MANUAL (`source_id = 3`) có `code`, `stt` NULL và id 71522–73314, không trùng khoá với dòng đã nạp.
+  Cách chính thức là `scripts/import_admin_foods.py --admin-email …` (cần tài khoản admin); chép từ dev để có đúng
+  70 món đang dùng. Sau khi dựng: `foods` 589 + 70 = 659 dòng (VN2007 509, USDA 80, ADMIN_MANUAL 70).
+- Chạy suite không gọi LLM, không tải mô hình, không đụng Chroma dev:
+
+```bash
+docker compose exec -e LLM_PROVIDER=openrouter -e OPENROUTER_API_KEY= -e GOOGLE_API_KEY= \
+  -e INTENT_EMBEDDING_ENABLED=false -e FOOD_NMT_ENABLED=false -e CHROMA_PORT=1 backend pytest -v
+```
+
+  Không đặt `GOOGLE_API_KEY=` rỗng mà giữ `LLM_PROVIDER=gemini`: `fitness_advisor.py` tạo agent Gemini ngay khi
+  import, key rỗng làm hỏng import của mọi test. Với `CHROMA_PORT=1`, các test cần Chroma thật tự skip
+  (`test_admin_documents`, `test_knowledge_ingest`). Test cần BGE-M3, OPUS-MT thật hoặc món USDA không có trong
+  `usda_selected.csv` (174209, 170562) cũng tự skip, kèm lý do.
+
+### Nâng thư viện LLM (nhánh `nang-thu-vien-llm`, 2026-12-05, chưa commit)
+
+- **Lỗi:** chat báo "Dịch vụ AI tạm thời không khả dụng" với mọi câu khiến agent gọi công cụ (tra món, ghi bữa,
+  dụng cụ…). Gemini 2.5 trả 400 `Function call is missing a thought_signature in functionCall parts` ở lượt thứ
+  hai, khi gửi lại tin của AI kèm kết quả công cụ. Câu không gọi công cụ ("xin chào") vẫn chạy.
+- **Nguyên nhân:** `langchain-google-genai` 1.0.10 không giữ `thought_signature` mà Gemini trả kèm `functionCall`
+  (tìm trong mã nguồn wheel: 1.0.10, 2.0.10, 2.1.12 đều không có chuỗi này; 3.x và 4.x có). Không do code của
+  Đông, merge hay các lát A1/A2: main dùng cùng thư viện, cùng model, cùng vòng lặp `_run`. Không rõ Google bắt
+  buộc chữ ký này với `gemini-2.5-flash` từ khi nào. `gemini-2.0-flash` và `gemini-2.5-flash-lite` đã báo 404.
+- **Bản 4.x giữ chữ ký** trong `AIMessage.additional_kwargs["__gemini_function_call_thought_signatures__"]` theo
+  id tool call và gắn lại khi gửi; `_run` gửi lại nguyên `response` nên không phải sửa vòng lặp. Không dùng 3.x
+  vì 3.x cần `google-ai-generativelanguage>=0.9`, xung đột với `google-generativeai` (ghim `==0.6.6`) đang dùng
+  cho embedding; 4.x dùng SDK mới `google-genai`.
+
+| Gói | Trước | Sau |
+|---|---|---|
+| langchain-google-genai | 1.0.10 (`>=1.0.5,<2.0.0`) | 4.5.4 |
+| langchain-core | 0.2.43 (kéo theo) | 1.9.0 |
+| google-genai | không có | 3.7.0 |
+| google-generativeai | 0.7.2 (`>=0.7.0`) | 0.7.2 (ghim, chỉ còn cho embedding) |
+| pydantic | 2.7.1 | 2.14.4 (`google-genai` cần `>=2.12.5`) |
+| httpx | 0.27.0 | 0.28.1 (4.x cần `>=0.28.1`) |
+| langchain, langchain-community | 0.2.17, 0.2.19 | bỏ (không file nào import) |
+
+- **Sửa code kèm theo:** bản 4.x có thể trả `content` dạng danh sách khối (khối text kèm chữ ký, khối thinking)
+  thay vì chuỗi; kiểm thật thấy lượt 2 trả list. Thêm `message_text()` trong `services/ai_agents/llm_factory.py`,
+  dùng ở `meal_safety_ai.py` và `smart_vision.py` (trước đó `str(list)` làm hỏng việc đọc JSON).
+  `fitness_advisor.py` (`_response_text`) và `meal_vision.py` vốn đã xử lý list.
+- **Log:** `FitnessAdvisorAgent error` nay ghi thêm nội dung lỗi gốc, chỉ khi lỗi đến từ nhà cung cấp (lớp thuộc
+  `langchain_google_genai`, `google.*`, `httpx`): đã che `GOOGLE_API_KEY`/`OPENROUTER_API_KEY`, cắt 300 ký tự.
+  Lỗi khác vẫn chỉ ghi tên lớp.
+- **Kiểm chứng thật** (Gemini `gemini-2.5-flash`, script ngoài repo chạy trong container): `calc_body_metrics`,
+  `lookup_food`, `personalize_training` (hàm giả, không ghi DB), mỗi công cụ 2 lượt (gọi công cụ, gửi
+  `ToolMessage`): cả 3 OK, lượt 1 có chữ ký. Agent đầy đủ (`_run`) với "xin chào", "Một tô phở bò bao nhiêu
+  calo?", câu cập nhật tạ đơn và xà đơn: cả 3 OK. **Chưa kiểm vision bằng ảnh thật** (`meal_vision.py` truyền
+  `image_url` dạng chuỗi data URL; chưa rõ bản 4.x còn nhận dạng này không).
+- **Test:** `backend/tests/test_llm_message_text.py` (14 trường hợp: `message_text` với chuỗi và danh sách khối;
+  `meal_safety_ai` và `smart_vision` đọc được cả hai dạng; log che khoá và cắt độ dài). Cả suite: 1558 passed,
+  0 failed, 52 skipped (mốc trước 1544/0/52 + 14 test mới).
+- **Chưa sửa, cần biết:**
+  - `evaluation/runner.py:26` nhận lỗi hạn mức theo tên lớp `ResourceExhausted`/`TooManyRequests`/
+    `RateLimitError`; bản 4.x ném `GoogleRateLimitError`, nên bộ eval có thể không chờ khi hết hạn mức. Chỉ ảnh
+    hưởng bộ eval. Không chắc bản cũ ném lớp nào.
+  - `convert_system_message_to_human=True` bị đánh dấu deprecated ở 4.x (vẫn chạy, có warning).
+  - Test chập chờn có sẵn: `test_admin_foods_import.py::test_update_existing_writes_patch_style_audit` lỗi 1 lần
+    trong 2 lần chạy cả suite (chạy riêng 3/3 qua). Hai dòng audit trong cùng transaction có cùng `created_at`
+    (`now()` của Postgres là giờ bắt đầu transaction), nên `order_by(created_at)` không ổn định. Không liên quan
+    việc nâng thư viện.
+
 ## 5. Bộ đánh giá
 - File: data/eval/eval_questions.csv (38 câu, nhóm A–F); code: backend/evaluation/; CLI:
   backend/scripts/run_eval.py (--group, --id, --resume, --retrieval-only, --delay mặc định 45 s).
@@ -822,13 +906,13 @@ Không lưu ảnh; chỉ ghi mô tả loại nhãn. Cột "Đọc đúng?" ghi �
 
 | # | Loại ảnh nhãn | Nền tảng | Ngày thử | Tên điền sẵn | X và đơn vị | kcal / đạm / béo / carb / xơ | Đọc đúng? | Cảnh báo, ô tô vàng | Lượng ăn đã lưu | kcal nhật ký | Ghi chú |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Sữa Việt Nam, cột trên 100 ml | | | | | | | | | | |
-| 2 | Hộp chỉ in theo khẩu phần (vd. 1 hộp 180 ml) | | | | | | | | | | |
-| 3 | Snack nhãn tiếng Anh, theo khẩu phần và trên 100 g | | | | | | | | | | |
-| 4 | Nhãn chỉ in kJ | | | | | | | | | | |
-| 5 | Nhãn không có tên sản phẩm (chỉ có tiêu đề bảng) | | | | | | | | | | |
-| 6 | Ảnh nhãn mờ (mong đợi 422, vẫn tốn lượt) | | | | | | | | | | |
-| 7 | Ảnh không phải nhãn / ảnh món ăn ở thẻ "Quét nhãn" (mong đợi 422) | | | | | | | | | | |
+| 1 | Sữa Việt Nam, cột trên 100 ml | | | | | | chưa test | | | | |
+| 2 | Hộp chỉ in theo khẩu phần (vd. 1 hộp 180 ml) | | | | | | chưa test | | | | |
+| 3 | Snack nhãn tiếng Anh, theo khẩu phần và trên 100 g | | | | | | chưa test | | | | |
+| 4 | Nhãn chỉ in kJ | | | | | | chưa test | | | | |
+| 5 | Nhãn không có tên sản phẩm (chỉ có tiêu đề bảng) | | | | | | chưa test | | | | |
+| 6 | Ảnh nhãn mờ (mong đợi 422, vẫn tốn lượt) | | | | | | chưa test | | | | |
+| 7 | Ảnh không phải nhãn / ảnh món ăn ở thẻ "Quét nhãn" (mong đợi 422) | | | | | | chưa test | | | | |
 
 ### Thử tay bố cục Tổng quan, thang BMI, phân bổ macro — người dùng tự điền
 CHƯA thử: mọi ô kết quả để trống, KHÔNG điền thay. Hồ sơ mẫu (22 tuổi, nam, 180 cm, 78 kg, light, weight_loss)
@@ -837,13 +921,28 @@ mong đợi BMI 24,1: Châu Á "Có nguy cơ", Quốc tế "Bình thường"; ma
 
 | # | Việc thử | Nền tảng | Ngày thử | Kết quả | Ghi chú |
 |---|---|---|---|---|---|
-| 1 | Màn ≥ 1024 px: hàng trên hai cột, biểu đồ calo ngang thẻ chào; đổi 7/30/90 ngày | Web | | | |
-| 2 | Màn hẹp (điện thoại): mọi khối một cột, không cuộn ngang trang | Web | | | |
-| 3 | Hồ sơ mẫu: huy hiệu và mức tô đậm trên thang khớp nhau ở Châu Á và Quốc tế; chấm ở 24,1 | Web, App | | | |
-| 4 | Phân bổ macro: thanh 3 màu, gam, %, câu lệch 2 kcal | Web, App | | | |
-| 5 | "Ẩn căn cứ tài liệu" / "Xem căn cứ tài liệu (7)" | Web | | | |
-| 6 | Hồ sơ chưa đủ: chỉ hiện lời mời hoàn tất hồ sơ, không vẽ thang hay macro | Web, App | | | |
-| 7 | BMI ngoài 14–35 (hồ sơ thử): chấm nằm ở mép, không tràn | Web, App | | | |
+| 1 | Màn ≥ 1024 px: hàng trên hai cột, biểu đồ calo ngang thẻ chào; đổi 7/30/90 ngày | Web | | chưa test | |
+| 2 | Màn hẹp (điện thoại): mọi khối một cột, không cuộn ngang trang | Web | | chưa test | |
+| 3 | Hồ sơ mẫu: huy hiệu và mức tô đậm trên thang khớp nhau ở Châu Á và Quốc tế; chấm ở 24,1 | Web, App | | chưa test | |
+| 4 | Phân bổ macro: thanh 3 màu, gam, %, câu lệch 2 kcal | Web, App | | chưa test | |
+| 5 | "Ẩn căn cứ tài liệu" / "Xem căn cứ tài liệu (7)" | Web | | chưa test | |
+| 6 | Hồ sơ chưa đủ: chỉ hiện lời mời hoàn tất hồ sơ, không vẽ thang hay macro | Web, App | | chưa test | |
+| 7 | BMI ngoài 14–35 (hồ sơ thử): chấm nằm ở mép, không tràn | Web, App | | chưa test | |
+
+### Thử tay cảnh báo dị ứng (từ khoá và AI) — người dùng tự điền
+Tài khoản thử kiêng "hải sản".
+
+| # | Việc thử | Thiết bị / môi trường | Ngày test | Kết quả | Ghi chú |
+|---|---|---|---|---|---|
+| 1 | Cảnh báo dị ứng theo từ khoá: Tôm biển và Cá hồi có cảnh báo, Cà phê sữa đá không bị cảnh báo nhầm | Web | 04/12/2026 | ổn | |
+| 2 | Cảnh báo AI (Hủ tiếu Nam Vang): có cảnh báo nhãn "Phân tích AI FitAI", tách khỏi cảnh báo từ khoá | Web | 04/12/2026 | ổn | Đã kiểm tra lại sau khi sửa lỗi cache AI |
+| 3 | Tab Nhật ký ăn uống hiển thị cảnh báo dị ứng | iPhone, Expo Go, cùng Wi-Fi, API qua IP máy chủ trong mạng nội bộ | 04/12/2026 | tạm ổn | Chưa ghi chú lỗi cụ thể |
+| 4 | Cảnh báo dị ứng trên Android | Android | | chưa test | |
+| 5 | Tính năng tập luyện | | | chưa test | |
+| 6 | Thông báo đẩy | | | chưa test | |
+| 7 | Các chức năng khác | | | chưa test | |
+
+Kết quả do người dùng tự thử bằng tay; các dòng "chưa test" chưa được kiểm tra.
 
 ## 6. Hạn chế đã biết
 - Quét ảnh (hạng mục G): CHƯA thử với Gemini thật; prompt (cả bản v2 của G9) chưa được đo độ đúng (nhận diện món,
@@ -949,6 +1048,26 @@ mong đợi BMI 24,1: Châu Á "Có nguy cơ", Quốc tế "Bình thường"; ma
   Chưa có: trang quản trị (chủ ý không làm), nút Dừng chương trình (backend và web chưa có), trang sửa hồ sơ đã đủ
   (web cũng chưa có).
 
+### Hạn chế đã biết (chưa sửa)
+
+1. **Danh mục "Chọn thêm bài tập" không lọc theo bệnh lý.** Trong `backend/services/training/personalization.py`
+   (`build_daily_workout_plan`), `all_exercises` lấy từ `filter_safe_exercises(..., conditions=())`, đồng thời mở mọi
+   dụng cụ và mức intermediate, nên luôn trả đủ 34/34 bài, giống nhau ở cả 5 tab. Người có bệnh tim mạch, tiểu đường
+   (`metabolic`) hay cơ xương khớp vẫn thấy và thêm được Burpee, Jump Squat, Deadlift, Kettlebell Swing vào buổi
+   tập. Danh sách AI gợi ý (`recommended_exercises`) thì có lọc theo bệnh lý, dụng cụ và mức (đã kiểm với 3 hồ sơ
+   bệnh). Kiểm tra ngày 05/12/2026, đã kiểm bằng script trên fitai_test.
+2. **Ghi chú bài tập chưa đúng sự thật hoặc quá mức.** Jump Squat ghi "tự động loại bỏ nếu có bệnh cơ xương khớp
+   hoặc tim mạch", nhưng bài vẫn hiện trong danh mục của các hồ sơ đó (mục 1). Bird-Dog ghi "an toàn tuyệt đối".
+   Chưa sửa. Kiểm tra ngày 05/12/2026, đã kiểm bằng script trên fitai_test.
+3. **Tiểu đường dùng mã chung `metabolic`, chưa có cảnh báo nêu tên món ngọt.** Hồ sơ tiểu đường ghi Trà sữa trân
+   châu và Chè đậu xanh chỉ nhận cảnh báo chung `metabolic_diet` ("chú ý lượng, loại carb"). Cảnh báo theo số liệu
+   chỉ có carb tổng vượt 115% mục tiêu ngày (`habit_high_carb`, `health_rules.eating_habit_warnings`). Kiểm tra ngày
+   05/12/2026, đã kiểm bằng script trên fitai_test.
+4. **Đổi dụng cụ chỉ làm được ở onboarding hoặc qua chat** (công cụ `personalize_training`), chưa có trang chỉnh sửa
+   trong giao diện. Ghi nhận ngày 05/12/2026; chưa kiểm bằng script trên fitai_test (nội dung là giao diện).
+5. **Bài kéo xà đơn chưa được chọn dù hồ sơ có xà đơn** (chưa kết luận là lỗi). Ghi nhận ngày 05/12/2026; chưa kiểm
+   bằng script trên fitai_test (các script ngày 05/12 chỉ thử hồ sơ không dụng cụ và hồ sơ có tạ đơn).
+
 ## 7. Việc còn lại (thứ tự dự kiến)
 1. Thử trên trình duyệt: dashboard, /admin tab Thực phẩm và tab Tài liệu (tải lên, lập chỉ mục, xem trước, bật/tắt,
    xoá); thử get_progress_summary, một dòng ADMIN_MANUAL qua lookup_food và search_knowledge có tài liệu tải lên
@@ -1031,3 +1150,54 @@ nguồn gốc trong thân commit; bảng dưới dùng để ghi nhận trong b�
   ISBN của FAO khác cách viết, trang Harvard không nhắc NIDDK) ghi ở docs/CHI_SO_CAN_CU.md mục b2.
 - Các phần khác ở nhánh bạn (USDA đầy đủ, dịch máy, nhật ký tập tự do, Telegram, phân loại ý định, giao diện mới)
   chưa đưa vào main.
+
+### Lát A1 (nhánh thử `thu-merge-dong`, commit 78bb21d; phần đồ mặn chưa commit): cảnh báo kiêng cữ / dị ứng theo từ khoá
+
+Sửa trực tiếp code của Đông (Coxiety/FitAiHelper@62f82ff) trong `backend/services/health_rules.py`
+(`_ALLERGEN_GROUPS`, `dietary_allergen_warnings`). Chưa đụng phần AI (`meal_safety_ai.py`) và chưa thêm bước đồng ý.
+
+- **Bản của Đông:** bỏ dấu cả tên món lẫn điều người dùng khai rồi so chuỗi, nên báo nhầm: kiêng "cá" khớp "Cà phê",
+  "Cà chua"; ăn chay khớp "Bơ", "Bánh bò"; "sò" khớp "Sô cô la"; "ốc" khớp "Óc heo".
+- **Tên món:** giữ dấu, chỉ khớp nguyên từ hoặc nguyên cụm từ, không khớp chuỗi con. Từ khoá phía món viết lại có dấu
+  (tôm, cua, ghẹ, mực, bạch tuộc, ốc, sò, ngao, nghêu, hàu, cá, chả cá, nước mắm, mắm tôm…), giữ từ tiếng Anh. Thịt
+  bò khớp theo cụm ("thịt bò", "phở bò", "bò kho"…) chứ không theo chữ "bò" đứng riêng, để tránh "Bánh bò".
+- **"Hải sản"** kích hoạt cả nhóm hải sản có vỏ lẫn nhóm cá.
+- **Điều người dùng khai (điểm 1, đã chốt):** so từng từ; từ gõ CÓ dấu phải trùng có dấu, từ gõ KHÔNG dấu so với từ
+  khoá đã bỏ dấu. Nhờ vậy "hai san", "tom" vẫn dùng được, còn "kiêng cà phê" không kích hoạt nhóm cá.
+  Rủi ro: gõ không dấu vẫn mơ hồ ("ca phe" kích hoạt nhóm cá, "oc heo" kích hoạt nhóm có vỏ).
+- **Cụm người dùng tự gõ (điểm 2, đã chốt):** tách theo dấu phẩy, chấm phẩy, gạch chéo, xuống dòng; bỏ từ đệm (dị
+  ứng, kiêng, không, ăn…). Cụm có dấu khớp nguyên cụm có dấu với tên món. Cụm không dấu từ 3 ký tự trở xuống chỉ dùng
+  để tìm nhóm. Cụm không dấu dài hơn 3 ký tự khớp nguyên từ với tên món đã bỏ dấu. **Rủi ro:** "hanh" (ý là hành)
+  khớp cả "Hạnh nhân rang"; gõ có dấu "hành" thì không nhầm.
+- **Nội dung cảnh báo:** trung tính, nêu từ đã khớp và điều người dùng khai, ví dụ `Món "Tôm biển" có từ "tôm" trùng
+  với điều bạn khai: hải sản`, kèm câu "chỉ dựa trên tên món và chỉ để tham khảo; hãy xem thành phần thực tế của
+  món"; liệt kê tối đa 3 món, phần còn lại ghi "(và N món khác)". Bỏ câu khuyên "hỏi bác sĩ" của bản gốc.
+- **Giới hạn:** chỉ dựa trên TÊN món, không biết thành phần thật (món tên chung như "Hủ tiếu", "Lẩu Thái" không được
+  báo). Tên ghép vẫn có thể báo nhầm ("Trứng gà" với người ăn chay, "Gà chay", "Sữa đậu nành" với nhóm sữa). Cách bỏ
+  dấu khác nhau giữa kiểu cũ và kiểu mới ("hoà" và "hòa") không được quy về một.
+- **Giao diện:** gắn lại `HealthNotice` (đọc `summary.health_warnings`) ở trang Nhật ký ăn uống web
+  (`MealLogView.tsx`) và tab Bữa ăn của app (`(tabs)/meals.tsx`), vì commit `2863f83` của Đông đã bỏ.
+- **Test:** `backend/tests/test_allergen_keywords.py` (26 trường hợp, không cần DB).
+- **Cảnh báo món mặn (`habit_high_sodium`, `eating_habit_warnings`):** bản của Đông bỏ dấu rồi so chuỗi với
+  `_SALTY_PROCESSED_HINTS`, nên "Gạo trắng nấu chín (cơm, không muối)" bị báo vì có chữ "muoi". Nay dùng cùng cách
+  tách từ giữ dấu như trên (hàm `_is_salty_food`): bỏ qua các từ thuộc cụm phủ định ("không muối", "ít muối",
+  "giảm muối", "không mặn", "ít mặn", "nhạt") rồi mới khớp từ khoá mặn theo từ/cụm nguyên vẹn. Từ khoá viết lại có dấu
+  (muối, mắm, mặn, xúc xích, lạp xưởng, thịt nguội, mì tôm, mì gói, chả lụa, giò lụa, cá khô, mực khô, tôm khô, khô
+  bò…). Chữ ký hàm, id, domain, codes, nội dung cảnh báo giữ nguyên. Bỏ hai hàm bỏ dấu `_norm_vn`, `_has_phrase` vì
+  không còn chỗ dùng. Giới hạn: vẫn chỉ theo tên món; phủ định ở chỗ khác ("Dưa muối, rửa sạch cho bớt mặn") không
+  được hiểu. Test: `backend/tests/test_salty_food_warnings.py` (không cần DB).
+- **Sửa lỗi cache AI (`backend/services/meal_safety_ai.py`, chưa commit):** giữ nguyên thiết kế của Đông (cache
+  trong bộ nhớ `_RISK_CACHE`, gọi trong `daily_summary` và agent `log_meal`, chưa có bước đồng ý, vẫn gửi cả bệnh
+  lý). Chỉ sửa 3 điểm:
+  - Bản gốc lưu cả kết quả rỗng khi JSON hỏng vào cache, nên món đó không bao giờ được kiểm lại tới khi khởi động
+    lại backend. Nay chỉ lưu khi AI trả JSON đúng dạng (có `allergen_suspects` hoặc `habit_suspects`, giá trị là
+    danh sách, kể cả danh sách rỗng). Lỗi, timeout, hết hạn mức, JSON hỏng hoặc sai dạng thì không lưu, lần sau gọi
+    lại LLM.
+  - Lỗi được ghi log mức warning (trước là debug), chỉ gồm tên lớp lỗi và loại `timeout` / `quota` / `parse` /
+    `other`; không ghi tên món, điều kiêng, bệnh lý. Loại `quota` đoán theo tên lớp lỗi hoặc chữ "429", "quota",
+    "rate limit" trong lỗi, nên có thể sót nếu nhà cung cấp báo khác.
+  - Timeout tăng từ 4,5 lên 8 giây, đặt thành hằng số `MEAL_SAFETY_AI_TIMEOUT_SECONDS`.
+  - Còn nguyên các vấn đề đã nêu: gửi dữ liệu sức khoẻ cho AI khi chưa có bước đồng ý, gọi AI ở mỗi lần
+    `GET /meals/summary`, cache mất khi khởi động lại, chưa giới hạn lượt gọi mỗi ngày; khi AI lỗi người dùng không
+    thấy thông báo "chưa kiểm tra được".
+  - Test: `backend/tests/test_meal_safety_ai_cache.py` (16 trường hợp, LLM giả, không cần mạng hay DB).

@@ -43,6 +43,9 @@ class MealLog(Base):
     # RESTRICT: không xoá được thực phẩm đang có nhật ký tham chiếu (ingest --reset sẽ từ chối).
     # NULL = món từ nhãn dinh dưỡng (khi đó label_name bắt buộc; xem ck_meal_logs_food_or_label)
     food_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("foods.id", ondelete="RESTRICT"), nullable=True)
+    custom_food_name: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, comment="Tên cũ (migration c5e9f1a4b208); món từ nhãn mới dùng label_name"
+    )
     eaten_on: Mapped[date] = mapped_column(Date, nullable=False, comment="Ngày ăn theo giờ Việt Nam (UTC+7)")
     meal_type: Mapped[MealType] = mapped_column(
         SAEnum(MealType, name="meal_type", values_callable=lambda e: [m.value for m in e]), nullable=False

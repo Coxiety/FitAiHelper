@@ -5,6 +5,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, StrictBool, field_validator, model_validator
 
 from models.profile import (
+    EQUIPMENT_CODES,
     MEDICAL_CONDITION_CODES,
     MEDICAL_NOTES_MAX_LENGTH,
     ActivityLevel,
@@ -32,6 +33,19 @@ class ProfileUpdate(BaseModel):
     medical_notes: Optional[str] = None
     # Chỉ dùng để kiểm, không lưu giá trị bool; server lưu medical_consent_at.
     medical_consent: Optional[StrictBool] = None
+    # Thiết bị tập hiện có ở nhà hoặc phòng gym. Không gửi = giữ nguyên; [] = xoá về trống.
+    available_equipment: Optional[list[str]] = None
+
+    @field_validator("available_equipment")
+    @classmethod
+    def validate_available_equipment(cls, v: Optional[list[str]]) -> list[str]:
+        if v is None:
+            raise ValueError("available_equipment phải là danh sách")
+        if len(v) > 20:
+            raise ValueError("Danh sách thiết bị quá dài")
+        if any(code not in EQUIPMENT_CODES for code in v):
+            raise ValueError("Mã thiết bị tập luyện không hợp lệ")
+        return list(dict.fromkeys(v))
 
     @field_validator("medical_conditions")
     @classmethod
@@ -114,6 +128,7 @@ class ProfileOut(BaseModel):
     medical_conditions: list[str] = []
     medical_notes: Optional[str] = None
     medical_consent_at: Optional[datetime] = None
+    available_equipment: list[str] = []
     health_warnings: list[HealthWarningOut] = []
     is_complete: bool
 
@@ -135,11 +150,10 @@ class ProfileOut(BaseModel):
             medical_conditions=list(getattr(profile, "medical_conditions", None) or []),
             medical_notes=getattr(profile, "medical_notes", None),
             medical_consent_at=getattr(profile, "medical_consent_at", None),
+            available_equipment=list(getattr(profile, "available_equipment", None) or []),
             health_warnings=health_warnings(getattr(profile, "medical_conditions", None)),
             is_complete=complete,
         )
-
-
 
 
 class HealthMetricReferenceOut(BaseModel):
@@ -172,8 +186,8 @@ class BmiScaleOut(BaseModel):
 
 class ProfileMetricsOut(BaseModel):
     """Schema trả về cho endpoint GET /profile/metrics.
-    
-    Khi hồ sơ đầy đủ (is_complete=True): trả về đầy đủ các chỉ số tính toán.
+
+    Khi hồ sơ đầy đủ (is_complete=True): trả về đầy đủ các chỉ số tính toán + căn cứ khoa học.
     Khi hồ sơ chưa đủ (is_complete=False): trả về missing_fields và các chỉ số là None.
     """
     is_complete: bool

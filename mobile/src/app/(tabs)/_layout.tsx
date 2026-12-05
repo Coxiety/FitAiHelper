@@ -3,6 +3,7 @@ import { Redirect, Tabs } from "expo-router";
 import { Text } from "react-native";
 
 import { useAuth } from "@/auth/AuthContext";
+import { ScanTabButton } from "@/components/meals/ScanTabButton";
 import { colors } from "@/components/ui";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -39,6 +40,18 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Tổng quan", tabBarIcon: tabIcon("grid-outline", "grid") }} />
       <Tabs.Screen name="meals" options={{ title: "Ăn uống", tabBarIcon: tabIcon("restaurant-outline", "restaurant") }} />
+      <Tabs.Screen
+        name="log-action"
+        options={{
+          title: "",
+          tabBarButton: (props) => <ScanTabButton {...props} />,
+        }}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+          },
+        }}
+      />
       <Tabs.Screen name="training" options={{ title: "Tập luyện", tabBarIcon: tabIcon("barbell-outline", "barbell") }} />
       <Tabs.Screen
         name="chat"

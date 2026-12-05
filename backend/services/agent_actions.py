@@ -52,7 +52,8 @@ from services.foods.resolve import NOT_FOUND as NOT_FOUND_SHARED
 from services.foods.resolve import RAW_ONLY as RAW_ONLY_SHARED
 from services.foods.resolve import resolve_food as resolve_shared
 from services.foods.sources import ADMIN_MANUAL, ADMIN_REF_PREFIX, SHORT_LABELS, USDA_SR, VN2007, citation, source_code
-from services.health_rules import health_warnings
+from services.health_rules import contextual_meal_warnings, health_warnings
+from services.meal_safety_ai import contextual_meal_warnings_with_ai
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +216,32 @@ async def _warnings(db: AsyncSession, user_id: uuid.UUID, domains: tuple[str, ..
     return health_warnings(conditions, domains)
 
 
+async def _meal_warnings(db: AsyncSession, user_id: uuid.UUID, food_name: str) -> list[dict]:
+    async with db.begin_nested():
+        profile = await db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
+        summary = await meal_service.daily_summary(db, user_id, meal_service.today_vn())
+    conditions = list(profile.medical_conditions or ()) if profile is not None else []
+    dietary = profile.dietary_restrictions if profile is not None else None
+    merged = await contextual_meal_warnings_with_ai(
+        conditions,
+        dietary,
+        summary.get("eaten"),
+        summary.get("target"),
+        [food_name],
+        entries_count=int(summary.get("entries_count") or 1),
+    )
+    # Gộp cảnh báo từ toàn nhật ký ngày (nếu có món trước đó vượt ngưỡng)
+    seen = {w["id"] for w in merged}
+    for w in summary.get("health_warnings") or ():
+        # Tóm tắt ngày giữ cảnh báo mọi lĩnh vực (cho HealthNotice); kết quả ghi bữa ăn chỉ kèm dinh dưỡng và chung
+        if w.get("domain") not in ("nutrition", "general"):
+            continue
+        if w["id"] not in seen:
+            seen.add(w["id"])
+            merged.append(w)
+    return merged
+
+
 # ── Ghi bữa ăn ───────────────────────────────────────────────────────────────
 async def log_meal(
     db: AsyncSession,
@@ -243,7 +270,7 @@ async def log_meal(
             return {"status": status, **extra, "da_ghi": False}
         async with db.begin_nested():
             meal = await meal_service.create_meal(db, user_id, food.id, g, mt)
-        warnings = await _warnings(db, user_id, ("nutrition", "general"))
+        warnings = await _meal_warnings(db, user_id, food.name_vi)
     except (SQLAlchemyError, FoodLookupError, meal_service.MealFoodNotFoundError) as exc:
         logger.error("agent log_meal failed: %s", type(exc).__name__)
         return {"status": UNAVAILABLE, "loi": UNAVAILABLE_MEAL, "da_ghi": False}
@@ -325,4 +352,116 @@ async def log_body_metric(
         "cach_sua": EDIT_METRIC_HINT,
         "summary": f"Đã ghi cân nặng {vn_number(metric.weight_kg)} kg{waist_text} ngày {metric.measured_on.isoformat()}",
         "health_warnings": warnings,
+    }
+
+
+# ── Tương thích Telegram Bot & ghi buổi tập tự do ───────────────────────────
+def _normalize_meal_type(raw: str | None) -> MealType:
+    val = (raw or "").strip().lower()
+    mapping = {
+        "sang": MealType.SANG,
+        "sáng": MealType.SANG,
+        "trua": MealType.TRUA,
+        "trưa": MealType.TRUA,
+        "toi": MealType.TOI,
+        "tối": MealType.TOI,
+        "phu": MealType.PHU,
+        "phụ": MealType.PHU,
+    }
+    return mapping.get(val, MealType.PHU)
+
+
+async def log_meal_for_user(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    food_query: str,
+    grams: float,
+    meal_type: str = "phu",
+) -> dict:
+    """Tra món ăn trong DB rồi ghi một mục MealLog cho user_id (dùng bởi Telegram Bot)."""
+    from services.foods.lookup import resolve_best_food
+
+    food, _ = await resolve_best_food(db, food_query)
+    if food is None:
+        raise ValueError(f"Không tìm thấy thực phẩm '{food_query}' trong từ điển FitAI.")
+
+    mt = _normalize_meal_type(meal_type)
+    entry = await meal_service.create_meal(
+        db=db,
+        user_id=user_id,
+        food_id=food.id,
+        grams=grams,
+        meal_type=mt,
+    )
+    await db.commit()
+    return {
+        "status": "logged",
+        "meal_id": str(entry.id),
+        "food_name": food.name_vi,
+        "grams": entry.grams,
+        "meal_type": entry.meal_type.value,
+        "eaten_on": entry.eaten_on.isoformat(),
+        "energy_kcal": entry.energy_kcal,
+        "protein_g": entry.protein_g,
+        "fat_g": entry.fat_g,
+        "carb_g": entry.carb_g,
+    }
+
+
+async def log_body_metric_for_user(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    weight_kg: float,
+    waist_cm: float | None = None,
+) -> dict:
+    """Ghi nhận cân nặng (và tuỳ chọn vòng eo) hôm nay cho user_id."""
+    fields: dict = {"weight_kg": round(float(weight_kg), 2)}
+    if waist_cm is not None:
+        fields["waist_cm"] = round(float(waist_cm), 1)
+    metric, inserted = await progress_service.upsert_body_metric(
+        db=db,
+        user_id=user_id,
+        measured_on=None,
+        fields=fields,
+    )
+    await db.commit()
+    return {
+        "status": "created" if inserted else "updated",
+        "measured_on": metric.measured_on.isoformat(),
+        "weight_kg": metric.weight_kg,
+        "waist_cm": metric.waist_cm,
+    }
+
+
+async def log_workout_for_user(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    activity_name: str,
+    duration_min: int,
+    intensity: str = "moderate",
+    category: str = "other",
+    notes: str | None = None,
+) -> dict:
+    """Ghi nhận một buổi tập tự do hôm nay cho user_id (không ước tính kcal đốt)."""
+    from services.training import workouts as workout_service
+
+    entry = await workout_service.create_workout(
+        db=db,
+        user_id=user_id,
+        activity_name=activity_name,
+        duration_min=int(duration_min),
+        category=workout_service.normalize_workout_category(category),
+        intensity=workout_service.normalize_workout_intensity(intensity),
+        notes=notes,
+    )
+    await db.commit()
+    return {
+        "status": "logged",
+        "workout_id": str(entry.id),
+        "trained_on": entry.trained_on.isoformat(),
+        "activity_name": entry.activity_name,
+        "category": entry.category.value,
+        "duration_min": entry.duration_min,
+        "intensity": entry.intensity.value,
+        "notes": entry.notes,
     }

@@ -7,19 +7,21 @@ import uuid
 from datetime import date
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies.auth import get_current_user
 from api.schemas.training import (
     CurrentEnrollmentOut, EnrollmentOut, ProgramDayOut, ProgramDetailOut, ProgramSummaryOut, StartEnrollmentIn,
-    RecommendationOut, TrainingWeekSummaryOut,
+    RecommendationOut, TrainingCalendarOut, TrainingWeekSummaryOut, WorkoutLogCreate, WorkoutLogOut, WorkoutLogsOut, WorkoutLogUpdate,
 )
 from core.database import get_db
 from models.user import User
 from services.training import catalog
+from services.training import personalization as personalization_service
 from services.training import progress as progress_service
 from services.training import recommend as recommend_service
+from services.training import workouts as workout_service
 
 router = APIRouter(prefix="/training", tags=["Training"])
 
@@ -70,6 +72,45 @@ async def get_recommendation(
 ):
     """Gợi ý chương trình từ hồ sơ của chính người dùng (đọc từ DB). Không sửa hồ sơ."""
     return await recommend_service.recommendation_for_user(db, current_user.id, experience)
+
+
+@router.get("/daily-plan")
+async def get_daily_workout_plan(
+    focus: Optional[str] = Query("auto", max_length=30, description="auto | full_body | upper | lower | calisthenics | weights"),
+    equipment_text: Optional[str] = Query(None, max_length=200),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Đề xuất buổi tập hôm nay dựa trên hồ sơ sức khỏe + toàn bộ danh sách bài tập & nhóm cơ tương ứng."""
+    return await personalization_service.build_daily_plan_for_user(
+        db,
+        current_user.id,
+        focus=(focus or "auto").strip().lower(),
+        equipment_text=equipment_text,
+    )
+
+
+@router.get("/personalize")
+async def personalize_training(
+    equipment_text: Optional[str] = Query(None, max_length=200, description="Mô tả dụng cụ đang có (vd: 'tạ đơn, thảm')"),
+    feedback_text: Optional[str] = Query(None, max_length=200, description="Khó khăn hoặc nhóm động tác cần đổi"),
+    experience: Optional[Literal["regular", "new"]] = Query(None),
+    save_equipment: bool = Query(False, description="true: lưu dụng cụ nhận diện được vào hồ sơ"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cá nhân hóa bài tập theo thiết bị, thay thế bài tập tương đương và lọc an toàn theo bệnh lý."""
+    data = await personalization_service.personalize_training_for_user(
+        db,
+        current_user.id,
+        equipment_text=equipment_text,
+        feedback_text=feedback_text,
+        experience=experience,
+        save_equipment=save_equipment,
+    )
+    if save_equipment:
+        await db.commit()
+    return data
 
 
 # ── Theo chương trình (9b) ───────────────────────────────────────────────────
@@ -132,3 +173,98 @@ async def get_training_summary(
         return await progress_service.weekly_summary(db, current_user.id, week_start)
     except progress_service.TrainingDateError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.message)
+
+
+# ── Nhật ký buổi tập tự do ───────────────────────────────────────────────────
+
+@router.post("/logs", response_model=WorkoutLogOut, status_code=status.HTTP_201_CREATED)
+async def create_workout_log(
+    body: WorkoutLogCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        workout = await workout_service.create_workout(
+            db=db,
+            user_id=current_user.id,
+            activity_name=body.activity_name,
+            duration_min=body.duration_min,
+            category=body.category,
+            intensity=body.intensity,
+            trained_on=body.trained_on,
+            notes=body.notes,
+            muscle_groups=body.muscle_groups,
+        )
+    except workout_service.WorkoutValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    await db.commit()
+    return workout
+
+
+@router.get("/calendar", response_model=TrainingCalendarOut)
+async def get_training_calendar(
+    month: Optional[str] = Query(None, description="Tháng cần xem dạng YYYY-MM (mặc định tháng hiện tại giờ VN)"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        return await workout_service.get_training_calendar(db, current_user.id, month=month)
+    except workout_service.WorkoutValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+
+
+@router.get("/logs", response_model=WorkoutLogsOut)
+async def list_workout_logs(
+    day: Optional[date] = Query(None, alias="date", description="Lọc theo một ngày YYYY-MM-DD (giờ VN)"),
+    week_start: Optional[date] = Query(None, description="Lọc theo tuần bắt đầu từ thứ Hai YYYY-MM-DD"),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        start_day, end_day, items = await workout_service.list_workouts(db, current_user.id, day=day, week_start=week_start)
+    except workout_service.WorkoutValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    return WorkoutLogsOut(start_date=start_day, end_date=end_day, items=items)
+
+
+@router.patch("/logs/{workout_id}", response_model=WorkoutLogOut)
+async def update_workout_log(
+    workout_id: uuid.UUID,
+    body: WorkoutLogUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    clear_notes = "notes" in body.model_fields_set and body.notes is None
+    try:
+        workout = await workout_service.update_workout(
+            db=db,
+            user_id=current_user.id,
+            workout_id=workout_id,
+            activity_name=body.activity_name,
+            duration_min=body.duration_min,
+            category=body.category,
+            intensity=body.intensity,
+            notes=body.notes,
+            clear_notes=clear_notes,
+            muscle_groups=body.muscle_groups,
+        )
+    except workout_service.WorkoutNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy buổi tập.")
+    except workout_service.WorkoutValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    await db.commit()
+    return workout
+
+
+@router.delete("/logs/{workout_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_workout_log(
+    workout_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await workout_service.delete_workout(db, current_user.id, workout_id)
+    except workout_service.WorkoutNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy buổi tập.")
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

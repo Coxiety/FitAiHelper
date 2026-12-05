@@ -158,6 +158,28 @@ def test_invalid_inputs_raise_errors():
         calculate_target_calories(tdee=2000, fitness_goal="invalid_goal", gender="male")
 
 
+def test_bmi_asia_categories_and_references():
+    """Kiểm tra phân loại BMI WHO Châu Á (WPRO/IDI 2000) và danh mục tài liệu căn cứ."""
+    from services.metrics_service import calculate_bmi_asia_category, get_health_metrics_references
+
+    assert calculate_bmi_asia_category(17.9) == "Thiếu cân"
+    assert calculate_bmi_asia_category(22.0) == "Bình thường"
+    assert calculate_bmi_asia_category(24.1) == "Có nguy cơ"
+    assert calculate_bmi_asia_category(26.1) == "Béo phì"
+
+    refs = get_health_metrics_references()
+    assert len(refs) >= 7
+    assert {r["key"] for r in refs} >= {
+        "bmi_global",
+        "bmi_asia",
+        "bmr",
+        "tdee",
+        "target_calories",
+        "macros",
+        "physical_activity",
+    }
+
+
 # ── BMI châu Á – Thái Bình Dương và căn cứ tài liệu (chép tay và chỉnh từ Coxiety/FitAiHelper@f097112) ──
 @pytest.mark.parametrize("bmi, label", [
     (14.0, "Thiếu cân"), (18.4, "Thiếu cân"), (18.5, "Bình thường"), (22.9, "Bình thường"),
