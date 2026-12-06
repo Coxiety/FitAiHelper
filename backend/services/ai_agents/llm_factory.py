@@ -193,10 +193,10 @@ class OpenRouterChatModel:
         return AIMessage(content=text, tool_calls=parsed_tcs)
 
 
-def build_chat_llm(*, temperature: float = 0.3) -> Any:
+def build_chat_llm(*, temperature: float = 0.3, reasoning_effort: str | None = None) -> Any:
     """Trả về LLM client theo `settings.LLM_PROVIDER` ('openrouter' hoặc 'gemini')."""
     if settings.LLM_PROVIDER.strip().lower() == "openrouter":
-        return OpenRouterChatModel(temperature=temperature)
+        return OpenRouterChatModel(temperature=temperature, reasoning_effort=reasoning_effort)
     return ChatGoogleGenerativeAI(
         model=settings.GEMINI_MODEL,
         google_api_key=settings.GOOGLE_API_KEY,

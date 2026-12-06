@@ -46,7 +46,8 @@ _SYSTEM_PROMPT = (
     "1. Chỉ gắn cờ những món phổ biến thường chứa thành phần mà người dùng kiêng/dị ứng "
     "(vd. Lẩu Thái/Bánh xèo/Chả giò/Takoyaki với hải sản; Bún bò Huế có mắm ruốc/tôm; "
     "Pad Thái có đậu phộng/tôm khô/nước mắm; Bánh bông lan có trứng/sữa/lúa mì).\n"
-    "2. KHÔNG bịa rủi ro cho nguyên liệu đơn thuần an toàn rõ ràng (vd. Cơm trắng, Táo, Chuối, Ức gà luộc).\n"
+    "2. KHÔNG bịa rủi ro cho nguyên liệu đơn thuần an toàn hoặc món thay thế không chứa chất gây dị ứng rõ ràng "
+    "(vd. Cơm trắng, Táo, Chuối, Ức gà luộc, Sữa đậu nành, Almond Milk, Coconut Milk, Gluten Free, Dairy Free).\n"
     "3. Với bệnh lý (cardiovascular, hypertension, stroke, metabolic), chỉ gắn cờ món đặc trưng "
     "rất mặn (mắm, đồ muối, nước lèo đậm) hoặc nhiều đường/béo ẩn.\n"
     "4. Trả về DUY NHẤT JSON hợp lệ, KHÔNG kèm markdown hay giải thích ngoài JSON:\n"
@@ -230,7 +231,7 @@ async def analyze_hidden_meal_risks(
     )
 
     try:
-        llm = build_chat_llm(temperature=0.0)
+        llm = build_chat_llm(temperature=0.0, reasoning_effort="none")
         resp = await asyncio.wait_for(
             llm.ainvoke([SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=human_prompt)]),
             timeout=MEAL_SAFETY_AI_TIMEOUT_SECONDS,
