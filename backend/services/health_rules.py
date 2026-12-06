@@ -193,43 +193,60 @@ _ALLERGEN_GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (*_SEAFOOD_DECLARED, "shellfish", "giáp xác", "tôm", "cua", "ghẹ", "mực", "bạch tuộc", "ốc", "sò", "ngao",
          "nghêu", "hến", "hàu"),
         ("tôm", "tôm hùm", "cua", "ghẹ", "mực", "bạch tuộc", "ốc", "sò", "sò điệp", "ngao", "nghêu", "hến", "hàu",
-         "mắm tôm", "mắm ruốc", "ruốc", "hải sản", "shrimp", "prawn", "crab", "lobster", "squid", "octopus",
-         "mussel", "clam", "oyster", "scallop", "shellfish", "seafood"),
+         "mắm tôm", "mắm ruốc", "ruốc", "hải sản", "shrimp", "shrimps", "prawn", "prawns", "crab", "crabmeat",
+         "lobster", "squid", "octopus", "mussel", "clam", "oyster", "scallop", "shellfish", "seafood",
+         "crevette", "crevettes", "scampi", "langoustine", "krill"),
     ),
     (
         "cá",
         (*_SEAFOOD_DECLARED, "cá", "fish"),
         ("cá", "chả cá", "nước mắm", "mắm nêm", "mắm cá", "hải sản", "fish", "salmon", "tuna", "mackerel",
-         "anchovy", "seafood"),
+         "anchovy", "anchovies", "sardine", "sardines", "trout", "cod", "herring", "tilapia", "catfish",
+         "kipper", "haddock", "halibut", "pollock", "thon", "truite", "maquereau", "thunfisch", "seafood"),
     ),
     (
-        "đậu phộng và các loại hạt",
-        ("đậu phộng", "lạc", "peanut", "hạt", "nut", "nuts", "tree nut", "hạnh nhân", "óc chó", "hạt điều"),
-        ("đậu phộng", "lạc", "bơ đậu phộng", "hạnh nhân", "óc chó", "hạt điều", "hạt dẻ", "hạt dẻ cười", "macca",
-         "peanut", "peanuts", "almond", "walnut", "cashew", "hazelnut", "pistachio"),
+        "đậu phộng",
+        ("đậu phộng", "lạc", "peanut", "peanuts", "hạt", "nut", "nuts"),
+        ("đậu phộng", "lạc", "bơ đậu phộng", "peanut", "peanuts", "cacahuète", "cacahuètes", "cacahuete",
+         "arachide", "groundnut", "groundnuts"),
+    ),
+    (
+        "các loại hạt cây",
+        ("hạt", "nut", "nuts", "tree nut", "hạnh nhân", "óc chó", "hạt điều", "hạt dẻ", "almond", "walnut",
+         "cashew", "hazelnut", "pistachio"),
+        ("hạnh nhân", "óc chó", "hạt điều", "hạt dẻ", "hạt dẻ cười", "macca", "almond", "almonds", "walnut",
+         "walnuts", "cashew", "cashews", "hazelnut", "hazelnuts", "noisette", "noisettes", "pistachio",
+         "pistachios", "pecan", "pecans", "macadamia"),
     ),
     (
         "sữa",
         ("sữa", "sữa bò", "lactose", "dairy", "bơ sữa", "phô mai", "milk"),
-        ("sữa", "sữa chua", "phô mai", "bơ sữa", "kem tươi", "váng sữa", "cheese", "butter", "whey", "yogurt",
-         "milk", "cream"),
+        ("sữa", "sữa chua", "phô mai", "bơ sữa", "kem tươi", "váng sữa", "cheese", "cheddar", "mozzarella",
+         "parmesan", "parmigiano", "brie", "camembert", "ricotta", "mascarpone", "skyr", "kefir", "butter",
+         "buttermilk", "ghee", "whey", "casein", "lactose", "dairy", "yogurt", "yoghurt", "milk", "cream",
+         "ice cream", "milk chocolate", "fromage", "lait", "yaourt", "beurre", "crème", "creme"),
     ),
     (
         "trứng",
-        ("trứng", "egg"),
-        ("trứng", "hột gà", "hột vịt", "egg", "omelet", "omelette", "mayonnaise"),
+        ("trứng", "egg", "eggs"),
+        ("trứng", "hột gà", "hột vịt", "egg", "eggs", "omelet", "omelette", "mayonnaise", "mayo", "aioli",
+         "meringue", "custard", "carbonara", "quiche", "ravioli", "brioche", "waffle", "waffles", "oeuf", "oeufs"),
     ),
     (
         "gluten",
         ("gluten", "lúa mì", "bột mì", "wheat"),
         ("bánh mì", "bánh mỳ", "bột mì", "lúa mì", "mì tôm", "mì gói", "mì ăn liền", "mì sợi", "mì ý", "pasta",
-         "spaghetti", "wheat", "bread", "gluten"),
+         "spaghetti", "macaroni", "penne", "lasagna", "noodle", "noodles", "ramen", "udon", "pizza", "baguette",
+         "croissant", "brioche", "toast", "sourdough", "cracker", "crackers", "cookie", "cookies", "biscuit",
+         "biscuits", "wafer", "waffle", "waffles", "pretzel", "pretzels", "muesli", "granola", "flour", "wheat",
+         "bread", "seitan", "couscous", "bulgur", "semolina", "gluten", "farine", "blé", "pains", "pain"),
     ),
     (
         "đậu nành",
         ("đậu nành", "đậu tương", "soy", "soya"),
         ("đậu nành", "đậu tương", "đậu phụ", "đậu hũ", "tàu hũ", "tào phớ", "sữa đậu nành", "nước tương",
-         "xì dầu", "tofu", "soy", "edamame", "miso"),
+         "xì dầu", "tofu", "soy", "soya", "soybean", "soybeans", "soy sauce", "sojasaus", "sauce soja",
+         "soja", "tamari", "tempeh", "teriyaki", "edamame", "miso"),
     ),
     (
         "ăn chay",
@@ -252,6 +269,27 @@ _ALLERGEN_GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         _PORK_FOODS,
     ),
 )
+
+# Các cụm dễ gây nhầm nhóm (vd. "sữa đậu nành", "almond milk", "peanut butter" không phải sữa bò; "pasta sauce" là sốt cà chua).
+_GROUP_FOOD_NEGATIONS: dict[str, tuple[str, ...]] = {
+    "sữa": (
+        "sữa đậu nành", "sữa dừa", "sữa hạnh nhân", "sữa yến mạch", "sữa óc chó", "sữa gạo", "sữa hạt",
+        "soy milk", "soymilk", "almond milk", "almondmilk", "coconut milk", "oat milk", "oatmilk",
+        "rice milk", "cashew milk", "plant milk", "non dairy", "dairy free", "lactose free",
+        "peanut butter", "almond butter", "cashew butter", "hazelnut butter", "nut butter", "seed butter",
+        "cocoa butter", "shea butter", "bơ đậu phộng", "bơ hạnh nhân", "bơ hạt điều", "bơ ca cao",
+        "cream of tartar", "coconut cream",
+    ),
+    "gluten": (
+        "gluten free", "sans gluten", "không gluten", "pasta sauce", "almond flour", "coconut flour",
+        "rice flour", "oat flour",
+    ),
+}
+# Cụm phủ định toàn món: nếu tên món khẳng định không chứa nhóm này thì bỏ qua cả nhóm (vd. "Gluten Free Crackers").
+_WHOLE_FOOD_NEGATIONS: dict[str, tuple[str, ...]] = {
+    "sữa": ("dairy free", "lactose free", "non dairy", "không sữa"),
+    "gluten": ("gluten free", "sans gluten", "không gluten"),
+}
 
 # Từ đệm bỏ khi tách cụm người dùng tự gõ (so theo bản đã bỏ dấu).
 _IGNORE_CUSTOM_WORDS = frozenset({"di", "ung", "kieng", "khong", "an", "uong", "tranh", "han", "che", "cac", "mon",
@@ -296,11 +334,25 @@ def _exact(a: str, b: str) -> bool:
 # Từ khoá món mặn / chế biến sẵn, khớp theo từ hoặc cụm nguyên vẹn, GIỮ dấu (cùng cách với dietary_allergen_warnings).
 # "muối" phủ cả "dưa muối", "cá muối", "rang muối", "muối ớt"; "mắm" phủ "nước mắm", "mắm tôm", "mắm nêm".
 _SALTY_PROCESSED_HINTS = (
+    # Tiếng Việt
     "muối", "mắm", "mặn", "xúc xích", "lạp xưởng", "lạp xường", "thịt nguội", "mì ăn liền", "mì tôm", "mì gói",
     "chả lụa", "giò lụa", "cá khô", "mực khô", "tôm khô", "khô bò", "khô gà", "khô mực",
+    # Tiếng Anh / Quốc tế (thực phẩm chế biến sẵn / ướp muối / đóng gói độ mặn cao)
+    "salted", "salt", "sea salt", "cured", "brined", "smoked", "pickled", "jerky", "bacon", "ham", "sausage",
+    "sausages", "salami", "pepperoni", "bologna", "frankfurter", "hot dog", "prosciutto", "pastrami",
+    "corned beef", "soy sauce", "sojasaus", "sauce soja", "fish sauce", "teriyaki", "ketchup", "mustard",
+    "mayonnaise", "pesto", "gravy", "sriracha", "bbq sauce", "barbecue sauce", "dressing", "seasoning",
+    "bouillon", "cheese", "cheddar", "parmesan", "parmigiano", "feta", "pizza", "crackers", "cracker",
+    "pretzel", "pretzels", "chips", "crisps", "ramen", "buldak", "instant noodle", "instant noodles",
+    "sandwich", "biscuit", "biscuits", "olives",
 )
-# Cụm phủ định: các từ thuộc cụm này không được tính khi khớp từ khoá mặn ("cơm, không muối" không phải món mặn).
-_SALT_NEGATIONS = ("không muối", "ít muối", "giảm muối", "không mặn", "ít mặn", "nhạt")
+# Cụm phủ định: các từ thuộc cụm này không được tính khi khớp từ khoá mặn ("cơm, không muối", "unsalted", "low sodium").
+_SALT_NEGATIONS = (
+    "không muối", "ít muối", "giảm muối", "không mặn", "ít mặn", "nhạt",
+    "unsalted", "no salt", "no added salt", "no salt added", "without salt", "without added salt",
+    "low sodium", "reduced sodium", "less sodium", "sodium free", "low salt", "less salt", "salt free",
+    "cottage cheese", "cream cheese", "ricotta", "mascarpone", "no cheese",
+)
 
 
 def _is_salty_food(food_name: str) -> bool:
@@ -335,16 +387,18 @@ def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iter
         return []
 
     declared_tokens = _vn_tokens(restriction_text)
-    # Nhóm được kích hoạt: (từ khoá phía món, chữ người dùng đã gõ để hiển thị)
-    active: list[tuple[tuple[str, ...], str]] = []
-    for _label, declared_kws, food_kws in _ALLERGEN_GROUPS:
+    # Nhóm được kích hoạt: (nhãn nhóm, từ khoá phía món, chữ người dùng đã gõ để hiển thị)
+    active: list[tuple[str, tuple[str, ...], str]] = []
+    for label, declared_kws, food_kws in _ALLERGEN_GROUPS:
         for kw in declared_kws:
             kw_tokens = _vn_tokens(kw)
             pos = _find_seq(declared_tokens, kw_tokens, _declared_word_matches)
             if pos >= 0:
-                active.append((food_kws, " ".join(declared_tokens[pos:pos + len(kw_tokens)])))
+                active.append((label, food_kws, " ".join(declared_tokens[pos:pos + len(kw_tokens)])))
                 break
 
+    active_declared_seqs = {_vn_tokens(declared_shown)[0] if len(_vn_tokens(declared_shown)) == 1 else declared_shown: label
+                            for label, _, declared_shown in active}
     # Cụm người dùng tự gõ (tách theo , ; / xuống dòng), bỏ từ đệm.
     custom: list[tuple[list[str], bool]] = []  # (các từ, có dấu hay không)
     for raw_part in re.split(r"[,;/\n]+", restriction_text):
@@ -354,16 +408,31 @@ def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iter
         marked = any(_has_marks(t) for t in tokens)
         if not marked and len(" ".join(tokens)) <= _SHORT_PLAIN_PHRASE_MAX:
             continue  # chỉ dùng để tìm nhóm (đã xét ở trên)
+        # Nếu cụm tự gõ trùng đúng với từ đã kích hoạt nhóm chuẩn, không đối chiếu lại ở custom để giữ _GROUP_FOOD_NEGATIONS
+        if " ".join(tokens) in active_declared_seqs:
+            continue
         custom.append((tokens, marked))
 
     hits: list[tuple[str, str, str]] = []  # (tên món, từ đã khớp trong tên món, điều người dùng khai)
     for food_name in dict.fromkeys(foods):
         food_tokens = _vn_tokens(food_name)
         hit: tuple[str, str] | None = None
-        for food_kws, declared_shown in active:
+        for label, food_kws, declared_shown in active:
+            if any(_find_seq(food_tokens, _vn_tokens(wn), _exact) >= 0 for wn in _WHOLE_FOOD_NEGATIONS.get(label, ())):
+                continue
+            negated: set[int] = set()
+            for neg in _GROUP_FOOD_NEGATIONS.get(label, ()):
+                neg_tokens = _vn_tokens(neg)
+                n_len = len(neg_tokens)
+                for i in range(len(food_tokens) - n_len + 1):
+                    if food_tokens[i:i + n_len] == neg_tokens:
+                        negated.update(range(i, i + n_len))
             for fk in food_kws:
                 fk_tokens = _vn_tokens(fk)
                 pos = _find_seq(food_tokens, fk_tokens, _exact)
+                while pos >= 0 and negated.intersection(range(pos, pos + len(fk_tokens))):
+                    sub = _find_seq(food_tokens[pos + 1:], fk_tokens, _exact)
+                    pos = (pos + 1 + sub) if sub >= 0 else -1
                 if pos >= 0:
                     hit = (" ".join(food_tokens[pos:pos + len(fk_tokens)]), declared_shown)
                     break
