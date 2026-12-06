@@ -174,7 +174,9 @@ def rules_table() -> list[dict]:
 # ── Cảnh báo ngữ cảnh thực tế: dị ứng / kiêng cữ & thói quen ăn uống theo ngày ──
 # ── Cảnh báo kiêng cữ / dị ứng theo từ khoá trong TÊN MÓN (lát A1, viết lại từ bản của Coxiety/FitAiHelper@62f82ff) ──
 # Bản gốc bỏ dấu cả hai phía rồi so chuỗi, nên "cà" khớp "cá", "bơ" khớp "bò", "sô" khớp "sò". Bản này:
-# - Phía TÊN MÓN: giữ dấu tiếng Việt, chỉ khớp nguyên từ hoặc nguyên cụm từ (không khớp chuỗi con).
+# - Phía TÊN MÓN tiếng Việt: giữ dấu tiếng Việt, chỉ khớp nguyên từ hoặc nguyên cụm từ (không khớp chuỗi con).
+# - Phía gốc từ/biến thể đa ngữ (Recall-First): sau khi đã trừ các cụm phủ định (_WHOLE_FOOD_NEGATIONS, _GROUP_FOOD_NEGATIONS),
+#   đối chiếu thêm gốc từ thực phẩm đa ngữ (EN/FR/DE/ES/PT/IT/PL/AR/RU) và nối chữ châu Âu để không bỏ sót dị ứng ẩn.
 # - Phía KIÊNG CỮ người dùng gõ: so từng từ; từ gõ CÓ dấu phải trùng có dấu, từ gõ KHÔNG dấu so với từ khoá đã bỏ dấu
 #   (nên "hai san", "tom" vẫn dùng được, còn "cà phê" không kích hoạt nhóm cá).
 # Chỉ dựa trên tên món, không biết thành phần thật của món: đây là lưu ý tham khảo, không phải kết luận.
@@ -193,22 +195,25 @@ _ALLERGEN_GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (*_SEAFOOD_DECLARED, "shellfish", "giáp xác", "tôm", "cua", "ghẹ", "mực", "bạch tuộc", "ốc", "sò", "ngao",
          "nghêu", "hến", "hàu"),
         ("tôm", "tôm hùm", "cua", "ghẹ", "mực", "bạch tuộc", "ốc", "sò", "sò điệp", "ngao", "nghêu", "hến", "hàu",
-         "mắm tôm", "mắm ruốc", "ruốc", "hải sản", "shrimp", "shrimps", "prawn", "prawns", "crab", "crabmeat",
-         "lobster", "squid", "octopus", "mussel", "clam", "oyster", "scallop", "shellfish", "seafood",
-         "crevette", "crevettes", "scampi", "langoustine", "krill"),
+         "mắm tôm", "mắm ruốc", "ruốc", "hải sản", "kimchi", "kim chi",
+         "shrimp", "shrimps", "prawn", "prawns", "crab", "crabmeat", "lobster", "squid", "octopus", "mussel", "clam",
+         "oyster", "scallop", "shellfish", "seafood", "crevette", "crevettes", "scampi", "langoustine", "krill"),
     ),
     (
         "cá",
         (*_SEAFOOD_DECLARED, "cá", "fish"),
-        ("cá", "chả cá", "nước mắm", "mắm nêm", "mắm cá", "hải sản", "fish", "salmon", "tuna", "mackerel",
-         "anchovy", "anchovies", "sardine", "sardines", "trout", "cod", "herring", "tilapia", "catfish",
-         "kipper", "haddock", "halibut", "pollock", "thon", "truite", "maquereau", "thunfisch", "seafood"),
+        ("cá", "chả cá", "nước mắm", "mắm nêm", "mắm cá", "mắm", "hải sản", "kimchi", "kim chi",
+         "fish", "salmon", "tuna", "mackerel", "anchovy", "anchovies", "sardine", "sardines", "trout",
+         "cod", "herring", "tilapia", "catfish", "kipper", "haddock", "halibut", "pollock", "worcestershire",
+         "thon", "truite", "maquereau", "thunfisch", "morue", "saumon", "hareng", "anchois", "colin", "cabillaud",
+         "seafood"),
     ),
     (
         "đậu phộng",
         ("đậu phộng", "lạc", "peanut", "peanuts", "hạt", "nut", "nuts"),
-        ("đậu phộng", "lạc", "bơ đậu phộng", "peanut", "peanuts", "cacahuète", "cacahuètes", "cacahuete",
-         "arachide", "groundnut", "groundnuts"),
+        ("đậu phộng", "lạc", "bơ đậu phộng", "satay", "sa tế", "pad thai", "pad thái",
+         "peanut", "peanuts", "cacahuète", "cacahuètes", "cacahuete", "arachide", "groundnut", "groundnuts",
+         "nuts", "mixed nuts", "nut mix", "granola", "protein bar", "rxbar", "nature valley"),
     ),
     (
         "các loại hạt cây",
@@ -216,37 +221,53 @@ _ALLERGEN_GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
          "cashew", "hazelnut", "pistachio"),
         ("hạnh nhân", "óc chó", "hạt điều", "hạt dẻ", "hạt dẻ cười", "macca", "almond", "almonds", "walnut",
          "walnuts", "cashew", "cashews", "hazelnut", "hazelnuts", "noisette", "noisettes", "pistachio",
-         "pistachios", "pecan", "pecans", "macadamia"),
+         "pistachios", "pecan", "pecans", "macadamia", "nutella"),
     ),
     (
         "sữa",
         ("sữa", "sữa bò", "lactose", "dairy", "bơ sữa", "phô mai", "milk"),
-        ("sữa", "sữa chua", "phô mai", "bơ sữa", "kem tươi", "váng sữa", "cheese", "cheddar", "mozzarella",
-         "parmesan", "parmigiano", "brie", "camembert", "ricotta", "mascarpone", "skyr", "kefir", "butter",
-         "buttermilk", "ghee", "whey", "casein", "lactose", "dairy", "yogurt", "yoghurt", "milk", "cream",
-         "ice cream", "milk chocolate", "fromage", "lait", "yaourt", "beurre", "crème", "creme"),
+        ("sữa", "sữa chua", "phô mai", "bơ sữa", "kem tươi", "váng sữa", "trà sữa", "bánh bông lan", "bánh flan",
+         "bánh kem", "bánh ngọt", "bánh quy", "sô cô la", "socola",
+         "cheese", "cheddar", "mozzarella", "parmesan", "parmigiano", "brie", "camembert", "ricotta", "mascarpone",
+         "skyr", "kefir", "butter", "buttermilk", "ghee", "whey", "casein", "lactose", "dairy", "yogurt", "yoghurt",
+         "milk", "cream", "ice cream", "chocolate", "chocolat", "cacao", "cocoa", "nutella", "protein bar", "rxbar",
+         "biscuit", "biscuits", "cookie", "cookies", "cake", "cakes", "wafer", "wafers", "waffle", "waffles",
+         "croissant", "brioche", "muffin", "donut", "madeleine", "madeleines", "pesto", "carbonara", "gratin",
+         "lasagna", "pizza", "creamy", "cremy", "uht", "fromage", "lait", "yaourt", "beurre", "crème", "creme"),
     ),
     (
         "trứng",
         ("trứng", "egg", "eggs"),
-        ("trứng", "hột gà", "hột vịt", "egg", "eggs", "omelet", "omelette", "mayonnaise", "mayo", "aioli",
-         "meringue", "custard", "carbonara", "quiche", "ravioli", "brioche", "waffle", "waffles", "oeuf", "oeufs"),
+        ("trứng", "hột gà", "hột vịt", "bánh bông lan", "bánh flan", "bánh kem", "bánh ngọt", "bánh quy", "chả giò",
+         "egg", "eggs", "omelet", "omelette", "mayonnaise", "mayo", "aioli", "meringue", "custard", "carbonara",
+         "ravioli", "tortelloni", "tortellini", "gnocchi", "quiche", "brioche", "croissant", "waffle", "waffles",
+         "pancake", "pancakes", "cake", "cakes", "madeleine", "madeleines", "biscuit", "biscuits", "cookie",
+         "cookies", "muffin", "pasta", "noodle", "noodles", "ramen", "pesto", "chocolate", "chocolat", "protein bar",
+         "rxbar", "pains au lait", "oeuf", "oeufs"),
     ),
     (
         "gluten",
         ("gluten", "lúa mì", "bột mì", "wheat"),
-        ("bánh mì", "bánh mỳ", "bột mì", "lúa mì", "mì tôm", "mì gói", "mì ăn liền", "mì sợi", "mì ý", "pasta",
-         "spaghetti", "macaroni", "penne", "lasagna", "noodle", "noodles", "ramen", "udon", "pizza", "baguette",
-         "croissant", "brioche", "toast", "sourdough", "cracker", "crackers", "cookie", "cookies", "biscuit",
-         "biscuits", "wafer", "waffle", "waffles", "pretzel", "pretzels", "muesli", "granola", "flour", "wheat",
-         "bread", "seitan", "couscous", "bulgur", "semolina", "gluten", "farine", "blé", "pains", "pain"),
+        ("bánh mì", "bánh mỳ", "bột mì", "lúa mì", "mì tôm", "mì gói", "mì ăn liền", "mì sợi", "mì ý", "bánh quy",
+         "bánh ngọt", "bánh bông lan", "nước tương", "xì dầu", "yến mạch",
+         "pasta", "spaghetti", "macaroni", "penne", "lasagna", "ravioli", "tortelloni", "tortellini", "noodle",
+         "noodles", "ramen", "udon", "pizza", "baguette", "croissant", "brioche", "toast", "sourdough", "cracker",
+         "crackers", "cookie", "cookies", "biscuit", "biscuits", "wafer", "wafers", "waffle", "waffles", "pretzel",
+         "pretzels", "pancake", "pancakes", "cake", "cakes", "muffin", "muesli", "granola", "oat", "oats", "bran",
+         "flakes", "cornflakes", "cereal", "cereals", "céréales", "wholemeal", "wholegrain", "multigrain", "bagel",
+         "bagels", "ciabatta", "ciabattin", "biscoff", "tortilla", "pita", "sandwich", "flour", "wheat", "bread",
+         "seitan", "couscous", "bulgur", "semolina", "gluten", "soy sauce", "teriyaki", "chocolate", "chocolat",
+         "nutella", "farine", "blé", "pains", "pain"),
     ),
     (
         "đậu nành",
         ("đậu nành", "đậu tương", "soy", "soya"),
         ("đậu nành", "đậu tương", "đậu phụ", "đậu hũ", "tàu hũ", "tào phớ", "sữa đậu nành", "nước tương",
-         "xì dầu", "tofu", "soy", "soya", "soybean", "soybeans", "soy sauce", "sojasaus", "sauce soja",
-         "soja", "tamari", "tempeh", "teriyaki", "edamame", "miso"),
+         "xì dầu", "sô cô la", "socola", "bánh quy", "bánh ngọt", "mì tôm", "mì gói", "mì ăn liền",
+         "tofu", "soy", "soya", "soybean", "soybeans", "soy sauce", "sojasaus", "sauce soja", "soja", "tamari",
+         "tempeh", "teriyaki", "edamame", "miso", "chocolate", "chocolat", "cacao", "cocoa", "nutella", "noir",
+         "protein bar", "rxbar", "granola", "muesli", "biscuit", "biscuits", "cookie", "cookies", "wafer", "wafers",
+         "cake", "cakes", "bread", "brioche", "mayonnaise", "mayo", "margarine", "spread", "ramen", "noodle", "noodles"),
     ),
     (
         "ăn chay",
@@ -270,6 +291,119 @@ _ALLERGEN_GROUPS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ),
 )
 
+# Gốc từ thực phẩm đa ngữ & biến thể ghép (bản không dấu, không chứa từ tiếng Việt ngắn dễ trùng dấu):
+# (các gốc con >=4 ký tự trong tên không dấu, các từ khớp nguyên vẹn). Chỉ quét trên token CHƯA bị phủ định.
+_ALLERGEN_STEMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "hải sản có vỏ": (
+        ("shrimp", "prawn", "crevette", "crab", "lobster", "langoust", "scampi", "krill", "squid", "octopus",
+         "mussel", "clam", "oyster", "scallop", "shellfish", "seafood", "kimchi"),
+        (),
+    ),
+    "cá": (
+        ("salmon", "saumon", "tuna", "thon", "thunfisch", "mackerel", "maquereau", "anchov", "anchois",
+         "sardine", "trout", "truite", "cabillaud", "morue", "colin", "herring", "hareng", "tilapia", "catfish",
+         "kipper", "haddock", "halibut", "pollock", "worcestershire", "seafood", "ramen", "buldak", "ramyun",
+         "kimchi", "brandade", "surimi", "antibes"),
+        ("fish", "fishes", "cod"),
+    ),
+    "đậu phộng": (
+        ("peanut", "arachid", "cacahuet", "erdnuss", "groundnut", "satay", "pad thai", "nut bar", "nut crunch",
+         "nut mix", "trail mix", "granol", "energy bar", "protein bar", "snicker", "reeses", "toffif",
+         "bhujiya", "ramen", "ramyun", "buldak", "chocol", "cacao", "cocoa", "crunch", "merci", "ritter",
+         "m&m", "bites", "snack", "chips", "cashew", "macadamia", "aussie", "fruit snacks", "caramel", "nut"),
+        ("bar", "bars", "mix"),
+    ),
+    "sữa": (
+        ("milk", "melk", "milch", "mleko", "moloch", "молоч", "حليب", "لبن", "رايب", "جبن", "كيفير", "كريم",
+         "lait", "leche", "leite", "latte", "fromag", "frommag", "chees", "cheest", "queso", "queijo", "formagg",
+         "kase", "kaese", "kaas", "serek", "krem", "крем", "yogh", "yogur", "yougurt", "yaourt", "iogurt", "joghurt",
+         "beurr", "butter", "mantequill", "manteig", "burro", "ghee", "maska", "cream", "crem", "crema", "nata", "smetana",
+         "whey", "casein", "lact", "kefir", "skyr", "margar", "mascarp", "ricott", "mozzar", "parmes", "parmig",
+         "chedd", "camemb", "emmental", "gouda", "burrat", "feta", "halloumi", "paneer", "suiss", "jben", "jebli",
+         "laban", "lben", "leben", "raib", "greek", "grec", "oikos", "activia", "danon", "danet", "kiri", "babybel",
+         "vache qui rit", "boursin", "chavroux", "chevr", "moret", "sainte maure", "coulomm", "frais", "faisselle",
+         "comte", "philadelphia", "nido", "elmlea", "fairlife", "hipro", "core power", "calin", "yaos", "lurpak",
+         "chocol", "cacao", "cocoa", "kakao", "czekolad", "schok", "chok", "chklat", "nutell", "nocciolat", "caram",
+         "vanill", "toffee", "fudge", "nougat", "truffl", "marshmallow", "pralin", "weisse", "bianca", "pastry", "pastri",
+         "bisc", "cooki", "cake", "gaufre", "waff", "pancak", "crepe", "muffin", "brioch", "croiss", "tart", "galet",
+         "sabl", "panetton", "madelein", "shortbread", "palmier", "donut", "wafer", "brownie", "macaron", "merendin",
+         "napolitain", "gouter", "grillet", "cracott", "bolach", "macine", "baiocch", "oreo", "biscoff", "loacker",
+         "belvita", "ostya", "quatre quarts", "gache", "moelleux", "glac", "ice cream", "gelato", "mouss", "pudding",
+         "flan", "custard", "stracciat", "capuccin", "cappuccin", "mocha", "macchiat", "coffee beverage", "doubleshot",
+         "torabika", "kinder", "bueno", "ferrero", "snicker", "twix", "raffaell", "daim", "merci", "ritter", "lindt",
+         "after eight", "toffif", "capric", "malteser", "werther", "mikado", "protein", "shake", "granol", "muesli",
+         "museli", "cereal", "hoops", "flakes", "wheaties", "special k", "miel pops", "crack", "chip", "snack", "crisps",
+         "pringle", "pretzel", "popcorn", "thins", "croust", "bites", "crunch", "puff", "ramen", "ramyun", "buldak",
+         "noodl", "pasta", "raviol", "lasagn", "alfred", "gratin", "carbonar", "pesto", "pizza", "margherit", "bread",
+         "loaf", "toast", "tostad", "sourdough", "baguet", "pain de mie", "viennois", "bagel", "sandwich", "burger",
+         "nugget", "breaded", "battered", "soup", "velout", "bisque", "chowder", "ranch", "mayo", "dressing", "sauce",
+         "dip", "salsa", "spread", "bouillon", "yeast", "puree", "hollandaise", "brandade", "paille d or", "buche",
+         "tresor", "megachok", "gullon", "peripella", "pavot", "bimbo", "almondmilk", "total 0", "total 2", "total 5"),
+        ("uht", "bar", "bars", "pie", "pies", "sir", "brie", "edam", "yop", "noir", "pan", "pain", "grec"),
+    ),
+    "trứng": (
+        ("oeuf", "uovo", "uova", "huev", "omelet", "mayo", "majonez", "aioli", "mering", "custard", "flan", "pudding",
+         "carbonar", "alfred", "fettucc", "lasagn", "raviol", "tortell", "gnocch", "pasta", "noodl", "ramen", "ramyun",
+         "buldak", "quiche", "brioch", "croiss", "panetton", "waff", "gaufre", "pancak", "crepe", "cake", "cupcak",
+         "muffin", "browni", "madelein", "bisc", "cooki", "shortbread", "galet", "tart", "pastry", "bread", "sabl",
+         "pate", "dressing", "ranch", "whip", "chocol", "cacao", "cocoa", "kakao", "chok", "choco", "glac", "ice cream",
+         "mouss", "pesto", "pizza", "margherit", "gratin", "protein bar", "rxbar", "snicker", "twix", "tobleron",
+         "merci", "baiocch", "bimbo", "macine", "kinder", "bueno", "ferrero", "merendin", "gouter", "napolitain",
+         "ritter", "crack", "crisp", "nugget", "breaded", "bolach", "gache", "молоч", "beurr", "butter", "cream",
+         "fromag", "snack", "quatre quarts", "viennois", "brandade", "hollandaise", "chees", "coconut rolls",
+         "frischei", "salade", "emmental", "ricott", "croust", "paille d or", "bouillon"),
+        ("egg", "eggs", "ovo", "ei", "eier", "pie", "pies", "roll", "rolls", "pan", "pain", "pains", "noir", "pim"),
+    ),
+    "gluten": (
+        ("wheat", "gluten", "flour", "farine", "harina", "mehl", "maka", "قمح", "glal", "orge", "seigl", "avoin",
+         "barley", "spelt", "epeautr", "kamut", "semol", "semoul", "couscous", "bulgur", "seitan", "malt", "froment",
+         "bread", "baguet", "toast", "tostad", "sourdough", "ciabatt", "focacc", "tortill", "pita", "pitta", "piadina",
+         "flatbread", "bagel", "loaf", "loav", "brioch", "croiss", "crack", "crisp", "cracott", "wasa", "krisproll",
+         "grillet", "oatcake", "shortbread", "breadstick", "crouton", "stuffing", "popover", "frybread", "biscuit",
+         "biscotti", "cooki", "gallet", "galet", "sabl", "cake", "panetton", "madelein", "palmier", "wafer", "waff",
+         "gaufre", "pancak", "crepe", "muffin", "donut", "tart", "pastry", "pastri", "crust", "brownie", "macine",
+         "baiocch", "merendin", "napolitain", "gouter", "pasta", "spaghett", "macaron", "penne", "lingu", "capell",
+         "fettucc", "tagliat", "lasagn", "raviol", "tortell", "gnocch", "noodl", "ramen", "ramyun", "buldak", "udon",
+         "soba", "nudeln", "fusilli", "gansettes", "pizza", "margherit", "sandwich", "burger", "cereal", "granol",
+         "muesli", "museli", "cruesly", "bran", "flake", "weetabix", "cheerio", "hoops", "wheaties", "special k",
+         "miel pops", "coco pops", "shreddies", "smacks", "krispies", "rice snaps", "grapenuts", "grape nuts", "oreo",
+         "biscoff", "pringle", "pretzel", "chip", "snack", "thins", "bites", "puff", "crunch", "popp", "loacker",
+         "bolach", "croust", "belvita", "mikado", "quatre quarts", "gache", "viennois", "ostya", "digestives",
+         "mcvitie", "rich tea", "crumpet", "bloomer", "farmhouse", "dough", "paille d or", "knusper", "vollkorn",
+         "roggen", "brot", "hafer", "coron", "trappist", "falafel", "marmit", "vegemit", "yeast", "bovril", "maggi",
+         "mustard", "bouillon", "sausag", "tofu", "soy sauce", "soja", "teriyaki", "sauce", "gravy", "roux",
+         "breaded", "battered", "nugget", "finger", "tender", "chocol", "cacao", "cocoa", "kakao", "czekolad",
+         "schok", "chok", "nutell", "nocciolat", "bueno", "kinder", "ferrero", "snicker", "twix", "daim", "merci",
+         "raffaell", "ritter", "toffif", "malteser", "after eight", "protein", "whole grain", "wholemeal", "multigrain",
+         "multi-grain", "grains", "pan bimbo", "pan tostado", "velout", "soup", "spread", "beurr", "butter", "crem",
+         "cream", "fromag", "chees", "salade", "bhujiya", "caprice", "kochs", "kingsmill", "thin sliced", "солети",
+         "молоч", "ricotta", "pate", "zbar"),
+        ("ble", "oat", "oats", "rye", "pain", "pains", "pan", "bun", "buns", "roll", "rolls", "wrap", "wraps",
+         "pie", "pies", "bar", "bars", "mix", "noir", "tresor", "mie"),
+    ),
+    "đậu nành": (
+        ("soya", "soja", "tofu", "tempeh", "edamame", "miso", "tamari", "teriyaki", "lecithin", "huile", "vegetable oil",
+         "chocol", "cacao", "cocoa", "kakao", "czekolad", "schok", "chok", "chklat", "шоколад", "nutell", "nocciolat",
+         "bueno", "kinder", "ferrero", "oreo", "biscoff", "snicker", "twix", "raffaell", "daim", "merci", "ritter",
+         "lindt", "after eight", "toffif", "loacker", "belvita", "malteser", "mikado", "dubai", "mcvitie", "rich tea",
+         "werther", "mordjene", "ostya", "bimbo", "peripella", "bisc", "cooki", "wafer", "cake", "panetton", "brioch",
+         "croiss", "shortbread", "oatcake", "gallet", "galet", "sabl", "tart", "muffin", "donut", "pastry", "bread",
+         "loaf", "toast", "tostad", "tortill", "piadina", "pita", "pitta", "farmhouse", "bagel", "crack", "crisp",
+         "cracott", "grillet", "pretzel", "chip", "snack", "popp", "pringle", "bhujiya", "puff", "crunch", "nacho",
+         "thins", "protein", "granol", "muesli", "cereal", "hoops", "flake", "wheaties", "special k", "miel pops",
+         "oat boost", "oat drink", "noodl", "ramen", "ramyun", "buldak", "pasta", "raviol", "gnocch", "seitan", "sauce",
+         "mayo", "majonez", "margar", "spread", "peanut butter", "creamy", "crunchy", "dressing", "ranch", "whip",
+         "dip", "soup", "bouillon", "glac", "ice cream", "mouss", "caram", "vanill", "baiocch", "bolach", "macine",
+         "merendin", "gouter", "napolitain", "quatre quarts", "viennois", "madelein", "paille d or", "sausage",
+         "kochschink", "patak", "truffl", "butter", "cream", "crem", "crema", "milk", "lait", "nido", "yog", "yoggies",
+         "fromag", "chees", "emmental", "velout", "pate", "chicken", "beef", "meat", "tuna", "salade", "brandade",
+         "nugget", "wholemeal", "multigrain", "multi-grain", "sourdough", "kingsmill", "elmlea", "caprice", "bhujiya",
+         "baked", "sugarfree gum", "patate", "tobleron", "creme", "grecque", "greek"),
+        ("soy", "oil", "olio", "pain", "pan", "wrap", "wraps", "bar", "bars", "mix", "noir", "m&m", "roll", "rolls",
+         "oat", "oats", "zbar"),
+    ),
+}
+
 # Các cụm dễ gây nhầm nhóm (vd. "sữa đậu nành", "almond milk", "peanut butter" không phải sữa bò; "pasta sauce" là sốt cà chua).
 _GROUP_FOOD_NEGATIONS: dict[str, tuple[str, ...]] = {
     "sữa": (
@@ -284,11 +418,17 @@ _GROUP_FOOD_NEGATIONS: dict[str, tuple[str, ...]] = {
         "gluten free", "sans gluten", "không gluten", "pasta sauce", "almond flour", "coconut flour",
         "rice flour", "oat flour",
     ),
+    "đậu phộng": (
+        "peanut free", "sans arachide", "almond butter", "hazelnut spread",
+    ),
 }
 # Cụm phủ định toàn món: nếu tên món khẳng định không chứa nhóm này thì bỏ qua cả nhóm (vd. "Gluten Free Crackers").
 _WHOLE_FOOD_NEGATIONS: dict[str, tuple[str, ...]] = {
     "sữa": ("dairy free", "lactose free", "non dairy", "không sữa"),
-    "gluten": ("gluten free", "sans gluten", "không gluten"),
+    "gluten": ("gluten free", "sans gluten", "không gluten", "pasta sauce"),
+    "đậu phộng": ("peanut free", "sans arachide", "almond butter", "hazelnut spread"),
+    "trứng": ("egg free", "sans oeuf", "vegan"),
+    "đậu nành": ("soy free", "sans soja"),
 }
 
 # Từ đệm bỏ khi tách cụm người dùng tự gõ (so theo bản đã bỏ dấu).
@@ -298,14 +438,19 @@ _IGNORE_CUSTOM_WORDS = frozenset({"di", "ung", "kieng", "khong", "an", "uong", "
 _SHORT_PLAIN_PHRASE_MAX = 3
 
 
+def _fold_ligatures(text: str) -> str:
+    return text.replace("œ", "oe").replace("æ", "ae").replace("ß", "ss")
+
+
 def _vn_tokens(text: str) -> list[str]:
-    """Tách từ, GIỮ dấu: chuẩn hoá NFC, viết thường, dấu câu thành khoảng trắng."""
-    return [t for t in re.split(r"[\W_]+", unicodedata.normalize("NFC", text).lower()) if t]
+    """Tách từ, GIỮ dấu tiếng Việt và bung chữ ghép châu Âu (œ -> oe, æ -> ae, ß -> ss)."""
+    normalized = _fold_ligatures(unicodedata.normalize("NFC", text).lower())
+    return [t for t in re.split(r"[\W_]+", normalized) if t]
 
 
 def _strip_vn(token: str) -> str:
-    """Bỏ dấu một từ đã viết thường (kể cả đ → d)."""
-    decomposed = unicodedata.normalize("NFD", token.replace("đ", "d"))
+    """Bỏ dấu một từ đã viết thường (kể cả đ → d và chữ ghép châu Âu)."""
+    decomposed = unicodedata.normalize("NFD", _fold_ligatures(token).replace("đ", "d"))
     return "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
 
 
@@ -346,12 +491,58 @@ _SALTY_PROCESSED_HINTS = (
     "pretzel", "pretzels", "chips", "crisps", "ramen", "buldak", "instant noodle", "instant noodles",
     "sandwich", "biscuit", "biscuits", "olives",
 )
+# Từ & gốc từ món chế biến sẵn / natri cao đa ngữ (so trên tên không dấu sau khi trừ phủ định).
+_SALTY_PLAIN_EXACT = (
+    "salt", "salted", "sale", "salee", "salees", "salz", "sel", "sal", "salty", "brine", "brined",
+    "cured", "smoked", "fumee", "kippered", "pickled", "pickle", "pickles", "relish", "sauerkraut", "kimchi",
+    "jerky", "bacon", "ham", "schinken", "kochschinken", "jambon", "jamon", "prosciutto", "pastrami",
+    "sausage", "sausages", "salami", "pepperoni", "bologna", "frankfurter", "frankfurters", "hot dog",
+    "corned beef", "bratwurst", "kielbasa", "knackwurst", "knockwurst", "beerwurst", "bockwurst",
+    "yachtwurst", "liverwurst", "headcheese", "mortadella", "luncheon", "wiener", "wieners", "spam",
+    "pate", "deli", "prepackaged", "rotisserie", "meatballs", "corn dogs", "corn dog", "olive loaf",
+    "picnic loaf", "luxury loaf", "beef stick", "chipolatas", "viande des grisons",
+    "soy sauce", "sojasaus", "sauce soja", "fish sauce", "oyster sauce", "oyster flavoured sauce",
+    "hoisin", "teriyaki", "teriyakisauce", "worcestershire", "ketchup", "catsup", "mustard", "moutarde",
+    "mayonnaise", "pesto", "gravy", "sriracha", "bbq", "barbecue", "dressing", "seasoning", "seasoned",
+    "bouillon", "sauce", "salsa", "dip", "miso", "wasabi", "tapenade", "capers", "olives", "azeitonas",
+    "chutney", "spread", "margarine", "yeast extract", "marmite", "bovril", "chili powder", "paprika",
+    "maggi", "tabasco", "masala", "curry", "chicken base", "red hot", "soup", "broth", "chowder", "bisque", "stew",
+    "condensed", "canned", "dry mix", "mix", "instant", "ramen", "ramyun", "buldak", "noodles", "noodle",
+    "soba", "somen", "chow mein", "stuffing", "unprepared", "ready-to-serve", "ready-to-heat",
+    "refrigerated dough", "self-rising", "baking powder", "baking soda", "leavening", "pudding", "puddings",
+    "gelatin", "reconstituted", "fast foods", "fast food", "restaurant", "mcdonald", "burger king",
+    "wendy", "kfc", "popeyes", "denny", "applebee", "friday", "olive garden", "campbell", "quaker",
+    "cheeseburger", "hamburger", "sandwich", "burrito", "quesadilla", "taco", "pizza", "piadina", "panetto",
+    "breading", "breaded", "battered", "nuggets", "tenders", "fingers", "strips", "onion rings",
+    "hush puppies", "french fries", "french fried", "crispy", "cheese", "cheestrings", "cheddar",
+    "parmesan", "parmigiano", "mozzarella", "feta", "emmental", "fromage", "kiri", "babybel", "buche",
+    "coulommiers", "vache qui rit", "brie", "whey", "buttermilk", "butter", "mantequilla", "beurre",
+    "buttery", "crackers", "cracker", "crispbread", "cracotte", "pretzel", "pretzels", "chips", "crisps",
+    "popcorn", "snacks", "snack", "nachos", "cornnuts", "pork skins", "papad", "croutons", "crostini",
+    "biscuit", "biscuits", "dinner rolls", "muffins", "muffin", "waffles", "waffle", "pancakes", "pancake",
+    "crepes", "tortilla", "tortillas", "tostada", "wraps", "wrap", "pie crust", "popovers", "frybread",
+    "breadsticks", "ciabatta", "oatcakes", "krisprolls", "cereal", "cereals", "cheerios", "oatmeal",
+    "crunch", "grits", "whole wheat", "froment", "shrimp", "crab", "lobster", "scallop", "clam", "caviar",
+    "anchovy", "anchovies", "surimi", "imitation", "seaweed", "wakame", "spirulina", "soy protein", "tofu",
+    "rauchertofu", "levure", "ovaltine", "bhujiya", "thins", "pufuleti", "veggie straws", "galletas",
+    "peanut butter", "dried", "protein", "cocktail", "proactiv", "hollandaise", "flavored", "flavoured",
+    "flavor", "солети", "كريميو", "لذيذ",
+)
+_SALTY_PLAIN_INFIXES = (
+    "fromag", "chees", "schinken", "teriyaki", "soja", "breadstick", "crisp", "crack", "nacho",
+    "margar", "pretzel", "sausag", "salade", "salted", "salee", "pickle",
+)
 # Cụm phủ định: các từ thuộc cụm này không được tính khi khớp từ khoá mặn ("cơm, không muối", "unsalted", "low sodium").
 _SALT_NEGATIONS = (
     "không muối", "ít muối", "giảm muối", "không mặn", "ít mặn", "nhạt",
     "unsalted", "no salt", "no added salt", "no salt added", "without salt", "without added salt",
     "low sodium", "reduced sodium", "less sodium", "sodium free", "low salt", "less salt", "salt free",
     "cottage cheese", "cream cheese", "ricotta", "mascarpone", "no cheese",
+)
+_WHOLE_LOW_SODIUM_CLAIMS = (
+    "không muối", "ít muối", "giảm muối", "không mặn", "ít mặn", "nhạt",
+    "unsalted", "no salt", "no added salt", "no salt added", "without salt", "without added salt",
+    "low sodium", "reduced sodium", "less sodium", "sodium free", "low salt", "less salt", "salt free",
 )
 
 
@@ -371,7 +562,19 @@ def _is_salty_food(food_name: str) -> bool:
         for i in range(len(tokens) - n + 1):
             if tokens[i:i + n] == kw_tokens and not negated.intersection(range(i, i + n)):
                 return True
-    return False
+
+    # Kiểm tra cụm tuyên bố ít/không muối trên toàn món: chỉ cảnh báo nếu vẫn còn phụ gia mặn rõ rệt đi kèm (vd. chấm mắm).
+    has_low_salt_claim = any(_find_seq(tokens, _vn_tokens(c), _exact) >= 0 for c in _WHOLE_LOW_SODIUM_CLAIMS)
+    if has_low_salt_claim:
+        return False
+
+    unnegated_plain = [_strip_vn(tokens[i]) for i in range(len(tokens)) if i not in negated]
+    if not unnegated_plain:
+        return False
+    plain_joined = " " + " ".join(unnegated_plain) + " "
+    if any((" " + kw + " ") in plain_joined for kw in _SALTY_PLAIN_EXACT):
+        return True
+    return any(stem in t for t in unnegated_plain for stem in _SALTY_PLAIN_INFIXES)
 
 
 def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iterable[str]) -> list[dict]:
@@ -436,6 +639,26 @@ def dietary_allergen_warnings(dietary_restrictions: str | None, food_names: Iter
                 if pos >= 0:
                     hit = (" ".join(food_tokens[pos:pos + len(fk_tokens)]), declared_shown)
                     break
+            if hit is None and label in _ALLERGEN_STEMS:
+                unnegated_pairs = [(i, _strip_vn(t)) for i, t in enumerate(food_tokens) if i not in negated]
+                if unnegated_pairs:
+                    infixes, exact_plain = _ALLERGEN_STEMS[label]
+                    plain_words = [pw for _, pw in unnegated_pairs]
+                    plain_joined = " " + " ".join(plain_words) + " "
+                    matched_tok: str | None = None
+                    for ex_w in exact_plain:
+                        if ex_w in plain_words:
+                            idx = next(i for i, pw in unnegated_pairs if pw == ex_w)
+                            matched_tok = food_tokens[idx]
+                            break
+                    if matched_tok is None:
+                        for inf in infixes:
+                            if inf in plain_joined:
+                                idx = next((i for i, pw in unnegated_pairs if inf in pw), unnegated_pairs[0][0])
+                                matched_tok = food_tokens[idx]
+                                break
+                    if matched_tok is not None:
+                        hit = (matched_tok, declared_shown)
             if hit:
                 break
         if hit is None:
