@@ -59,6 +59,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
   const [focus, setFocus] = useState<string>("auto");
   const [plan, setPlan] = useState<DailyWorkoutPlan | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<SelectedEntry[]>([]);
   const [showCatalog, setShowCatalog] = useState(false);
@@ -74,11 +75,16 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
   } | null>(null);
 
   const loadPlan = useCallback(
-    (targetFocus: string) => {
-      setLoading(true);
+    (targetFocus: string, refresh = false) => {
+      if (refresh) {
+        setRefreshing(true);
+        setCompletedSummary(null);
+      } else {
+        setLoading(true);
+      }
       setError("");
       trainingExtrasApi
-        .dailyPlan(targetFocus)
+        .dailyPlan(targetFocus, undefined, refresh)
         .then((res) => {
           setPlan(res);
           setSelected(
@@ -95,7 +101,10 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
           }
           setError(friendlyTrainingError(err, "Không tải được giáo án AI hôm nay."));
         })
-        .finally(() => setLoading(false));
+        .finally(() => {
+          setLoading(false);
+          setRefreshing(false);
+        });
     },
     [onUnauthorized],
   );
@@ -270,6 +279,22 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
             {plan.profile_equipment.length > 0 ? (
               <Text style={styles.metaText}>Thiết bị hồ sơ: {plan.profile_equipment.join(", ")}</Text>
             ) : null}
+            <View style={{ flexDirection: "row", marginTop: 2 }}>
+              <Pressable
+                onPress={() => loadPlan(focus, true)}
+                disabled={loading || refreshing}
+                style={[styles.regenerateBtn, (loading || refreshing) && { opacity: 0.6 }]}
+              >
+                {refreshing ? (
+                  <ActivityIndicator size="small" color={colors.brand} />
+                ) : (
+                  <Ionicons name="refresh-outline" size={14} color={colors.brand} />
+                )}
+                <Text style={styles.regenerateText}>
+                  {refreshing ? "Đang gợi ý lại…" : "Gợi ý lại các bài tập"}
+                </Text>
+              </Pressable>
+            </View>
             {plan.safety_restrictions.length > 0 || plan.health_warnings.length > 0 ? (
               <View style={styles.warnBox}>
                 <Text style={styles.warnTitle}>Lưu ý an toàn cá nhân hóa</Text>
@@ -300,7 +325,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
             <Text style={styles.sectionTitle}>Bài tập hôm nay ({selected.length})</Text>
             <View style={{ flexDirection: "row", gap: 6 }}>
               <Pressable onPress={handleResetToAi} style={styles.smallGhostBtn}>
-                <Text style={styles.smallGhostText}>Gợi ý AI</Text>
+                <Text style={styles.smallGhostText}>Đặt lại</Text>
               </Pressable>
               <Pressable onPress={() => setShowCatalog((v) => !v)} style={styles.smallDarkBtn}>
                 <Text style={styles.smallDarkText}>{showCatalog ? "Đóng thư viện" : "+ Thêm bài tập"}</Text>
@@ -506,6 +531,22 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 11,
     color: colors.muted,
+  },
+  regenerateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.brand,
+    backgroundColor: extraPalette.pureWhite,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  regenerateText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.brand,
   },
   warnBox: {
     marginTop: 4,

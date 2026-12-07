@@ -666,6 +666,7 @@ async def build_daily_plan_for_user(
     *,
     focus: str = "auto",
     equipment_text: str | None = None,
+    refresh: bool = False,
 ) -> dict:
     from services.training.ai_planner import enhance_daily_plan_with_ai
 
@@ -679,4 +680,5 @@ async def build_daily_plan_for_user(
         base_plan,
         focus=focus,
         extra_equipment=extra,
+        refresh=refresh,
     )

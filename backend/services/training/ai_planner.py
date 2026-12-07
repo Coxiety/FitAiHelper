@@ -22,12 +22,13 @@ from datetime import timedelta
 from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import settings
 from models.profile import UserProfile
-from models.training_progress import MUSCLE_GROUP_LABELS, WorkoutLog
+from models.training_progress import DailyWorkoutPlan, MUSCLE_GROUP_LABELS, WorkoutLog
 from services import meals as meal_service
 from services.ai_agents.llm_factory import build_chat_llm, message_text
 from services.health_rules import declared_conditions
@@ -61,10 +62,25 @@ _SYSTEM_PROMPT = (
     "   - Nếu hôm nay chưa ăn hoặc mới nạp dưới ~35% mục tiêu calo (hoặc có bệnh chuyển hoá/tim mạch): ưu tiên 3 bài cường độ `light`, số set 2, nhắc giữ nhịp vừa phải và ăn nhẹ nếu đói.\n"
     "   - Nếu đã nạp dư calo hoặc nhiều carb/mặn so với mục tiêu: ưu tiên cân bằng toàn thân hoặc cardio ít xung lực (nếu có trong safe_pool), giữ nhịp đều.\n"
     "   - Nếu hôm nay đủ đạm và mục tiêu tăng cơ: ưu tiên bài sức mạnh cho nhóm cơ CHƯA tập dày trong 2 ngày qua.\n"
+    "   - Nếu `refresh_requested` là true: đánh giá lại theo bữa ăn/buổi tập mới nhất và ưu tiên đổi 1–2 bài so với `previous_exercise_ids` nếu `safe_pool` đủ đa dạng.\n"
     "3. Trường `rationale` (1–2 câu tiếng Việt tự nhiên, tối đa 220 ký tự) phải nêu rõ căn cứ từ chỉ số/bữa ăn hôm nay; "
     "KHÔNG hứa giảm cân, KHÔNG nêu số kcal đốt, KHÔNG chẩn đoán bệnh.\n"
     "4. Trả về DUY NHẤT một JSON hợp lệ:\n"
     '{"intensity": "light|moderate", "exercises": [{"id": "exercise_id", "sets": 3}], "rationale": "..."}'
+)
+
+_PERSISTED_PLAN_KEYS = (
+    "focus",
+    "recommended_level",
+    "recommended_exercise_count",
+    "recommended_sets_per_exercise",
+    "recommended_duration_min",
+    "recommended_intensity",
+    "rationale",
+    "primary_muscles",
+    "secondary_muscles",
+    "recommended_exercises",
+    "ai_generated",
 )
 
 
@@ -287,6 +303,26 @@ def _apply_validated_selection(
     return updated
 
 
+def _extract_persisted_payload(plan: dict[str, Any]) -> dict[str, Any]:
+    return {key: plan[key] for key in _PERSISTED_PLAN_KEYS if key in plan}
+
+
+def _restore_persisted_plan(
+    base_plan: dict[str, Any],
+    saved_payload: dict[str, Any],
+    nutrition_ctx: dict[str, Any],
+) -> dict[str, Any] | None:
+    rec_exs = saved_payload.get("recommended_exercises")
+    if not isinstance(rec_exs, list) or not rec_exs:
+        return None
+    restored = dict(base_plan)
+    for key in _PERSISTED_PLAN_KEYS:
+        if key in saved_payload:
+            restored[key] = saved_payload[key]
+    restored["nutrition_context"] = nutrition_ctx
+    return restored
+
+
 async def enhance_daily_plan_with_ai(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -295,22 +331,36 @@ async def enhance_daily_plan_with_ai(
     *,
     focus: str = "auto",
     extra_equipment: list[str] | tuple[str, ...] = (),
+    refresh: bool = False,
 ) -> dict[str, Any]:
-    """Dùng LLM chọn & tinh chỉnh lịch tập hôm nay trên tập bài an toàn dựa trên chỉ số & bữa ăn."""
-    context_payload, nutrition_ctx, sig_hash = await _gather_context(db, user_id, profile, focus)
+    """Dùng LLM chọn & tinh chỉnh lịch tập hôm nay trên tập bài an toàn dựa trên chỉ số & bữa ăn.
+
+    Kế hoạch hợp lệ được lưu theo (user_id, plan_date, focus) trong PostgreSQL để giữ nguyên
+    trong suốt ngày hiện tại khi người dùng rời/quay lại trang; chỉ gọi LLM tạo lại khi
+    sang ngày mới hoặc người dùng chủ động truyền `refresh=True`.
+    """
+    context_payload, nutrition_ctx, _sig_hash = await _gather_context(db, user_id, profile, focus)
     result_fallback = dict(base_plan)
     result_fallback["ai_generated"] = False
     result_fallback["nutrition_context"] = nutrition_ctx
 
+    today = meal_service.today_vn()
+    saved_row: DailyWorkoutPlan | None = None
+    if not extra_equipment:
+        saved_row = await db.scalar(
+            select(DailyWorkoutPlan).where(
+                DailyWorkoutPlan.user_id == user_id,
+                DailyWorkoutPlan.plan_date == today,
+                DailyWorkoutPlan.focus == focus,
+            )
+        )
+        if not refresh and saved_row is not None:
+            restored = _restore_persisted_plan(base_plan, saved_row.plan_payload or {}, nutrition_ctx)
+            if restored is not None:
+                return restored
+
     if not has_llm_credentials():
         return result_fallback
-
-    cache_key = (str(user_id), focus, sig_hash)
-    if cache_key in _AI_PLAN_CACHE:
-        _AI_PLAN_CACHE.move_to_end(cache_key)
-        cached = dict(_AI_PLAN_CACHE[cache_key])
-        cached["all_exercises"] = base_plan["all_exercises"]
-        return cached
 
     conditions = declared_conditions(profile.medical_conditions if profile else ())
     stored_eq = list(getattr(profile, "available_equipment", None) or ()) if profile else []
@@ -339,16 +389,24 @@ async def enhance_daily_plan_with_ai(
         }
         for e in pool
     ]
-    user_prompt = json.dumps(
-        {
-            **context_payload,
-            "safe_pool": compact_pool,
-        },
-        ensure_ascii=False,
-    )
+    prompt_body: dict[str, Any] = {
+        **context_payload,
+        "safe_pool": compact_pool,
+    }
+    if refresh and saved_row is not None and isinstance(saved_row.plan_payload, dict):
+        prev_ids = [
+            str(ex.get("id"))
+            for ex in (saved_row.plan_payload.get("recommended_exercises") or [])
+            if isinstance(ex, dict) and ex.get("id")
+        ]
+        if prev_ids:
+            prompt_body["refresh_requested"] = True
+            prompt_body["previous_exercise_ids"] = prev_ids
+
+    user_prompt = json.dumps(prompt_body, ensure_ascii=False)
 
     try:
-        llm = build_chat_llm(temperature=0.2)
+        llm = build_chat_llm(temperature=0.35 if refresh else 0.2, reasoning_effort="none")
         resp = await asyncio.wait_for(
             llm.ainvoke([SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=user_prompt)]),
             timeout=AI_PLANNER_TIMEOUT_SECONDS,
@@ -370,9 +428,26 @@ async def enhance_daily_plan_with_ai(
     if enhanced is None:
         return result_fallback
 
-    cache_entry = dict(enhanced)
-    cache_entry.pop("all_exercises", None)
-    _AI_PLAN_CACHE[cache_key] = cache_entry
-    if len(_AI_PLAN_CACHE) > _CACHE_MAX:
-        _AI_PLAN_CACHE.popitem(last=False)
+    if not extra_equipment:
+        persisted_payload = _extract_persisted_payload(enhanced)
+        upsert_stmt = (
+            pg_insert(DailyWorkoutPlan)
+            .values(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                plan_date=today,
+                focus=focus,
+                plan_payload=persisted_payload,
+            )
+            .on_conflict_do_update(
+                constraint="uq_daily_workout_plans_user_date_focus",
+                set_={
+                    "plan_payload": persisted_payload,
+                    "updated_at": func.clock_timestamp(),
+                },
+            )
+        )
+        await db.execute(upsert_stmt)
+        await db.flush()
+
     return enhanced

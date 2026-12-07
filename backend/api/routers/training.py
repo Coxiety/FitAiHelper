@@ -78,6 +78,7 @@ async def get_recommendation(
 async def get_daily_workout_plan(
     focus: Optional[str] = Query("auto", max_length=30, description="auto | full_body | upper | lower | calisthenics | weights"),
     equipment_text: Optional[str] = Query(None, max_length=200),
+    refresh: bool = Query(False, description="Bỏ qua lịch tập đã lưu hôm nay để AI gợi ý lại theo bữa ăn/trạng thái mới"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -87,6 +88,7 @@ async def get_daily_workout_plan(
         current_user.id,
         focus=(focus or "auto").strip().lower(),
         equipment_text=equipment_text,
+        refresh=refresh,
     )
 
 

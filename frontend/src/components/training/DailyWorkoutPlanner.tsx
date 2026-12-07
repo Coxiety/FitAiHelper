@@ -6,6 +6,7 @@ import {
   Dumbbell,
   Minus,
   Plus,
+  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Sparkles,
@@ -68,6 +69,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
   const [focus, setFocus] = useState<string>("auto");
   const [plan, setPlan] = useState<DailyWorkoutPlan | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<SelectedEntry[]>([]);
   const [showCatalog, setShowCatalog] = useState(false);
@@ -83,11 +85,16 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
   } | null>(null);
 
   const loadPlan = useCallback(
-    (targetFocus: string) => {
-      setLoading(true);
+    (targetFocus: string, refresh = false) => {
+      if (refresh) {
+        setRefreshing(true);
+        setCompletedSummary(null);
+      } else {
+        setLoading(true);
+      }
       setError("");
       trainingExtrasApi
-        .dailyPlan(targetFocus)
+        .dailyPlan(targetFocus, undefined, refresh)
         .then((res) => {
           setPlan(res);
           setSelected(
@@ -104,7 +111,10 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
           }
           setError(friendlyTrainingError(err, "Không tải được giáo án AI hôm nay."));
         })
-        .finally(() => setLoading(false));
+        .finally(() => {
+          setLoading(false);
+          setRefreshing(false);
+        });
     },
     [onUnauthorized]
   );
@@ -290,9 +300,20 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
         <>
           {/* AI Rationale & Safety Banner */}
           <div className="rounded-2xl border border-brand-200/80 bg-brand-50/60 p-4 space-y-2">
-            <div className="flex items-start gap-2.5">
-              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
-              <p className="text-sm text-ink leading-relaxed">{plan.rationale}</p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 flex-1 min-w-[220px]">
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
+                <p className="text-sm text-ink leading-relaxed">{plan.rationale}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => loadPlan(focus, true)}
+                disabled={loading || refreshing}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-brand-300 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 shadow-xs transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+                {refreshing ? "Đang gợi ý lại…" : "Gợi ý lại các bài tập"}
+              </button>
             </div>
             {plan.profile_equipment.length > 0 ? (
               <p className="text-xs text-muted">
@@ -334,7 +355,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                     className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-muted hover:text-ink"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
-                    Khôi phục gợi ý AI
+                    Khôi phục danh sách
                   </button>
                   <button
                     type="button"
@@ -349,7 +370,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
 
               {selected.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-line p-5 text-center text-sm text-muted">
-                  Chưa có bài tập nào. Bấm &ldquo;Chọn thêm bài tập&rdquo; hoặc &ldquo;Khôi phục gợi ý AI&rdquo;.
+                  Chưa có bài tập nào. Bấm &ldquo;Chọn thêm bài tập&rdquo; hoặc &ldquo;Khôi phục danh sách&rdquo;.
                 </div>
               ) : (
                 <ul className="space-y-2.5">

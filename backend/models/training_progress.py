@@ -10,7 +10,7 @@ from enum import Enum
 from sqlalchemy import (
     CheckConstraint, Date, DateTime, Enum as SAEnum, ForeignKey, Index, Integer, String, UniqueConstraint, func, text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -147,4 +147,29 @@ class WorkoutLog(Base):
     __table_args__ = (
         CheckConstraint(f"duration_min >= 1 AND duration_min <= {MAX_MINUTES_DONE}", name="ck_workout_logs_duration"),
         Index("ix_workout_logs_user_trained_on", "user_id", "trained_on"),
+    )
+
+
+class DailyWorkoutPlan(Base):
+    """Kế hoạch tập AI đã lưu theo từng người dùng, ngày (giờ VN) và focus.
+
+    Giúp giữ nguyên danh sách bài tập khi người dùng rời/quay lại trang trong ngày;
+    chỉ tạo mới khi sang ngày mới hoặc người dùng bấm 'Gợi ý lại các bài tập'.
+    """
+    __tablename__ = "daily_workout_plans"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    plan_date: Mapped[date] = mapped_column(Date, nullable=False, comment="Ngày kế hoạch theo giờ Việt Nam")
+    focus: Mapped[str] = mapped_column(String(30), nullable=False)
+    plan_payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp(), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "plan_date", "focus", name="uq_daily_workout_plans_user_date_focus"),
+        Index("ix_daily_workout_plans_user_date", "user_id", "plan_date"),
     )

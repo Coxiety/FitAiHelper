@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -71,16 +72,26 @@ async def test_ai_planner_uses_metrics_meals_workouts_and_enforces_safety(db_ses
             nonlocal calls
             calls += 1
             captured_prompts.append(str(messages[-1].content))
-            # Cố tình chèn 1 bài bị cấm ('jump_squat'), 1 bài bịa ('invented_ex'), set=9 quá ngưỡng, và 3 bài hợp lệ
+            if calls == 1:
+                # Cố tình chèn 1 bài bị cấm ('jump_squat'), 1 bài bịa ('invented_ex'), set=9 quá ngưỡng, và 3 bài hợp lệ
+                return SimpleNamespace(
+                    content=(
+                        '{"intensity": "light", "exercises": ['
+                        '{"id": "jump_squat", "sets": 4},'
+                        '{"id": "invented_ex", "sets": 3},'
+                        '{"id": "glute_bridge", "sets": 9},'
+                        '{"id": "wall_pushup", "sets": 2},'
+                        '{"id": "bird_dog", "sets": 3}'
+                        '], "rationale": "Hôm nay bạn mới nạp 360 kcal từ Phở bò và đã tập thân trên, ưu tiên bài nhẹ giữ khớp."}'
+                    )
+                )
             return SimpleNamespace(
                 content=(
                     '{"intensity": "light", "exercises": ['
-                    '{"id": "jump_squat", "sets": 4},'
-                    '{"id": "invented_ex", "sets": 3},'
-                    '{"id": "glute_bridge", "sets": 9},'
-                    '{"id": "wall_pushup", "sets": 2},'
-                    '{"id": "bird_dog", "sets": 3}'
-                    '], "rationale": "Hôm nay bạn mới nạp 360 kcal từ Phở bò và đã tập thân trên, ưu tiên bài nhẹ giữ khớp."}'
+                    '{"id": "bird_dog", "sets": 3},'
+                    '{"id": "wall_pushup", "sets": 3},'
+                    '{"id": "glute_bridge", "sets": 2}'
+                    '], "rationale": "Đã cập nhật sau bữa Cơm gà (tổng 900 kcal), điều chỉnh lại thứ tự bài nhẹ an toàn."}'
                 )
             )
 
@@ -105,12 +116,8 @@ async def test_ai_planner_uses_metrics_meals_workouts_and_enforces_safety(db_ses
         assert all(2 <= ex["default_sets"] <= 3 for ex in plan1["recommended_exercises"])
         assert "360 kcal" in plan1["rationale"]
 
-        # Lần 2 gọi lại không đổi bữa ăn/buổi tập -> hit cache, không gọi LLM
-        plan2 = await personalization.build_daily_plan_for_user(db_session, user.id, focus="auto")
-        assert calls == 1
-        assert plan2["ai_generated"] is True
-
-        # Khi ăn thêm bữa mới -> signature đổi, AI phân tích lại
+        # Lần 2 gọi lại (kể cả xoá cache RAM hay ăn thêm bữa mới) -> vẫn giữ nguyên lịch đã lưu hôm nay, không gọi LLM
+        ai_planner.clear_ai_planner_cache()
         db_session.add(
             MealLog(
                 user_id=user.id,
@@ -127,9 +134,30 @@ async def test_ai_planner_uses_metrics_meals_workouts_and_enforces_safety(db_ses
             )
         )
         await db_session.flush()
-        plan3 = await personalization.build_daily_plan_for_user(db_session, user.id, focus="auto")
+        plan2 = await personalization.build_daily_plan_for_user(db_session, user.id, focus="auto")
+        assert calls == 1
+        assert plan2["ai_generated"] is True
+        assert [ex["id"] for ex in plan2["recommended_exercises"]] == ids1
+        assert plan2["nutrition_context"]["eaten_kcal"] == 900.0
+
+        # Chỉ khi người dùng bấm "Gợi ý lại các bài tập" (refresh=True) mới gọi LLM tạo lịch mới và lưu đè hôm nay
+        plan3 = await personalization.build_daily_plan_for_user(db_session, user.id, focus="auto", refresh=True)
         assert calls == 2
-        assert plan3["nutrition_context"]["eaten_kcal"] == 900.0
+        assert "refresh_requested" in captured_prompts[1]
+        assert "Cơm gà" in captured_prompts[1]
+        assert [ex["id"] for ex in plan3["recommended_exercises"]] == ["bird_dog", "wall_pushup", "glute_bridge"]
+        assert "900 kcal" in plan3["rationale"]
+
+        # Quay lại trang lần nữa (refresh=False) -> trả về bản mới vừa refresh, không gọi LLM
+        plan4 = await personalization.build_daily_plan_for_user(db_session, user.id, focus="auto")
+        assert calls == 2
+        assert [ex["id"] for ex in plan4["recommended_exercises"]] == ["bird_dog", "wall_pushup", "glute_bridge"]
+
+        # Sang ngày mới -> tạo lịch mới cho ngày hôm sau
+        tomorrow = today_vn() + timedelta(days=1)
+        monkeypatch.setattr(ai_planner.meal_service, "today_vn", lambda: tomorrow)
+        await personalization.build_daily_plan_for_user(db_session, user.id, focus="auto")
+        assert calls == 3
     finally:
         ai_planner.clear_ai_planner_cache()
 

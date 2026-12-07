@@ -152,9 +152,10 @@ export function friendlyTrainingError(err: unknown, fallback: string): string {
 }
 
 export const trainingExtrasApi = {
-  dailyPlan: (focus = "auto", equipmentText?: string) => {
+  dailyPlan: (focus = "auto", equipmentText?: string, refresh = false) => {
     const q = new URLSearchParams({ focus });
     if (equipmentText && equipmentText.trim()) q.set("equipment_text", equipmentText.trim());
+    if (refresh) q.set("refresh", "true");
     return apiClient.get<DailyWorkoutPlan>(`/training/daily-plan?${q.toString()}`);
   },
   calendar: (month?: string) => {
