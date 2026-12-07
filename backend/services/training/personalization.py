@@ -667,6 +667,16 @@ async def build_daily_plan_for_user(
     focus: str = "auto",
     equipment_text: str | None = None,
 ) -> dict:
+    from services.training.ai_planner import enhance_daily_plan_with_ai
+
     profile = await db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
     extra = detect_equipment_from_text(equipment_text)
-    return build_daily_workout_plan(profile, focus=focus, extra_equipment=extra)
+    base_plan = build_daily_workout_plan(profile, focus=focus, extra_equipment=extra)
+    return await enhance_daily_plan_with_ai(
+        db,
+        user_id,
+        profile,
+        base_plan,
+        focus=focus,
+        extra_equipment=extra,
+    )
