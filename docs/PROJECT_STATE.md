@@ -1080,6 +1080,44 @@ Kết quả do người dùng tự thử bằng tay; các dòng "chưa test" ch�
    (`_accept_photo`: đồng ý, `sanitize_photo`, `reserve_scan`) và dùng `label_vision` cho nhánh nhãn. Ghi nhận ngày
    06/12/2026 khi đọc code; chưa sửa.
 
+#### AI lập buổi tập hôm nay (`backend/services/training/ai_planner.py`)
+
+Mã của Đông (commit fd0a59d), lấy về nhánh `thu-dong-ai-tap` qua cherry-pick. `GET /training/daily-plan` (mọi tab,
+không chỉ "AI Tự động hôm nay") gọi `enhance_daily_plan_with_ai` sau kế hoạch theo quy tắc: LLM chọn 3–5 bài trong
+danh mục đã lọc, code kiểm lại kết quả. Ghi nhận ngày 07/12/2026, khi đọc code và chạy test.
+
+1. **Khối lượng nhiều hơn quy tắc cũ cho hồ sơ cần thận trọng.** Quy tắc cũ cho người có bệnh lý, từ 60 tuổi hoặc
+   BMI dưới 18,5 tập 3 bài × 2 set, cường độ nhẹ. AI được chọn tối đa 5 bài × 3 set cho người có bệnh, từ 60 tuổi
+   hoặc ở mức beginner (kể cả BMI từ 30, quy tắc cũ cho 4 bài × 3 set). Người BMI dưới 18,5, vận động vừa trở lên,
+   không bệnh, dưới 60 tuổi không bị coi là cần thận trọng: tối đa 5 bài × 4 set, cường độ được lên "vừa". Bài vẫn
+   lấy trong danh mục đã lọc theo bệnh lý, dụng cụ và mức (`filter_safe_exercises`). Kết quả LLM được kiểm lại: chỉ
+   nhận id trong danh mục, bỏ trùng, kẹp số set 2–3 (thận trọng) hoặc 2–4. Chưa kẹp số bài và số set theo quy tắc
+   cũ. **Quyết định giữ nguyên.**
+2. **Dữ liệu gửi LLM (bên thứ ba: OpenRouter hoặc Google Gemini, theo `LLM_PROVIDER`) khi mở tab Tập luyện:**
+   - hồ sơ: tuổi, giới tính, BMI và nhãn BMI, mục tiêu, mức vận động, mã bệnh lý, dụng cụ;
+   - bữa ăn hôm nay: kcal, đạm, carb, béo đã ăn, mục tiêu kcal, tối đa 6 tên món (kể cả tên tự gõ);
+   - buổi tập: tối đa 8 buổi trong 3 ngày gần nhất (tên, thời lượng, nhóm cơ);
+   - không gửi: tên, email, chiều cao/cân nặng gốc, ghi chú bệnh lý.
+
+   Không kiểm đồng ý trước khi gửi. Câu đồng ý hiện tại (`OnboardingForm.tsx`, `MEDICAL_NOTICE`) chỉ nói bệnh lý được
+   gửi tới mô hình AI "khi bạn dùng chat". Chưa đếm lượt, chưa giới hạn số lần gọi.
+3. **Dự phòng không báo người dùng.** Thiếu key, lỗi, hết hạn mức, timeout hay JSON hỏng thì trả kế hoạch quy tắc.
+   Backend có trả `ai_generated`, nhưng web và app không đọc, nên giao diện vẫn ghi "AI gợi ý". Mỗi tab chưa có cache
+   có thể chờ tối đa 10 giây (`AI_PLANNER_TIMEOUT_SECONDS`). Lần lỗi không được cache nên mỗi lần đổi tab lại chờ.
+   JSON hỏng thì quay về quy tắc mà không ghi log.
+4. **Cache.** Khoá là (người dùng, tab, mã băm của hồ sơ + bữa ăn hôm nay + buổi tập). Khoá không gồm dụng cụ gõ
+   thêm (`equipment_text`) và thời lượng buổi tập (thời lượng vẫn có trong prompt). Kcal và các chất chỉ làm tròn
+   0,1, không chia nhóm, nên thêm bất kỳ món nào (kể cả món nhỏ) cũng gọi LLM lại. Cache nằm trong bộ nhớ tiến trình
+   (tối đa 256 mục), mất khi khởi động lại backend, không dùng chung giữa các worker.
+5. **Chất lượng kết quả.**
+   - Không kiểm cân bằng nhóm cơ: LLM có thể chọn lệch, ví dụ toàn bài chân.
+   - Lời giải thích do LLM viết; chỉ chặn câu hứa giảm cân hoặc nêu số kcal đốt. Khi bị chặn thì dùng câu của quy
+     tắc, có thể ghi số bài/set khác với kế hoạch AI.
+   - "Chưa ăn" nghĩa là chưa ghi nhật ký. Prompt yêu cầu ưu tiên kế hoạch nhẹ khi chưa ăn hoặc ăn dưới ~35% mục tiêu,
+     nên người không ghi bữa ăn có thể luôn nhận kế hoạch nhẹ (đây là chỉ dẫn trong prompt, code không ép).
+6. **Mức kiểm thử.** Mới kiểm bằng test với LLM giả (`backend/tests/test_ai_daily_planner.py`) và một tài khoản không
+   bệnh. Chưa kiểm bằng LLM thật với hồ sơ có bệnh.
+
 ## 7. Việc còn lại (thứ tự dự kiến)
 1. Thử trên trình duyệt: dashboard, /admin tab Thực phẩm và tab Tài liệu (tải lên, lập chỉ mục, xem trước, bật/tắt,
    xoá); thử get_progress_summary, một dòng ADMIN_MANUAL qua lookup_food và search_knowledge có tài liệu tải lên
