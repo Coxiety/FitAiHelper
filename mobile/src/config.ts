@@ -32,3 +32,9 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 
 /** Riêng POST /chat: backend chờ AI tối đa 30 giây (AGENT_TIMEOUT_SECONDS) rồi còn lưu tin, nên chờ 60 giây. */
 export const CHAT_TIMEOUT_MS = 60_000;
+
+/** Riêng GET /training/daily-plan: backend chờ LLM lập kế hoạch tối đa 25 giây (AI_PLANNER_TIMEOUT_SECONDS) + dư. */
+export const DAILY_PLAN_TIMEOUT_MS = 35_000;
+
+/** Riêng GET /meals/summary: backend chờ LLM kiểm tra món tối đa 20 giây (MEAL_SAFETY_AI_TIMEOUT_SECONDS) + dư. */
+export const MEAL_SUMMARY_TIMEOUT_MS = 25_000;

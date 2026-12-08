@@ -1103,7 +1103,7 @@ danh mục đã lọc, code kiểm lại kết quả. Ghi nhận ngày 07/12/202
    gửi tới mô hình AI "khi bạn dùng chat". Chưa đếm lượt, chưa giới hạn số lần gọi.
 3. **Dự phòng không báo người dùng.** Thiếu key, lỗi, hết hạn mức, timeout hay JSON hỏng thì trả kế hoạch quy tắc.
    Backend có trả `ai_generated`, nhưng web và app không đọc, nên giao diện vẫn ghi "AI gợi ý". Mỗi tab chưa có cache
-   có thể chờ tối đa 10 giây (`AI_PLANNER_TIMEOUT_SECONDS`). Lần lỗi không được cache nên mỗi lần đổi tab lại chờ.
+   có thể chờ tối đa 25 giây (`AI_PLANNER_TIMEOUT_SECONDS`, trước 07/12/2026 là 10 giây, xem mục 7). Lần lỗi không được cache nên mỗi lần đổi tab lại chờ.
    JSON hỏng thì quay về quy tắc mà không ghi log.
 4. **Cache.** Khoá là (người dùng, tab, mã băm của hồ sơ + bữa ăn hôm nay + buổi tập). Khoá không gồm dụng cụ gõ
    thêm (`equipment_text`) và thời lượng buổi tập (thời lượng vẫn có trong prompt). Kcal và các chất chỉ làm tròn
@@ -1117,6 +1117,17 @@ danh mục đã lọc, code kiểm lại kết quả. Ghi nhận ngày 07/12/202
      nên người không ghi bữa ăn có thể luôn nhận kế hoạch nhẹ (đây là chỉ dẫn trong prompt, code không ép).
 6. **Mức kiểm thử.** Mới kiểm bằng test với LLM giả (`backend/tests/test_ai_daily_planner.py`) và một tài khoản không
    bệnh. Chưa kiểm bằng LLM thật với hồ sơ có bệnh.
+7. **LLM chậm, đã nới thời gian chờ (07/12/2026).** Backend dùng OpenRouter `qwen/qwen3.7-flash` (reasoning low).
+   Một lượt lập kế hoạch tập đo được khoảng 13 giây (12,8 s ngày 07/12/2026; lần đo sau khi nới là 21,0 s, sát mức
+   25 s), vượt mức 10 giây cũ, nên trước đó
+   planner luôn rơi về kế hoạch quy tắc và app (timeout 10 s) báo "Không tải được giáo án AI hôm nay". Đã nới:
+   - `AI_PLANNER_TIMEOUT_SECONDS` 10 → 25 s; `MEAL_SAFETY_AI_TIMEOUT_SECONDS` (GET /meals/summary) 8 → 20 s.
+   - App: `DAILY_PLAN_TIMEOUT_MS` 35 s, `MEAL_SUMMARY_TIMEOUT_MS` 25 s (`mobile/src/config.ts`); mặc định chung vẫn
+     10 s. Hết thời gian chờ thì planner hiện "Giáo án AI đang tải lâu hơn bình thường, vui lòng thử lại."
+   - Web: proxy `/api` của Next (`experimental.proxyTimeout`, `frontend/next.config.ts`) 30 → 60 s.
+
+   Vẫn còn: lần đầu mở mỗi tab (hoặc khi bữa ăn/buổi tập đổi, hoặc sau khi backend khởi động lại) phải chờ khoảng
+   13 giây hoặc hơn; kế hoạch dự phòng không được cache nên LLM lỗi hay chậm quá 25 s thì lần sau lại chờ.
 
 ## 7. Việc còn lại (thứ tự dự kiến)
 1. Thử trên trình duyệt: dashboard, /admin tab Thực phẩm và tab Tài liệu (tải lên, lập chỉ mục, xem trước, bật/tắt,

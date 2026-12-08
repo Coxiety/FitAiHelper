@@ -93,7 +93,13 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
             onUnauthorized();
             return;
           }
-          setError(friendlyTrainingError(err, "Không tải được giáo án AI hôm nay."));
+          setError(
+            friendlyTrainingError(
+              err,
+              "Không tải được giáo án AI hôm nay.",
+              "Giáo án AI đang tải lâu hơn bình thường, vui lòng thử lại.",
+            ),
+          );
         })
         .finally(() => setLoading(false));
     },

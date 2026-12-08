@@ -1,4 +1,6 @@
-import { apiClient } from "./client";
+import { MEAL_SUMMARY_TIMEOUT_MS } from "@/config";
+
+import { apiClient, request } from "./client";
 import {
   BROWSE_PAGE_SIZE,
   type DailySummary,
@@ -30,7 +32,7 @@ export const foodsApi = {
 export const mealsApi = {
   list: (date: string, signal?: AbortSignal) => apiClient.get<DayMeals>(`/meals?date=${date}`, signal),
   summary: (date: string, signal?: AbortSignal) =>
-    apiClient.get<DailySummary>(`/meals/summary?date=${date}`, signal),
+    request<DailySummary>(`/meals/summary?date=${date}`, { signal, timeoutMs: MEAL_SUMMARY_TIMEOUT_MS }),
   create: (data: { food_id: number; grams: number; meal_type: MealType; eaten_on: string }) =>
     apiClient.post<MealEntry>("/meals", data),
   update: (id: string, data: { grams?: number; meal_type?: MealType }) =>
