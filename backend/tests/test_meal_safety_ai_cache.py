@@ -61,8 +61,8 @@ VALID_SUSPECT = (
 VALID_EMPTY = '{"allergen_suspects": [], "habit_suspects": []}'
 
 
-def test_timeout_constant_is_8_seconds():
-    assert meal_safety_ai.MEAL_SAFETY_AI_TIMEOUT_SECONDS == 8.0
+def test_timeout_constant_is_20_seconds():
+    assert meal_safety_ai.MEAL_SAFETY_AI_TIMEOUT_SECONDS == 20.0
 
 
 async def test_error_not_cached_and_next_call_retries(fake_llm):

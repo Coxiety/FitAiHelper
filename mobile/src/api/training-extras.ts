@@ -1,4 +1,6 @@
-import { apiClient } from "./client";
+import { DAILY_PLAN_TIMEOUT_MS } from "@/config";
+
+import { apiClient, request, TIMEOUT_MESSAGE } from "./client";
 import type { HealthWarning } from "./types/medical";
 import type { Level } from "./types/training";
 
@@ -156,8 +158,10 @@ export interface TrainingCalendar {
   days: CalendarDaySummary[];
 }
 
-export function friendlyTrainingError(err: unknown, fallback: string): string {
+/** `timeoutMessage` (tuỳ chọn): câu riêng khi app hết thời gian chờ; mất mạng vẫn dùng `fallback`. */
+export function friendlyTrainingError(err: unknown, fallback: string, timeoutMessage?: string): string {
   const e = err as { status?: number; message?: unknown } | null;
+  if (timeoutMessage && e?.status === 0 && e?.message === TIMEOUT_MESSAGE) return timeoutMessage;
   if ((e?.status === 409 || e?.status === 422 || e?.status === 404) && typeof e?.message === "string") {
     return e.message;
   }
@@ -169,7 +173,7 @@ export const trainingExtrasApi = {
     const q = new URLSearchParams({ focus });
     if (equipmentText && equipmentText.trim()) q.set("equipment_text", equipmentText.trim());
     if (refresh) q.set("refresh", "true");
-    return apiClient.get<DailyWorkoutPlan>(`/training/daily-plan?${q.toString()}`);
+    return request<DailyWorkoutPlan>(`/training/daily-plan?${q.toString()}`, { timeoutMs: DAILY_PLAN_TIMEOUT_MS });
   },
   calendar: (month?: string) => {
     const q = month ? `?month=${encodeURIComponent(month)}` : "";

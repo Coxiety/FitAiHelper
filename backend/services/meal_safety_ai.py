@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 _CACHE_MAX = 512
 # Thời gian tối đa chờ LLM trả lời cho một lần kiểm tra món (giây).
-MEAL_SAFETY_AI_TIMEOUT_SECONDS = 8.0
+MEAL_SAFETY_AI_TIMEOUT_SECONDS = 20.0
 _RISK_CACHE: OrderedDict[tuple[str, tuple[str, ...], tuple[str, ...]], list[dict]] = OrderedDict()
 
 _RELEVANT_HABIT_CONDITIONS = frozenset({"cardiovascular", "hypertension", "stroke", "metabolic"})

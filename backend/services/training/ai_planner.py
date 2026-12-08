@@ -43,7 +43,7 @@ from services.training.personalization import (
 
 logger = logging.getLogger(__name__)
 
-AI_PLANNER_TIMEOUT_SECONDS = 10.0
+AI_PLANNER_TIMEOUT_SECONDS = 25.0
 _CACHE_MAX = 256
 _AI_PLAN_CACHE: OrderedDict[tuple[str, ...], dict[str, Any]] = OrderedDict()
 

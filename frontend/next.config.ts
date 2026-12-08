@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   // Disable Turbopack for production build — fixes route group discovery bug in Next.js 16
   bundlePagesRouterDependencies: true,
 
+  // Rewrite /api/* mặc định cắt sau 30 giây; các endpoint gọi LLM (OpenRouter Qwen ~13 s/lượt) cần lâu hơn.
+  experimental: {
+    proxyTimeout: 60_000,
+  },
+
   // Proxy /api/* → FastAPI backend (avoids CORS in production)
   async rewrites() {
     return [
