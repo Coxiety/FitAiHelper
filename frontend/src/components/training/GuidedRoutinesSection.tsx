@@ -9,7 +9,6 @@ import {
   Play,
   RotateCcw,
   ShieldAlert,
-  Sparkles,
   Timer,
   Wind,
 } from "lucide-react";
@@ -44,16 +43,13 @@ export function GuidedRoutinesSection({ onWorkoutLogged, onUnauthorized }: Guide
           </span>
           <div>
             <h2 id="guided-practice-title" className="text-lg font-bold tracking-tight text-ink">
-              Hướng dẫn Cơ bản Từng bước (Trực quan · Không Video)
+              Các bài tập cơ bản
             </h2>
             <p className="text-xs sm:text-sm text-muted">
               Tập thở điều hòa nhịp tim và khởi động/giãn cơ trực tiếp bằng nhịp đếm &amp; sơ đồ tư thế
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
-          <Sparkles className="h-3.5 w-3.5" /> Tương tác trực tiếp
-        </span>
       </div>
 
       {/* Bộ chọn 4 bài cơ bản */}
