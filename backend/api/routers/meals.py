@@ -59,6 +59,13 @@ PHOTO_NOTICE = (
     "nội dung gửi lên để cải thiện sản phẩm (tùy gói dịch vụ bạn đang dùng). Đừng chụp mặt người, giấy tờ hay "
     "thông tin riêng. Kết quả chỉ là ước lượng: bạn xem và sửa trước khi lưu. Bạn có thể rút lại đồng ý bất cứ lúc nào."
 )
+OPENROUTER_PHOTO_NOTICE_TEMPLATE = (
+    "Khi quét, ảnh bữa ăn hoặc nhãn dinh dưỡng bạn chọn được gửi tới OpenRouter (mô hình {model}) để nhận diện "
+    "món ăn hoặc đọc số trên nhãn. Trước khi gửi, FitAI thu nhỏ ảnh và xoá thông tin đi kèm (EXIF, gồm vị trí GPS). "
+    "FitAI không lưu ảnh xuống đĩa hay cơ sở dữ liệu và không ghi ảnh hay nội dung ảnh vào nhật ký hệ thống. "
+    "Nhà cung cấp xử lý ảnh theo điều khoản dịch vụ tương ứng. Đừng chụp mặt người, giấy tờ hay thông tin riêng. "
+    "Kết quả chỉ là ước lượng: bạn xem và sửa trước khi lưu. Bạn có thể rút lại đồng ý bất cứ lúc nào."
+)
 
 def meal_out(meal: MealLog, food: Optional[Food]) -> MealOut:
     """food = None với món từ nhãn dinh dưỡng: tên, đơn vị, khẩu phần lấy từ chính dòng nhật ký."""
@@ -240,14 +247,33 @@ async def analyze_meal_photo_endpoint(
     )
 
 
+NO_CONSENT_TEXT = ("Bạn cần đọc thông báo và đồng ý gửi ảnh tới Google (mô hình Gemini) trước khi quét. "
+                   "Bạn vẫn có thể tìm hoặc duyệt danh mục để ghi món.")
+
+
+def _photo_consent_copy() -> tuple[str, str, str]:
+    """Trả (provider, notice, no_consent_text) khớp với `settings.LLM_PROVIDER` hiện tại."""
+    if settings.LLM_PROVIDER.strip().lower() == "openrouter":
+        model_name = (settings.OPENROUTER_MODEL or "AI").strip()
+        provider = f"OpenRouter ({model_name})"
+        notice = OPENROUTER_PHOTO_NOTICE_TEMPLATE.format(model=model_name)
+        no_consent = (
+            f"Bạn cần đọc thông báo và đồng ý gửi ảnh tới {provider} trước khi quét. "
+            "Bạn vẫn có thể tìm hoặc duyệt danh mục để ghi món."
+        )
+        return provider, notice, no_consent
+    return PHOTO_PROVIDER, PHOTO_NOTICE, NO_CONSENT_TEXT
+
+
 # ── Quét ảnh: đồng ý gửi ảnh và lượt còn lại (khai báo TRƯỚC "/{meal_id}") ───
 async def _photo_status(db: AsyncSession, user: User) -> PhotoScanStatusOut:
     consented_at = await photo_quota.get_photo_consent(db, user.id)
     limit = settings.MEAL_PHOTO_DAILY_LIMIT
     used = await photo_quota.used_today(db, user.id)
+    provider, notice, _ = _photo_consent_copy()
     return PhotoScanStatusOut(
-        consented=consented_at is not None, consented_at=consented_at, provider=PHOTO_PROVIDER,
-        notice=PHOTO_NOTICE, daily_limit=limit, used_today=used, remaining_today=max(0, limit - used),
+        consented=consented_at is not None, consented_at=consented_at, provider=provider,
+        notice=notice, daily_limit=limit, used_today=used, remaining_today=max(0, limit - used),
         max_bytes=settings.MEAL_PHOTO_MAX_BYTES, accepted_types=list(ALLOWED_MIME),
     )
 
@@ -278,16 +304,13 @@ async def revoke_photo_consent(current_user: User = Depends(get_current_user), d
     return await _photo_status(db, current_user)
 
 
-NO_CONSENT_TEXT = ("Bạn cần đọc thông báo và đồng ý gửi ảnh tới Google (mô hình Gemini) trước khi quét. "
-                   "Bạn vẫn có thể tìm hoặc duyệt danh mục để ghi món.")
-
-
 async def _accept_photo(file: UploadFile, user: User, db: AsyncSession) -> tuple[CleanPhoto, int]:
     """Bước chung của quét ảnh món và quét nhãn: đồng ý (403) → đọc ảnh ≤ MEAL_PHOTO_MAX_BYTES (413) → làm sạch:
     chỉ JPEG/PNG/WebP, xoá EXIF/GPS, thu nhỏ (415/413) → trừ một lượt hôm nay, DÙNG CHUNG cho hai loại quét (429;
     ảnh lỗi ở bước trước KHÔNG tốn lượt). Trả (ảnh đã làm sạch, số lượt còn lại). Không lưu ảnh."""
     if await photo_quota.get_photo_consent(db, user.id) is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=NO_CONSENT_TEXT)
+        _, _, no_consent = _photo_consent_copy()
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=no_consent)
     try:
         raw = await read_limited(file, settings.MEAL_PHOTO_MAX_BYTES)
         photo = await run_in_threadpool(sanitize_photo, raw)

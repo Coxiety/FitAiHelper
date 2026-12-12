@@ -89,8 +89,8 @@ class Settings(BaseSettings):
             self.DATABASE_URL = f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@db:5432/{self.POSTGRES_DB}"
         return self
 
-    # Nhà cung cấp LLM chính ("gemini" hoặc "openrouter")
-    LLM_PROVIDER: str = "gemini"
+    # Nhà cung cấp LLM chính ("openrouter" hoặc "gemini")
+    LLM_PROVIDER: str = "openrouter"
 
     # Google Gemini AI
     GOOGLE_API_KEY: str = ""

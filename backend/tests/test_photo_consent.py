@@ -109,6 +109,24 @@ async def test_requires_login(client, method):
     assert (await getattr(client, method)(URL, **kwargs)).status_code == 401
 
 
+def test_photo_consent_copy_follows_provider(monkeypatch):
+    from api.routers.meals import _photo_consent_copy
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "openrouter")
+    monkeypatch.setattr(settings, "OPENROUTER_MODEL", "qwen/qwen3.7-flash")
+    provider, notice, no_consent = _photo_consent_copy()
+    assert provider == "OpenRouter (qwen/qwen3.7-flash)"
+    for phrase in ("ảnh bữa ăn hoặc nhãn dinh dưỡng", "gửi tới OpenRouter", "EXIF", "GPS", "không lưu ảnh", "rút lại"):
+        assert phrase in notice
+    assert "OpenRouter" in no_consent
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
+    provider, notice, no_consent = _photo_consent_copy()
+    assert provider == "Google (mô hình Gemini)"
+    assert "gửi tới Google" in notice
+    assert "Google (mô hình Gemini)" in no_consent
+
+
 async def test_status_defaults_and_notice(client):
     body = (await client.get(URL, headers=await login(client))).json()
     assert body["consented"] is False and body["consented_at"] is None
@@ -116,8 +134,13 @@ async def test_status_defaults_and_notice(client):
     assert body["used_today"] == 0 and body["remaining_today"] == settings.MEAL_PHOTO_DAILY_LIMIT
     assert body["max_bytes"] == settings.MEAL_PHOTO_MAX_BYTES
     assert body["accepted_types"] == ["image/jpeg", "image/png", "image/webp"]
-    assert body["provider"] == "Google (mô hình Gemini)"
-    for phrase in ("ảnh bữa ăn hoặc nhãn dinh dưỡng", "gửi tới Google", "EXIF", "GPS", "không lưu ảnh", "rút lại"):
+    expected_provider = (
+        f"OpenRouter ({(settings.OPENROUTER_MODEL or 'AI').strip()})"
+        if settings.LLM_PROVIDER.strip().lower() == "openrouter"
+        else "Google (mô hình Gemini)"
+    )
+    assert body["provider"] == expected_provider
+    for phrase in ("ảnh bữa ăn hoặc nhãn dinh dưỡng", "EXIF", "GPS", "không lưu ảnh", "rút lại"):
         assert phrase in body["notice"]
 
 

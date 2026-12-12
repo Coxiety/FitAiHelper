@@ -109,6 +109,7 @@ class OpenRouterChatModel:
         reasoning_effort: str | None = None,
         tools: Sequence[dict[str, Any]] | None = None,
         tool_choice: str | None = None,
+        timeout: float = 30.0,
     ) -> None:
         self.model = (model or settings.OPENROUTER_MODEL).strip()
         self.api_key = (api_key if api_key is not None else settings.OPENROUTER_API_KEY).strip()
@@ -118,6 +119,7 @@ class OpenRouterChatModel:
         self.reasoning_effort = effort.strip() if effort else ""
         self._tools = list(tools) if tools else []
         self._tool_choice = tool_choice
+        self.timeout = timeout
 
     def bind_tools(
         self,
@@ -141,6 +143,7 @@ class OpenRouterChatModel:
             reasoning_effort=self.reasoning_effort,
             tools=converted,
             tool_choice=choice,
+            timeout=self.timeout,
         )
 
     async def ainvoke(self, messages: Sequence[BaseMessage], **_: Any) -> AIMessage:
@@ -165,7 +168,7 @@ class OpenRouterChatModel:
             "HTTP-Referer": "https://fitai.local",
             "X-Title": settings.APP_NAME,
         }
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
             resp = await client.post(
                 f"{self.base_url}/chat/completions",
                 headers=headers,
