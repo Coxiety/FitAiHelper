@@ -15,6 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import settings
+from services.knowledge.embeddings import get_embedding_model_name
 from services.rag_service import KnowledgeSearchError, query_knowledge
 
 
@@ -26,7 +27,7 @@ def main() -> int:
     args = parser.parse_args()
 
     threshold = settings.RAG_SIMILARITY_THRESHOLD
-    print(f"Ngưỡng hiện tại: {threshold} | top-k: {args.k} | model: {settings.EMBEDDING_MODEL}")
+    print(f"Ngưỡng hiện tại: {threshold} | top-k: {args.k} | model: {get_embedding_model_name()}")
     for question in args.questions:
         print(f"\n❓ {question}")
         try:

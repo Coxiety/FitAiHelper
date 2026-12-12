@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 
 from core.config import settings
+from services.knowledge.embeddings import get_embedding_model_name
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ def open_collection(
     thì từ chối (vector của hai model không so sánh được) và yêu cầu nạp lại với --reset.
     """
     name = name or settings.CHROMA_COLLECTION_NAME
-    embedding_model = embedding_model or settings.EMBEDDING_MODEL
+    embedding_model = embedding_model or get_embedding_model_name()
     try:
         if reset:
             existing = {c if isinstance(c, str) else c.name for c in client.list_collections()}

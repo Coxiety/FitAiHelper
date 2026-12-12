@@ -16,7 +16,7 @@ import threading
 from typing import Any
 
 from core.config import settings
-from services.knowledge.embeddings import EmbeddingError, GeminiEmbedder
+from services.knowledge.embeddings import EmbeddingError, GeminiEmbedder, OpenRouterEmbedder, build_embedder
 from services.knowledge.vector_store import KnowledgeStoreError, get_client, get_collection
 
 logger = logging.getLogger(__name__)
@@ -29,16 +29,16 @@ class KnowledgeSearchError(Exception):
 ENABLED_FILTER = {"doc_enabled": {"$ne": False}}
 
 _lock = threading.Lock()
-_embedder: GeminiEmbedder | None = None
+_embedder: GeminiEmbedder | OpenRouterEmbedder | None = None
 _collection = None
 
 
-def _get_embedder() -> GeminiEmbedder:
+def _get_embedder() -> GeminiEmbedder | OpenRouterEmbedder:
     global _embedder
     with _lock:
         if _embedder is None:
             # Truy vấn chạy trong lượt chat (timeout 30s) nên không chờ backoff lâu
-            _embedder = GeminiEmbedder(max_retries=1, base_delay=1.0)
+            _embedder = build_embedder(max_retries=1, base_delay=1.0)
         return _embedder
 
 

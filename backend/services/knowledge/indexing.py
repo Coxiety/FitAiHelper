@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config import settings
 from models.knowledge_document import DocumentStatus, KnowledgeDocument
 from services.knowledge.documents import ORIGIN_UPLOAD, chunk_where, document_path, utc_now
-from services.knowledge.embeddings import EmbeddingError, EmbeddingQuotaError, GeminiEmbedder
+from services.knowledge.embeddings import EmbeddingError, EmbeddingQuotaError, GeminiEmbedder, build_embedder
 from services.knowledge.ingest import UPSERT_BATCH, ChunkRecord
 from services.knowledge.pdf_guard import ChunkData, ParsedDocument, PdfGuardError, parse_pdf
 from services.knowledge.vector_store import KnowledgeStoreError, get_client, open_collection
@@ -61,7 +61,7 @@ def default_collection():
 
 
 def default_embedder():
-    return GeminiEmbedder(max_retries=INDEX_MAX_RETRIES)
+    return build_embedder(max_retries=INDEX_MAX_RETRIES)
 
 
 @asynccontextmanager
