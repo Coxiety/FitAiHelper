@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # FitAI — Script khởi chạy tự động bằng 1 cú nhấp đúp trên macOS (.command)
-# Bản Native All-in-One (KHÔNG cần Docker) — tương đương hoàn toàn với run_windows.bat
+# Bản Native All-in-One (KHÔNG cần Docker) — tương đương hoàn toàn với run_windows_native.bat
 # ==============================================================================
 
 set -u

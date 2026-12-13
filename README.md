@@ -27,6 +27,12 @@ Google Gemini (`gemini-2.5-flash`, embedding `models/gemini-embedding-001`), Doc
 Các lệnh dưới chạy ở thư mục gốc của repo. Mọi script chạy **bên trong container backend**
 (`docker compose exec backend ...`).
 
+### Chạy trên Windows
+
+Mở Docker Desktop, rồi nhấp đúp [run_windows.bat](run_windows.bat). Script tự tạo `backend/.env` nếu chưa có, mở
+Notepad để bạn điền `OPENROUTER_API_KEY`, sau đó tự chạy `docker compose up -d --build`, chờ backend, chạy migration,
+nạp dữ liệu lần đầu và in địa chỉ web. Bản chạy không cần Docker: [run_windows_native.bat](run_windows_native.bat).
+
 ### 2.1. Biến môi trường
 
 ```bash
