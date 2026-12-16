@@ -590,3 +590,54 @@ def test_nmt_rejects_low_confidence_translations(monkeypatch):
     assert _translate_sync("bơ quả") == []
     res = _translate_sync("hạt hướng dương")
     assert res and res[0][0] == ["sunflower"] and "0.62" in res[0][1]
+
+
+async def test_search_foods_nmt_stem_and_phrase_suggestions_find_lobster(foods_session, monkeypatch):
+    from services.foods.normalize import normalize_search
+    from services.foods.sources import USDA_SR_ID
+
+    await seed(foods_session, foods=ALIAS_FOODS)
+    foods_session.add_all([
+        Food(
+            source_id=USDA_SR_ID,
+            source_ref="174208",
+            name_vi="Crustaceans, lobster, northern, raw",
+            name_en="Crustaceans, lobster, northern, raw",
+            name_search=normalize_search("Crustaceans, lobster, northern, raw"),
+            group_name="Cá và hải sản",
+            energy_kcal=77.0,
+            protein_g=16.5,
+            fat_g=0.75,
+            carb_g=0.0,
+            preparation=FoodPreparation.RAW,
+            preparation_source="auto",
+        ),
+        Food(
+            source_id=USDA_SR_ID,
+            source_ref="174209",
+            name_vi="Crustaceans, lobster, northern, cooked, moist heat",
+            name_en="Crustaceans, lobster, northern, cooked, moist heat",
+            name_search=normalize_search("Crustaceans, lobster, northern, cooked, moist heat"),
+            group_name="Cá và hải sản",
+            energy_kcal=89.0,
+            protein_g=19.0,
+            fat_g=0.86,
+            carb_g=0.0,
+            preparation=FoodPreparation.COOKED,
+            preparation_source="auto",
+        ),
+    ])
+    await foods_session.flush()
+
+    async def fake_nmt(q: str):
+        if "phương bắc" in q.lower():
+            return [(["north", "lobster"], "dịch NMT (vi-en): 'Tôm hùm phương Bắc' → 'North lobster'")]
+        return []
+
+    monkeypatch.setattr("services.foods.lookup.translate_food_query", fake_nmt)
+    north = await search_foods(foods_session, "Tôm hùm phương Bắc", limit=5)
+    assert [m.food.source_ref for m in north] == ["174208", "174209"]
+    assert all(not m.is_suggestion for m in north)
+
+    spiny = await search_foods(foods_session, "Tôm hùm gai", limit=5)
+    assert spiny[0].food.source_ref in {"174208", "174209"}
