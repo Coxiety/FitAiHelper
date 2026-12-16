@@ -48,6 +48,7 @@ from services.foods.aliases import (
     find_alias,
     find_ambiguous,
     find_cooked_dish,
+    matched_target_phrases,
 )
 from services.foods.normalize import normalize_search
 from services.foods.parser import NUTRIENT_FIELDS
@@ -319,13 +320,19 @@ async def search_foods(db: AsyncSession, query: str, limit: int = 5) -> list[Foo
             seen.add(food.id)
             keyed.append((r, 1, FoodMatch(food=food, level=r[0], matched_via=label)))
     if not keyed and not alias_matches:
-        for alt_tokens, label in await translate_food_query(query):
+        nmt_query = re.sub(r"\([^)]*\)", " ", query).strip() or query
+        for alt_tokens, label in await translate_food_query(nmt_query):
             for food in await _candidates(db, alt_tokens):
+                words = food.name_search.split()
                 r = rank(food, alt_tokens)
-                if food.id in seen or r[0] > MATCH_ALL_WORDS:
+                prefix_ok = r[0] <= MATCH_PREFIX and all(
+                    (t in words) or (len(t) >= 4 and any(w.startswith(t) for w in words))
+                    for t in alt_tokens
+                )
+                if food.id in seen or not prefix_ok:
                     continue
                 seen.add(food.id)
-                keyed.append((r, 2, FoodMatch(food=food, level=r[0], matched_via=label)))
+                keyed.append((r, 2, FoodMatch(food=food, level=MATCH_ALL_WORDS, matched_via=label)))
     if not keyed and not alias_matches:
         return await _suggestions(db, tokens, accented, query)
     # Cùng mức khớp: kết quả trực tiếp trước kết quả qua từ đồng nghĩa (không bị ghi đè)
@@ -381,6 +388,12 @@ async def _suggestions(
     for token in singles:
         for food in await _candidates(db, [token]):
             found.setdefault(food.id, (food, []))[1].append(token)
+    for dst_tokens, _ in matched_target_phrases(tokens):
+        norm_dst = [normalize_search(t) for t in dst_tokens if len(normalize_search(t)) >= MIN_SUGGESTION_TOKEN_LENGTH]
+        if norm_dst:
+            for food in await _candidates(db, norm_dst):
+                # Khớp cụm dịch (vd. "tôm hùm → lobster") được ưu tiên ngang khớp >=2 từ
+                found.setdefault(food.id, (food, []))[1].extend(norm_dst + [norm_dst[0]])
 
     allow_dried = _query_has_keyword(query, tokens, _DRIED_ACCENTED, _DRIED_ASCII)
 

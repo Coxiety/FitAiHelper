@@ -431,6 +431,26 @@ def is_vi_en_translation(matched_via: str | None) -> bool:
     return matched_via in _VI_EN_LABELS or matched_via.startswith("dịch NMT (vi-en")
 
 
+def matched_target_phrases(tokens: list[str]) -> list[tuple[tuple[str, ...], str]]:
+    """Trả về `(dst_tokens, label)` của mọi cụm trong bảng dịch / từ đồng nghĩa xuất hiện trong `tokens`."""
+    out: list[tuple[tuple[str, ...], str]] = []
+    seen: set[tuple[str, ...]] = set()
+    for table in (VI_EN_PHRASES, EN_VI_PHRASES):
+        for src, (dst, label) in sorted(table.items(), key=lambda kv: -len(kv[0])):
+            n = len(src)
+            if any(tuple(tokens[i:i + n]) == src for i in range(len(tokens) - n + 1)):
+                if dst not in seen:
+                    seen.add(dst)
+                    out.append((dst, label))
+    for src_toks, _, label, dst_acc in sorted((p for syn in SYNONYMS for p in syn.pairs()), key=lambda p: -len(p[0])):
+        n = len(src_toks)
+        if src_toks and any(tuple(tokens[i:i + n]) == src_toks for i in range(len(tokens) - n + 1)):
+            if dst_acc not in seen:
+                seen.add(dst_acc)
+                out.append((dst_acc, label))
+    return out
+
+
 def expand_en(tokens: list[str]) -> list[tuple[list[str], str]]:
     """Dịch cụm tên thực phẩm Việt ↔ Anh đã duyệt kèm trạng thái nấu."""
     return _expand_phrase_table(tokens, VI_EN_PHRASES, _VI_EN_MODIFIERS) + _expand_phrase_table(

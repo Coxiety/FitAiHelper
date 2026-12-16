@@ -198,6 +198,35 @@ async def test_valid_food_ref_for_english_usda_item_accepted_via_nmt(db_session,
     assert "lobster" in out["ten"].lower()
 
 
+async def test_valid_food_ref_accepted_with_parenthetical_vi_label_even_when_nmt_empty(db_session, monkeypatch):
+    from services.foods.sources import USDA_SR_ID
+
+    lobster = Food(
+        source_id=USDA_SR_ID,
+        source_ref="999889",
+        name_vi="Crustaceans, lobster, northern, cooked, moist heat",
+        name_en="Crustaceans, lobster, northern, cooked, moist heat",
+        name_original="Crustaceans, lobster, northern, cooked, moist heat",
+        name_search="crustaceans lobster northern cooked moist heat",
+        group_name="Thuỷ sản",
+        energy_kcal=89.0,
+        protein_g=19.0,
+        fat_g=0.86,
+        carb_g=0.0,
+    )
+    db_session.add(lobster)
+    await db_session.flush()
+
+    async def empty_nmt(_q: str):
+        return []
+
+    monkeypatch.setattr(aa, "translate_food_query", empty_nmt)
+    u = await make_user(db_session)
+    out = await aa.log_meal(db_session, u, "Tôm hùm phương Bắc (thịt), đã nấu chín", 500, "toi", ref="USDA:999889")
+    assert out["status"] == aa.WRITTEN
+    assert out["food_ref"] == "USDA:999889"
+
+
 @pytest.mark.parametrize("ref, status", [
     ("VN:99999999", aa.NOT_FOUND),
     ("USDA:000", aa.NOT_FOUND),
