@@ -122,6 +122,42 @@ async def test_gemini_model_without_key_is_unavailable_without_network(monkeypat
         await mv.GeminiVisionModel().describe(b"x", "image/jpeg", "p")
 
 
+async def test_openrouter_model_without_key_is_unavailable_without_network(monkeypatch):
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
+    with pytest.raises(mv.VisionUnavailable):
+        await mv.OpenRouterVisionModel().describe(b"x", "image/jpeg", "p")
+
+
+def test_get_vision_model_follows_llm_provider(monkeypatch):
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "openrouter")
+    assert isinstance(mv.get_vision_model(), mv.OpenRouterVisionModel)
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "gemini")
+    assert isinstance(mv.get_vision_model(), mv.GeminiVisionModel)
+
+
+async def test_openrouter_vision_model_sends_image_url_object(monkeypatch):
+    captured = {}
+
+    class _FakeOpenRouter:
+        def __init__(self, **kwargs):
+            captured["kwargs"] = kwargs
+
+        async def ainvoke(self, messages):
+            captured["messages"] = messages
+            return type("Reply", (), {"content": [{"type": "text", "text": '{"photo_type":"non_food"}'}]})()
+
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "or-test-key")
+    monkeypatch.setattr(mv, "OpenRouterChatModel", _FakeOpenRouter)
+    out = await mv.OpenRouterVisionModel().describe(b"abc", "image/png", "hello")
+    assert out == '{"photo_type":"non_food"}'
+    assert captured["kwargs"]["temperature"] == 0
+    assert captured["kwargs"]["timeout"] == float(mv.MODEL_TIMEOUT_S)
+    content = captured["messages"][0].content
+    assert content[0] == {"type": "text", "text": "hello"}
+    assert content[1]["type"] == "image_url"
+    assert content[1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
 # ── API ──────────────────────────────────────────────────────────────────────
 @pytest.fixture
 async def client(async_client: AsyncClient) -> AsyncClient:

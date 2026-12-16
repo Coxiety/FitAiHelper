@@ -25,7 +25,8 @@ Dự án cung cấp 3 script khởi chạy tự động (tự cài đặt môi t
 |---|---|---|---|
 | [run_mac.command](../run_mac.command) | macOS | **Docker Compose** | Đã có Docker Desktop, muốn môi trường cô lập chuẩn production/dev |
 | [run_mac_native.command](../run_mac_native.command) | macOS | **Native (Không cần Docker)** | Muốn chạy trực tiếp trên macOS, tiết kiệm RAM, không bật Docker Desktop |
-| [run_windows.bat](../run_windows.bat) | Windows | **Native (Không cần Docker)** | Chạy 1 cú nhấp đúp trên Windows 10/11 |
+| [run_windows.bat](../run_windows.bat) | Windows | **Docker Compose** | Đã có Docker Desktop; script cmd.exe thuần, tương đương run_mac.command |
+| [run_windows_native.bat](../run_windows_native.bat) | Windows | **Native (Không cần Docker)** | Chạy 1 cú nhấp đúp trên Windows 10/11 |
 
 > **Lưu ý trên macOS nếu báo lỗi không đủ quyền (`appropriate access privileges`):**
 > Mở Terminal tại thư mục gốc dự án và cấp quyền thực thi một lần:
@@ -76,8 +77,8 @@ File cấu hình nằm tại `backend/.env` (tuyệt đối **không commit** l�
    * Gõ `logs` để theo dõi `/tmp/fitai_backend.log`.
    * Gõ `stop` để tắt sạch tiến trình Backend (`uvicorn`), Frontend (`next`), ChromaDB, Telegram Bot và PostgreSQL cục bộ.
 
-### 4.3. Chạy Native trên Windows (`run_windows.bat`)
-1. Nhấp đúp vào [run_windows.bat](../run_windows.bat).
+### 4.3. Chạy Native trên Windows (`run_windows_native.bat`)
+1. Nhấp đúp vào [run_windows_native.bat](../run_windows_native.bat).
 2. Script tự chuẩn bị `Python 3.11` (`backend/.venv`), `ChromaDB 1.5.9`, `Node.js v22.14.0`, và `PostgreSQL 16.4` (bỏ qua Postgres cục bộ nếu `backend/.env` đã trỏ database ngoài như Neon).
 3. Menu cuối hỗ trợ `[Enter/admin/logs/stop]` tương tự macOS.
 
@@ -89,7 +90,7 @@ Mặc định, dữ liệu ở chế độ cục bộ tách biệt theo từng m
 
 1. Đặt cùng một cặp `DATABASE_URL` và `DATABASE_URL_UNPOOLED` của Neon vào `backend/.env` trên các máy bạn sử dụng.
 2. Backend ([config.py](../backend/core/config.py)) tự động chuyển tham số `sslmode=require` / `channel_binding=require` sang định dạng tương thích `asyncpg`, và Alembic ([env.py](../backend/alembic/env.py)) tự ưu tiên `DATABASE_URL_UNPOOLED` qua `psycopg2` khi chạy migration.
-3. Trên cả `run_mac_native.command` và `run_windows.bat`, khi thấy `DATABASE_URL` trỏ ra ngoài (`neon.tech`...), script sẽ không khởi chạy Postgres cục bộ dư thừa.
+3. Trên cả `run_mac_native.command` và `run_windows_native.bat`, khi thấy `DATABASE_URL` trỏ ra ngoài (`neon.tech`...), script sẽ không khởi chạy Postgres cục bộ dư thừa.
 
 > **Lưu ý về ChromaDB (RAG) khi đổi máy:** PostgreSQL lưu trên Neon được đồng bộ giữa các máy, nhưng **ChromaDB** vẫn lưu cục bộ tại thư mục `chroma_data/` của từng máy. Khi mở lần đầu trên máy mới, hãy chọn **`y`** ở bước hỏi nạp tài liệu RAG (`ingest_knowledge.py`) nếu bạn cần chatbot tra cứu tài liệu ISSN & WHO trên máy đó.
 

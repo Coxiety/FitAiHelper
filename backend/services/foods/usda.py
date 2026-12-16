@@ -310,6 +310,7 @@ class UsdaIngestStats:
     inserted: int = 0
     updated: int = 0
     deleted_stale: int = 0
+    kept_unlisted: int = 0          # món USDA có trong DB nhưng ngoài danh sách đã chọn, giữ lại vì không --prune
     kept_referenced: list[str] = field(default_factory=list)
     reset_deleted: int = 0
     preparation_counts: dict[str, int] = field(default_factory=dict)
@@ -342,8 +343,13 @@ def food_rows(subset: list[dict]) -> list[dict]:
     } for r in subset]
 
 
-async def load_usda_foods(session: AsyncSession, subset: list[dict], reset: bool = False) -> UsdaIngestStats:
-    """Upsert theo (source_id, source_ref); không commit. Chỉ đụng dòng source_id = USDA."""
+async def load_usda_foods(
+    session: AsyncSession, subset: list[dict], reset: bool = False, prune: bool = False
+) -> UsdaIngestStats:
+    """Upsert theo (source_id, source_ref); không commit. Chỉ đụng dòng source_id = USDA.
+
+    Mặc định KHÔNG xoá món USDA ngoài `subset` (vd. bộ đầy đủ nạp bằng scripts/ingest_usda_full.py).
+    `prune=True` mới xoá các món đó, trừ món còn nhật ký tham chiếu."""
     from models.food import Food
     from models.meal_log import MealLog
 
@@ -375,11 +381,14 @@ async def load_usda_foods(session: AsyncSession, subset: list[dict], reset: bool
     stats.inserted = len(refs - existing)
     stats.updated = len(refs & existing)
     stale = existing - refs
-    stats.kept_referenced = sorted(stale & referenced)
-    removable = stale - referenced
-    if removable:
-        await session.execute(delete(Food).where(usda_only, Food.source_ref.in_(removable)))
-    stats.deleted_stale = len(removable)
+    if prune:
+        stats.kept_referenced = sorted(stale & referenced)
+        removable = stale - referenced
+        if removable:
+            await session.execute(delete(Food).where(usda_only, Food.source_ref.in_(removable)))
+        stats.deleted_stale = len(removable)
+    else:
+        stats.kept_unlisted = len(stale)
     for r in rows:
         v = r["preparation"].value
         stats.preparation_counts[v] = stats.preparation_counts.get(v, 0) + 1

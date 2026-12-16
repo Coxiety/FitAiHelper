@@ -82,3 +82,68 @@ def test_chroma_query_failure_raises_and_resets_cached_collection(mocked_backend
         with pytest.raises(KnowledgeSearchError):
             search_knowledge("bất kỳ")
     reset.assert_called_once()
+
+
+def test_build_embedder_and_model_name_follow_provider(monkeypatch):
+    from core.config import settings
+    from services.knowledge.embeddings import (
+        GeminiEmbedder,
+        OpenRouterEmbedder,
+        build_embedder,
+        get_embedding_model_name,
+    )
+
+    monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "openrouter")
+    monkeypatch.setattr(settings, "OPENROUTER_EMBEDDING_MODEL", "google/gemini-embedding-001")
+    assert get_embedding_model_name() == "google/gemini-embedding-001"
+    assert isinstance(build_embedder(), OpenRouterEmbedder)
+
+    monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "gemini")
+    monkeypatch.setattr(settings, "EMBEDDING_MODEL", "models/gemini-embedding-001")
+    assert get_embedding_model_name() == "models/gemini-embedding-001"
+    assert isinstance(build_embedder(), GeminiEmbedder)
+
+
+def test_openrouter_embedder_without_key_raises_without_network():
+    from services.knowledge.embeddings import OpenRouterEmbedder
+
+    embedder = OpenRouterEmbedder(api_key="")
+    with pytest.raises(EmbeddingError):
+        embedder.embed_query("protein")
+
+
+def test_openrouter_embedder_sorts_vectors_by_index(monkeypatch):
+    import httpx
+    from services.knowledge.embeddings import OpenRouterEmbedder
+
+    class _FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "data": [
+                    {"index": 1, "embedding": [0.4, 0.5]},
+                    {"index": 0, "embedding": [0.1, 0.2]},
+                ]
+            }
+
+    class _FakeClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            assert url.endswith("/embeddings")
+            assert json["model"] == "google/gemini-embedding-001"
+            assert json["input"] == ["a", "b"]
+            return _FakeResp()
+
+    monkeypatch.setattr(httpx, "Client", _FakeClient)
+    embedder = OpenRouterEmbedder(model="google/gemini-embedding-001", api_key="or-key")
+    assert embedder.embed_documents(["a", "b"]) == [[0.1, 0.2], [0.4, 0.5]]

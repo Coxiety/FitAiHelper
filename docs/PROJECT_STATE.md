@@ -795,17 +795,25 @@ docker compose exec db sh -c 'createdb -U "$POSTGRES_USER" fitai_test'
 T='DATABASE_URL="${DATABASE_URL%/*}/fitai_test"'
 docker compose exec backend sh -c "$T alembic upgrade head"
 docker compose exec backend sh -c "$T python scripts/ingest_foods.py"               # 509 dòng VN2007 (PDF trong data/)
-docker compose exec backend sh -c "$T python scripts/ingest_usda_foods.py"          # 80 dòng USDA (usda_selected.csv)
+docker compose exec backend sh -c "$T python scripts/ingest_usda_full.py"           # 7.793 dòng USDA SR Legacy (80 món giữ tên Việt)
 docker compose exec backend sh -c "$T python scripts/backfill_food_preparation.py"
 docker compose exec backend sh -c "$T python scripts/seed_training.py"              # 2 chương trình published
 # 70 món ADMIN_MANUAL: chép nguyên dòng (giữ id, source_ref) từ fitai_db; chỉ ĐỌC fitai_db.
 COLS=$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d fitai_test -At -c "select string_agg(column_name, '"','"' order by ordinal_position) from information_schema.columns where table_name='"'foods'"'"')
 docker compose exec -T db sh -c "psql -U \"\$POSTGRES_USER\" -d fitai_db -v ON_ERROR_STOP=1 -c \"COPY (SELECT $COLS FROM foods WHERE source_id = 3 ORDER BY id) TO STDOUT\" | psql -U \"\$POSTGRES_USER\" -d fitai_test -v ON_ERROR_STOP=1 -c \"COPY foods ($COLS) FROM STDIN\""
+# Đẩy bộ đếm id qua id lớn nhất (dòng ADMIN_MANUAL chép kèm id 71522–73314 cao hơn bộ đếm)
+docker compose exec -T db sh -c "psql -U \"\$POSTGRES_USER\" -d fitai_test -v ON_ERROR_STOP=1 -c \"SELECT setval('foods_id_seq', (SELECT max(id) FROM foods))\""
 ```
 
 - Món ADMIN_MANUAL (`source_id = 3`) có `code`, `stt` NULL và id 71522–73314, không trùng khoá với dòng đã nạp.
   Cách chính thức là `scripts/import_admin_foods.py --admin-email …` (cần tài khoản admin); chép từ dev để có đúng
-  70 món đang dùng. Sau khi dựng: `foods` 589 + 70 = 659 dòng (VN2007 509, USDA 80, ADMIN_MANUAL 70).
+  70 món đang dùng. Sau khi dựng: `foods` **8.372 dòng** (VN2007 509, USDA 7.793, ADMIN_MANUAL 70).
+- Thứ tự nạp (cả fitai_db): `ingest_foods.py` → `ingest_usda_full.py` → `import_admin_foods.py` (hoặc chép ADMIN_MANUAL
+  như trên). Bước `setval` là bắt buộc khi chép dòng kèm id: thiếu nó, mỗi lần chạy `ingest_usda_full.py` tốn ~7.800
+  giá trị bộ đếm (ON CONFLICT vẫn lấy id) và lần chạy thứ hai sẽ đụng id 71522 của ADMIN_MANUAL (lỗi `foods_pkey`;
+  thấy ngày 09/12/2026 trên DB thử: 8 test lỗi ở `test_meals_label_db.py` và `test_meals_api.py`).
+- Đã nạp USDA đầy đủ thì **không** chạy `ingest_usda_foods.py --prune` hay `--reset` (xoá 7.713 món ngoài 80 món
+  đã chọn, trừ món có nhật ký). Chạy không cờ thì an toàn (từ 09/12/2026 mặc định không xoá).
 - Chạy suite không gọi LLM, không tải mô hình, không đụng Chroma dev:
 
 ```bash
@@ -815,8 +823,8 @@ docker compose exec -e LLM_PROVIDER=openrouter -e OPENROUTER_API_KEY= -e GOOGLE_
 
   Không đặt `GOOGLE_API_KEY=` rỗng mà giữ `LLM_PROVIDER=gemini`: `fitness_advisor.py` tạo agent Gemini ngay khi
   import, key rỗng làm hỏng import của mọi test. Với `CHROMA_PORT=1`, các test cần Chroma thật tự skip
-  (`test_admin_documents`, `test_knowledge_ingest`). Test cần BGE-M3, OPUS-MT thật hoặc món USDA không có trong
-  `usda_selected.csv` (174209, 170562) cũng tự skip, kèm lý do.
+  (`test_admin_documents`, `test_knowledge_ingest`). Test cần BGE-M3 hoặc OPUS-MT thật cũng tự skip, kèm lý do.
+  Test món USDA 174209 (`test_vi_en_lobster_on_real_data`) chỉ chạy khi đã nạp USDA đầy đủ; 170562 còn cần OPUS-MT.
 
 ### Nâng thư viện LLM (nhánh `nang-thu-vien-llm`, 2026-12-05, chưa commit)
 

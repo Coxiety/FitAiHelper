@@ -1,16 +1,26 @@
-"""Nạp toàn bộ 7,793 thực phẩm từ USDA FoodData Central SR Legacy (2018-04) vào bảng `foods`.
+"""Nạp toàn bộ 7.793 thực phẩm từ USDA FoodData Central SR Legacy (2018-04) vào bảng `foods`.
 
-- Giữ nguyên tên tiếng Việt đã duyệt cho 20 món trong `USDA_SELECTION`.
+- Giữ nguyên tên tiếng Việt đã duyệt cho 80 món trong `USDA_SELECTION`.
 - Các món còn lại dùng tên tiếng Anh chuẩn từ `food.csv` (`name_vi`, `name_en`, `name_original`),
   được `normalize_search` để tìm kiếm được bằng cả tiếng Việt (nhóm đã duyệt) và tiếng Anh.
 - Không xoá dòng `VN2007`, `ADMIN_MANUAL`, hay `meal_logs` đang tham chiếu.
 - Upsert theo lô 500 dòng để không vượt giới hạn bind parameter của PostgreSQL.
 
-Chạy từ thư mục `backend`:
-    .venv\\Scripts\\python.exe -m scripts.ingest_usda_full
+- Chạy lại nhiều lần không nhân đôi. Mỗi lần chạy tốn ~7.800 giá trị của foods_id_seq (ON CONFLICT vẫn lấy id).
+
+Dữ liệu: bản CSV "SR Legacy" (2018-04) tải từ USDA FoodData Central, giải nén vào
+data/foods/external/FoodData_Central_sr_legacy_food_csv_2018-04/ (thư mục bị .gitignore). Trong container,
+./data được mount ở /app/data; script tự tìm cả hai chỗ, hoặc chỉ rõ bằng --sr-dir.
+
+    docker compose exec backend python scripts/ingest_usda_full.py
+    docker compose exec backend python scripts/ingest_usda_full.py --sr-dir /đường/dẫn/khác
+
+Thứ tự nạp: ingest_foods.py (VN2007) → ingest_usda_full.py → import_admin_foods.py. Sau đó KHÔNG chạy
+ingest_usda_foods.py với --prune hay --reset (sẽ xoá 7.713 món ngoài danh sách đã chọn).
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import sys
 from pathlib import Path
@@ -38,8 +48,30 @@ from services.foods.usda import (  # noqa: E402
     nutrient_ids,
 )
 
-DEFAULT_SR_DIR = REPO_ROOT / "data" / "foods" / "external" / "FoodData_Central_sr_legacy_food_csv_2018-04"
+SR_DIR_NAME = "FoodData_Central_sr_legacy_food_csv_2018-04"
+# Máy host: <repo>/data/...; container: /app/data/... (./data mount vào /app/data, còn REPO_ROOT là "/")
+SR_DIR_CANDIDATES = (
+    REPO_ROOT / "data" / "foods" / "external" / SR_DIR_NAME,
+    BACKEND_DIR / "data" / "foods" / "external" / SR_DIR_NAME,
+)
+DEFAULT_SR_DIR = SR_DIR_CANDIDATES[0]
 BATCH_SIZE = 500
+REQUIRED_FILES = ("food.csv", "food_nutrient.csv", "nutrient.csv", "food_category.csv",
+                  "food_nutrient_conversion_factor.csv", "food_calorie_conversion_factor.csv")
+
+
+def resolve_sr_dir(explicit: Path | None = None) -> Path:
+    """Thư mục SR Legacy: `explicit` nếu có, không thì chỗ đầu tiên trong SR_DIR_CANDIDATES có food.csv.
+    Thiếu thư mục hoặc thiếu tệp bắt buộc thì báo FileNotFoundError, nêu rõ chỗ đã tìm."""
+    candidates = (explicit,) if explicit is not None else SR_DIR_CANDIDATES
+    for d in candidates:
+        if (d / "food.csv").is_file():
+            missing = [f for f in REQUIRED_FILES if not (d / f).is_file()]
+            if missing:
+                raise FileNotFoundError(f"{d} thiếu tệp: {', '.join(missing)}")
+            return d
+    raise FileNotFoundError("Không thấy dữ liệu USDA SR Legacy (food.csv) ở: "
+                            + ", ".join(str(d) for d in candidates))
 
 
 def build_full_sr_legacy_rows(sr_dir: Path = DEFAULT_SR_DIR) -> list[dict]:
@@ -127,43 +159,50 @@ def build_full_sr_legacy_rows(sr_dir: Path = DEFAULT_SR_DIR) -> list[dict]:
     return rows
 
 
-async def ingest_full_usda(sr_dir: Path = DEFAULT_SR_DIR) -> tuple[int, int]:
-    rows = build_full_sr_legacy_rows(sr_dir)
-    async with AsyncSessionLocal() as session:
-        existing = set(
-            (await session.execute(select(Food.source_ref).where(Food.source_id == USDA_SR_ID))).scalars()
+async def upsert_full_rows(session, rows: list[dict]) -> tuple[int, int]:
+    """Upsert theo (source_id, source_ref), không commit, không xoá dòng nào. Trả (thêm mới, cập nhật)."""
+    existing = set(
+        (await session.execute(select(Food.source_ref).where(Food.source_id == USDA_SR_ID))).scalars()
+    )
+    for i in range(0, len(rows), BATCH_SIZE):
+        chunk = rows[i : i + BATCH_SIZE]
+        stmt = insert(Food).values(chunk)
+        manual = Food.preparation_source == "manual"
+        update_cols = {c: stmt.excluded[c] for c in chunk[0] if c not in ("source_id", "source_ref")}
+        update_cols["preparation"] = case((manual, Food.preparation), else_=stmt.excluded.preparation)
+        update_cols["preparation_source"] = case(
+            (manual, Food.preparation_source), else_=stmt.excluded.preparation_source
         )
-        for i in range(0, len(rows), BATCH_SIZE):
-            chunk = rows[i : i + BATCH_SIZE]
-            stmt = insert(Food).values(chunk)
-            manual = Food.preparation_source == "manual"
-            update_cols = {c: stmt.excluded[c] for c in chunk[0] if c not in ("source_id", "source_ref")}
-            update_cols["preparation"] = case((manual, Food.preparation), else_=stmt.excluded.preparation)
-            update_cols["preparation_source"] = case(
-                (manual, Food.preparation_source), else_=stmt.excluded.preparation_source
+        update_cols["updated_at"] = func.now()
+        await session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[Food.source_id, Food.source_ref],
+                set_=update_cols,
             )
-            update_cols["updated_at"] = func.now()
-            await session.execute(
-                stmt.on_conflict_do_update(
-                    index_elements=[Food.source_id, Food.source_ref],
-                    set_=update_cols,
-                )
-            )
-        await session.commit()
+        )
     refs = {r["source_ref"] for r in rows}
-    inserted = len(refs - existing)
-    updated = len(refs & existing)
-    return inserted, updated
+    return len(refs - existing), len(refs & existing)
 
 
-async def _main() -> None:
+async def ingest_full_usda(sr_dir: Path | None = None) -> tuple[int, int]:
+    rows = build_full_sr_legacy_rows(resolve_sr_dir(sr_dir))
+    async with AsyncSessionLocal() as session:
+        result = await upsert_full_rows(session, rows)
+        await session.commit()
+    return result
+
+
+async def _main(sr_dir: Path | None) -> None:
     try:
-        inserted, updated = await ingest_full_usda()
+        inserted, updated = await ingest_full_usda(sr_dir)
         print(f"USDA SR Legacy ingest complete: inserted={inserted}, updated={updated}")
     finally:
         await engine.dispose()
 
 
 if __name__ == "__main__":
-    asyncio.run(_main())
+    parser = argparse.ArgumentParser(description="Nạp toàn bộ USDA SR Legacy (2018-04) vào bảng foods")
+    parser.add_argument("--sr-dir", type=Path, default=None,
+                        help=f"Thư mục CSV SR Legacy (mặc định tự tìm {SR_DIR_NAME} trong data/foods/external)")
+    asyncio.run(_main(parser.parse_args().sr_dir))
 

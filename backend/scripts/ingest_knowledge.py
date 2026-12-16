@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import settings
-from services.knowledge.embeddings import EmbeddingError, GeminiEmbedder
+from services.knowledge.embeddings import EmbeddingError, build_embedder, get_embedding_model_name
 from services.knowledge.ingest import (
     DocumentStats,
     describe_document,
@@ -81,7 +81,8 @@ def main() -> int:
 
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     knowledge_dir = Path(args.knowledge_dir)
-    print(f"Kho tri thức: {knowledge_dir.resolve()} | collection: {args.collection} | model: {settings.EMBEDDING_MODEL}")
+    model_name = get_embedding_model_name()
+    print(f"Kho tri thức: {knowledge_dir.resolve()} | collection: {args.collection} | model: {model_name}")
 
     if args.dry_run:
         for source in load_sources(knowledge_dir / "sources.csv"):
@@ -95,10 +96,10 @@ def main() -> int:
         return 0
 
     try:
-        collection = open_collection(get_client(), args.collection, settings.EMBEDDING_MODEL, reset=args.reset)
+        collection = open_collection(get_client(), args.collection, model_name, reset=args.reset)
         if args.reset:
             print("🧹 Đã xoá và tạo lại collection.")
-        embedder = GeminiEmbedder(batch_size=args.batch_size)
+        embedder = build_embedder(batch_size=args.batch_size)
         results, orphans = ingest_knowledge(knowledge_dir, collection, embedder, asyncio.run(load_doc_meta()))
     except (KnowledgeStoreError, EmbeddingError) as exc:
         print(f"❌ {exc}")

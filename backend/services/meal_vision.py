@@ -8,7 +8,8 @@ prompt nhận diện món, cách giới hạn số gam và câu nhắc "ảnh 2D
 - KHÔNG dùng resolve_best_food (bản gốc tự chọn nghĩa đầu / tự lấy số nguyên liệu sống). Tự chọn ở đây chỉ dùng cho
   quét ảnh và có giới hạn: không chọn từ nhiều nghĩa, mục "gần giống", mục chỉ có dạng sống, hay khi hai mục ngang
   nhau. Quy tắc ghi của agent (services/foods/resolve.py) không đổi.
-- Chỉ Gemini (không OpenRouter); không có ô ghi chú người dùng ghép vào prompt (chống chèn lệnh).
+- Hỗ trợ cả OpenRouter và Gemini theo `settings.LLM_PROVIDER`; không có ô ghi chú người dùng ghép vào prompt
+  (chống chèn lệnh).
 - Mô hình là một tham số (VisionModel) để test dùng mô hình giả; bản thật chỉ dựng khi được gọi.
 - Đọc JSON chặt: sai dạng → VisionUnreadable; mọi lỗi gọi mô hình → VisionUnavailable với câu chung. Log chỉ ghi tên
   lớp lỗi; không log ảnh, tên món hay câu trả lời của mô hình.
@@ -219,8 +220,31 @@ class GeminiVisionModel:
         return str(content)
 
 
+class OpenRouterVisionModel:
+    """OpenRouter (OpenAI-compatible vision, dùng OPENROUTER_API_KEY / OPENROUTER_MODEL). Chỉ dựng client khi gọi."""
+
+    async def describe(self, image: bytes, mime_type: str, prompt: str) -> str:
+        if not (settings.OPENROUTER_API_KEY or "").strip():
+            raise VisionUnavailable()
+        from langchain_core.messages import HumanMessage
+        from services.ai_agents.llm_factory import message_text
+
+        llm = OpenRouterChatModel(temperature=0, timeout=float(MODEL_TIMEOUT_S))
+        data_url = f"data:{mime_type};base64,{base64.b64encode(image).decode('ascii')}"
+        message = HumanMessage(
+            content=[
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ]
+        )
+        reply = await llm.ainvoke([message])
+        return message_text(reply.content)
+
+
 def get_vision_model() -> VisionModel:
-    """Dependency của FastAPI; test thay bằng mô hình giả (app.dependency_overrides)."""
+    """Dependency của FastAPI; chọn provider theo `settings.LLM_PROVIDER` (test thay bằng mô hình giả)."""
+    if settings.LLM_PROVIDER.strip().lower() == "openrouter":
+        return OpenRouterVisionModel()
     return GeminiVisionModel()
 
 
