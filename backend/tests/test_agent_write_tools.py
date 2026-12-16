@@ -302,3 +302,53 @@ async def test_chat_body_metric_write_is_reported(async_client: AsyncClient):
     writes = res.json()["writes"]
     assert writes == [{"kind": "body_metric", "summary": writes[0]["summary"]}]
     assert writes[0]["summary"].startswith("Đã ghi cân nặng 68,5 kg")
+
+
+def test_format_food_results_handles_vi_en_translation_multiple_matches():
+    from types import SimpleNamespace
+    from services.foods.lookup import MATCH_ALL_WORDS, FoodMatch
+    from services.foods.sources import USDA_SR
+
+    def _lobster(ref, name, prep):
+        return FoodMatch(
+            food=SimpleNamespace(
+                name_vi=name,
+                name_en=name,
+                name_original=name,
+                group_name="Thuỷ sản",
+                refuse_pct=None,
+                preparation=prep,
+                source=SimpleNamespace(code=USDA_SR, title="USDA", authors_org="USDA", year=2018),
+                source_ref=ref,
+                source_page=None,
+                energy_kcal=89.0,
+                protein_g=19.0,
+                fat_g=0.86,
+                carb_g=0.0,
+                fiber_g=0.0,
+                water_g=77.0,
+                ash_g=2.0,
+            ),
+            level=MATCH_ALL_WORDS,
+            matched_via="tôm hùm → lobster",
+        )
+
+    out = fitness_advisor.format_food_results(
+        "tôm hùm",
+        [
+            _lobster("174208", "Crustaceans, lobster, northern, raw", "raw"),
+            _lobster("174209", "Crustaceans, lobster, northern, cooked, moist heat", "cooked"),
+        ],
+        500.0,
+    )
+    assert "QUA TỪ ĐỒNG NGHĨA / DỊCH TÊN (tôm hùm → lobster)" in out
+    assert "là thực phẩm KHÁC" not in out
+    assert "Có NHIỀU dòng khớp" in out
+    assert "food_ref: USDA:174208" in out
+    assert "food_ref: USDA:174209" in out
+
+
+def test_system_prompt_requires_lookup_before_asking_or_denying():
+    prompt = fitness_advisor.build_system_prompt(None)
+    assert "KHÔNG bao giờ nói bảng thực phẩm chưa có món hay liệt kê các mục gần nhất từ trí nhớ" in prompt
+    assert "PHẢI gọi `lookup_food` TRƯỚC cho đúng tên món" in prompt

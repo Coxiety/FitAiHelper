@@ -420,6 +420,8 @@ def test_expand_en_translates_vietnamese_to_usda():
 
     assert expand_en(["tom", "hum"]) == [(["lobster"], "tôm hùm → lobster")]
     assert expand_en(["tom", "hum", "hap"]) == [(["lobster", "cooked"], "tôm hùm → lobster")]
+    assert expand_en(["tom", "hum", "nau", "chin"]) == [(["lobster", "cooked"], "tôm hùm → lobster")]
+    assert expand_en(["tom", "hum", "da", "nau", "chin"]) == [(["lobster", "cooked"], "tôm hùm → lobster")]
     assert expand_en(["tom", "hum", "song"]) == [(["lobster", "raw"], "tôm hùm → lobster")]
 
 
