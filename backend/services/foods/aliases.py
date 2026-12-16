@@ -369,11 +369,31 @@ _VI_EN_MODIFIERS: dict[str, str] = {
     "chien": "cooked",
     "xao": "cooked",
     "chin": "cooked",
+    "nau": "cooked",
+    "da": "",
     "song": "raw",
     "tuoi": "raw",
     "kho": "dried",
     "say": "dried",
 }
+
+COOKING_MODIFIER_TOKENS: frozenset[str] = frozenset(_VI_EN_MODIFIERS)
+
+
+def split_vi_en_modifiers(query: str) -> tuple[str, list[str]]:
+    """Tách từ chỉ cách chế biến/trạng thái khỏi truy vấn tiếng Việt và map sang từ khoá tiếng Anh (USDA)."""
+    words = [w for w in re.sub(r"[^\w\s]", " ", query, flags=re.UNICODE).split() if w]
+    core: list[str] = []
+    mods: list[str] = []
+    for w in words:
+        norm = normalize_search(w)
+        if norm in _VI_EN_MODIFIERS:
+            mapped = _VI_EN_MODIFIERS[norm]
+            if mapped and mapped not in mods:
+                mods.append(mapped)
+        else:
+            core.append(w)
+    return " ".join(core), mods
 
 # Cụm thành ngữ tiếng Anh dễ bị NMT dịch sát nghĩa → chuẩn hoá về tên Việt trong VN2007
 EN_VI_PHRASES: dict[tuple[str, ...], tuple[tuple[str, ...], str]] = {
@@ -408,14 +428,44 @@ def _expand_phrase_table(
         n = len(src)
         for i in range(len(tokens) - n + 1):
             if tuple(tokens[i:i + n]) == src:
-                rest = [modifiers.get(t, t) for t in tokens[:i]] + list(dst) + [
-                    modifiers.get(t, t) for t in tokens[i + n:]
+                rest = [m for t in tokens[:i] if (m := modifiers.get(t, t))] + list(dst) + [
+                    m for t in tokens[i + n:] if (m := modifiers.get(t, t))
                 ]
                 # Khử trùng token modifier liên tiếp (vd. "hap chin" → "cooked")
                 deduped = list(dict.fromkeys(rest))
                 if tuple(deduped) not in seen:
                     seen.add(tuple(deduped))
                     out.append((deduped, label))
+    return out
+
+
+_VI_EN_LABELS = frozenset(label for _, label in VI_EN_PHRASES.values())
+
+
+def is_vi_en_translation(matched_via: str | None) -> bool:
+    """True khi mục khớp qua bảng dịch Việt–Anh hoặc NMT vi-en (đúng món trong USDA, chỉ khác ngôn ngữ)."""
+    if not matched_via:
+        return False
+    return matched_via in _VI_EN_LABELS or matched_via.startswith("dịch NMT (vi-en")
+
+
+def matched_target_phrases(tokens: list[str]) -> list[tuple[tuple[str, ...], str]]:
+    """Trả về `(dst_tokens, label)` của mọi cụm trong bảng dịch / từ đồng nghĩa xuất hiện trong `tokens`."""
+    out: list[tuple[tuple[str, ...], str]] = []
+    seen: set[tuple[str, ...]] = set()
+    for table in (VI_EN_PHRASES, EN_VI_PHRASES):
+        for src, (dst, label) in sorted(table.items(), key=lambda kv: -len(kv[0])):
+            n = len(src)
+            if any(tuple(tokens[i:i + n]) == src for i in range(len(tokens) - n + 1)):
+                if dst not in seen:
+                    seen.add(dst)
+                    out.append((dst, label))
+    for src_toks, _, label, dst_acc in sorted((p for syn in SYNONYMS for p in syn.pairs()), key=lambda p: -len(p[0])):
+        n = len(src_toks)
+        if src_toks and any(tuple(tokens[i:i + n]) == src_toks for i in range(len(tokens) - n + 1)):
+            if dst_acc not in seen:
+                seen.add(dst_acc)
+                out.append((dst_acc, label))
     return out
 
 

@@ -37,8 +37,18 @@ from models.meal_log import MAX_MEAL_GRAMS, MealType
 from models.profile import UserProfile
 from services import meals as meal_service
 from services import progress as progress_service
-from services.foods.lookup import FoodLookupError, FoodQueryError, search_foods
+from services.foods.aliases import matched_target_phrases
+from services.foods.lookup import (
+    AmbiguousFoodQuery,
+    FoodLookupError,
+    FoodQueryError,
+    RawOnlyFoodQuery,
+    accent_words,
+    search_foods,
+)
+from services.foods.normalize import normalize_search
 from services.foods.preparation import PREPARATION_LABELS_VI, FoodPreparation
+from services.foods.translator import translate_food_query
 from services.foods.resolve import (
     MATCH,
     REASON_AMBIGUOUS,
@@ -190,13 +200,109 @@ _WHY = {REASON_SUGGESTIONS_ONLY: "chỉ có các mục gần giống (gợi ý)"
         REASON_MULTIPLE: "có nhiều mục khớp hoặc không có mục trùng đúng tên"}
 
 
+_COOKING_MODIFIER_WORDS = frozenset({
+    "song", "chin", "nau", "da", "qua", "che", "bien",
+    "luoc", "nuong", "hap", "chien", "ran", "xao", "kho", "om", "quay", "ham", "rim", "rang", "say",
+    "raw", "cooked", "boiled", "grilled", "fried", "roasted", "steamed", "baked", "stewed", "moist", "heat",
+})
+
+
+def _content_token_pairs(text: str) -> list[tuple[str, str]]:
+    """Tách cặp (có_dấu, không_dấu) bỏ qua từ chỉ cách chế biến nếu còn từ nội dung khác."""
+    pairs = []
+    for w in accent_words(text):
+        n = normalize_search(w)
+        if n:
+            pairs.append((w, n))
+    content = [(a, n) for a, n in pairs if n not in _COOKING_MODIFIER_WORDS]
+    return content or pairs
+
+
+def _word_matches_food(food: Food, t_acc: str, t_norm: str, *, allow_prefix: bool = True) -> bool:
+    vi_acc = accent_words(food.name_vi or "")
+    vi_norm = [normalize_search(w) for w in vi_acc]
+    en_norm = normalize_search(f"{food.name_en or ''} {food.name_original or ''}").split()
+
+    # Khớp với tên tiếng Anh / tên gốc
+    if any(w == t_norm or (allow_prefix and len(t_norm) >= 3 and w.startswith(t_norm)) for w in en_norm):
+        return True
+    # Khớp với tên tiếng Việt: từ gõ CÓ DẤU thì phải khớp đúng dấu (tránh "bò" khớp "bỏ")
+    if t_acc != t_norm:
+        if any(w == t_acc or (allow_prefix and len(t_acc) >= 3 and w.startswith(t_acc)) for w in vi_acc):
+            return True
+    else:
+        if any(w == t_norm or (allow_prefix and len(t_norm) >= 3 and w.startswith(t_norm)) for w in vi_norm):
+            return True
+    return False
+
+
+def _tokens_match_food(food: Food, query_text: str, *, allow_prefix: bool = True, require_all: bool = False) -> bool:
+    pairs = _content_token_pairs(query_text)
+    if not pairs:
+        return True
+    if any(len(n) >= 2 for _, n in pairs):
+        pairs = [(a, n) for a, n in pairs if len(n) >= 2]
+    check = all if require_all else any
+    return check(_word_matches_food(food, t_acc, t_norm, allow_prefix=allow_prefix) for t_acc, t_norm in pairs)
+
+
+async def _food_matches_query(db: AsyncSession, food: Food, food_query: str) -> bool:
+    """Kiểm tra `food` lấy theo `food_ref` có thực sự liên quan tới `food_query` không (chống LLM bịa ref)."""
+    raw = (food_query or "").strip()
+    if not raw:
+        return True
+    stripped = re.sub(r"\([^)]*\)", " ", raw)
+    stripped = re.sub(r"\s+", " ", stripped).strip()
+    candidates = [q for q in dict.fromkeys((raw, stripped)) if q]
+
+    for q in candidates:
+        if _tokens_match_food(food, q):
+            return True
+        # Kiểm tra cụm đích đã duyệt (vd. "tôm hùm phương bắc (thịt)" chứa "tôm hùm" → đòi hỏi đủ "lobster")
+        norm_tokens = normalize_search(q).split()
+        for dst_tokens, _ in matched_target_phrases(norm_tokens):
+            if _tokens_match_food(food, " ".join(dst_tokens), require_all=True):
+                return True
+
+    # Thử đối chiếu qua dịch máy OPUS-MT (trường hợp user/agent hỏi tiếng Việt còn tên DB là tiếng Anh)
+    seen_queries: list[str] = []
+    for q in candidates:
+        content_query = " ".join(a for a, _ in _content_token_pairs(q)).strip()
+        for sub_q in (content_query, q):
+            if sub_q and sub_q not in seen_queries:
+                seen_queries.append(sub_q)
+    for q in seen_queries:
+        for alt_tokens, _ in await translate_food_query(q):
+            en_text = " ".join(alt_tokens)
+            if en_text and _tokens_match_food(food, en_text):
+                return True
+
+    # Thử tra cứu bình thường (hỗ trợ từ đồng nghĩa / từ khoá đã duyệt / món chỉ có dạng sống)
+    for q in candidates:
+        try:
+            matches = await search_foods(db, q, limit=20)
+            if any(m.food.id == food.id for m in matches):
+                return True
+        except RawOnlyFoodQuery as raw_err:
+            if any(f.id == food.id for f in raw_err.foods):
+                return True
+        except AmbiguousFoodQuery as amb:
+            if any(f.id == food.id for m in amb.meanings for f in m.foods):
+                return True
+        except (FoodQueryError, FoodLookupError):
+            pass
+    return False
+
+
 async def resolve_food(db: AsyncSession, food_query: str, ref: str | None) -> tuple[str, Food | None, dict]:
     """(trạng thái, mục để ghi, thông tin thêm). Trạng thái WRITTEN nghĩa là ĐƯỢC ghi `food`."""
     if ref is not None:
         food = await food_by_source_ref(db, *parse_food_ref(ref))
         if food is None:
             return NOT_FOUND, None, {"ly_do": "Không có mục thực phẩm với food_ref này; hãy hỏi lại người dùng."}
-        return WRITTEN, food, {}
+        if await _food_matches_query(db, food, food_query):
+            return WRITTEN, food, {}
+        logger.warning("agent log_meal rejected mismatched food_ref")
     # search_foods tra theo tên ở module này lúc gọi (test thay được bằng monkeypatch)
     r = await resolve_shared(db, food_query, search=search_foods, limit=MAX_OPTIONS)
     if r.status == MATCH:
