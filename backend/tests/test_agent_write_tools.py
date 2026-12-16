@@ -243,6 +243,41 @@ def test_agent_module_exposes_limits():
     assert fitness_advisor.MAX_METRIC_WRITES_PER_TURN == 1 and MAX_MEAL_WRITES_PER_TURN == 3
 
 
+def test_prompt_and_log_meal_have_no_real_example_food_ref():
+    prompt = build_system_prompt(None)
+    assert "USDA:171477" not in prompt
+    tools = tools_of(AgentToolContext(log_meal=AsyncMock()))
+    assert "USDA:171477" not in (tools["log_meal"].description or "")
+    assert "VN:1004" not in (tools["log_meal"].description or "")
+
+
+def test_format_food_results_includes_food_ref():
+    from types import SimpleNamespace
+    from services.foods.lookup import MATCH_EXACT, FoodMatch
+    from services.foods.sources import USDA_SR
+
+    f = SimpleNamespace(
+        name_vi="Crustaceans, lobster, northern, cooked, moist heat",
+        name_en="Crustaceans, lobster, northern, cooked, moist heat",
+        name_original="Crustaceans, lobster, northern, cooked, moist heat",
+        group_name="Thuỷ sản",
+        refuse_pct=None,
+        preparation="cooked",
+        source=SimpleNamespace(code=USDA_SR, title="USDA", authors_org="USDA", year=2018),
+        source_ref="174209",
+        source_page=None,
+        energy_kcal=89.0,
+        protein_g=19.0,
+        fat_g=0.86,
+        carb_g=0.0,
+        fiber_g=0.0,
+        water_g=77.0,
+        ash_g=2.0,
+    )
+    out = fitness_advisor.format_food_results("tôm hùm", [FoodMatch(food=f, level=MATCH_EXACT)], 500.0)
+    assert "food_ref: USDA:174209" in out
+
+
 @pytest.mark.asyncio
 async def test_chat_without_writes_returns_empty_writes(async_client: AsyncClient):
     token = await login(async_client, "c")

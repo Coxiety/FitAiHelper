@@ -148,6 +148,56 @@ async def test_food_ref_raw_choice_after_cooked_query_is_flagged(db_session):
     assert out["ghi_chu_trang_thai"] and "không phải của món đã nấu" in out["ghi_chu_trang_thai"]
 
 
+async def test_mismatched_food_ref_auto_corrects_without_logging_wrong_food(db_session):
+    u = await make_user(db_session)
+    # Mô hình bịa nhầm mã gà (USDA:171477) khi người dùng ghi cơm → tự sửa về cơm (USDA:169757)
+    out = await aa.log_meal(db_session, u, "cơm", 150, "sang", ref="USDA:171477")
+    assert out["status"] == aa.WRITTEN
+    assert out["food_ref"] == "USDA:169757"
+    assert "Gạo trắng" in out["ten"]
+
+
+async def test_mismatched_food_ref_with_cooking_word_or_diacritic_trap_never_logs_chicken(db_session):
+    u = await make_user(db_session)
+    # "bò nướng" chứa "nướng" và "bò" (không dấu giống "bỏ" trong "bỏ da") nhưng tuyệt đối không khớp Ức gà nướng chín
+    out = await aa.log_meal(db_session, u, "bò nướng", 200, "toi", ref="USDA:171477")
+    assert out.get("food_ref") != "USDA:171477"
+    assert "Ức gà" not in out.get("ten", "")
+
+
+async def test_valid_food_ref_for_english_usda_item_accepted_via_nmt(db_session, monkeypatch):
+    from models.food_source import FoodSource
+    from services.foods.sources import USDA_SR
+
+    src = (await db_session.execute(select(FoodSource).where(FoodSource.code == USDA_SR))).scalar_one()
+    lobster = Food(
+        source_id=src.id,
+        source_ref="999888",
+        name_vi="Crustaceans, lobster, northern, cooked, moist heat",
+        name_en="Crustaceans, lobster, northern, cooked, moist heat",
+        name_original="Crustaceans, lobster, northern, cooked, moist heat",
+        name_search="crustaceans lobster northern cooked moist heat",
+        group_name="Thuỷ sản",
+        preparation="cooked",
+        energy_kcal=89.0,
+        protein_g=19.0,
+        fat_g=0.86,
+        carb_g=0.0,
+    )
+    db_session.add(lobster)
+    await db_session.flush()
+
+    async def fake_nmt(_q: str):
+        return [(['north', 'lobster'], "mock-nmt")]
+
+    monkeypatch.setattr(aa, "translate_food_query", fake_nmt)
+    u = await make_user(db_session)
+    out = await aa.log_meal(db_session, u, "Tôm hùm phương Bắc đã nấu chín", 500, "sang", ref="USDA:999888")
+    assert out["status"] == aa.WRITTEN
+    assert out["food_ref"] == "USDA:999888"
+    assert "lobster" in out["ten"].lower()
+
+
 @pytest.mark.parametrize("ref, status", [
     ("VN:99999999", aa.NOT_FOUND),
     ("USDA:000", aa.NOT_FOUND),
