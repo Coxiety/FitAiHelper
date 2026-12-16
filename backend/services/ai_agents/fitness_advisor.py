@@ -370,8 +370,8 @@ def format_food_results(query: str, matches: list[FoodMatch], grams: float | Non
         lines = [
             f"{FOOD_NOT_FOUND_CODE}: Không có mục đúng tên '{query}' trong bảng thực phẩm "
             f"({FOOD_DATA_SCOPE}); đây là các mục gần nhất (GỢI Ý). Đây là các thực phẩm KHÁC: chỉ liệt kê tên "
-            "để người dùng chọn, không nêu số liệu. Khi người dùng chọn một mục, gọi lại lookup_food "
-            "với đúng tên đầy đủ của mục đó."
+            "để người dùng chọn, không nêu số liệu và KHÔNG tự bịa tên nguồn hay mã ADM/fdc_id. Khi người dùng chọn "
+            "một mục, gọi lại lookup_food với đúng tên đầy đủ của mục đó."
         ]
         lines += [f"{i}. {m.food.name_vi} | nhóm: {m.food.group_name}" for i, m in enumerate(matches, 1)]
         return "\n".join(lines)

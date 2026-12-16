@@ -630,7 +630,7 @@ async def test_search_foods_nmt_stem_and_phrase_suggestions_find_lobster(foods_s
     await foods_session.flush()
 
     async def fake_nmt(q: str):
-        if "phương bắc" in q.lower():
+        if q.strip().lower() == "tôm hùm phương bắc":
             return [(["north", "lobster"], "dịch NMT (vi-en): 'Tôm hùm phương Bắc' → 'North lobster'")]
         return []
 
@@ -638,6 +638,10 @@ async def test_search_foods_nmt_stem_and_phrase_suggestions_find_lobster(foods_s
     north = await search_foods(foods_session, "Tôm hùm phương Bắc", limit=5)
     assert [m.food.source_ref for m in north] == ["174208", "174209"]
     assert all(not m.is_suggestion for m in north)
+
+    cooked = await search_foods(foods_session, "tôm hùm phương bắc đã nấu chín", limit=5)
+    assert [m.food.source_ref for m in cooked] == ["174209"]
+    assert not cooked[0].is_suggestion
 
     spiny = await search_foods(foods_session, "Tôm hùm gai", limit=5)
     assert spiny[0].food.source_ref in {"174208", "174209"}
