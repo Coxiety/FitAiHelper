@@ -282,3 +282,36 @@ async def test_training_summary_tool_current_program(client, db_session, tmp_pat
     assert (data["this_week"]["completed_days"], data["this_week"]["total_minutes"],
             data["this_week"]["days_without_minutes"]) == (1, None, 1)
     assert "Chưa có dữ liệu thời lượng" in data["this_week_note"]
+
+
+async def test_training_summary_tool_includes_workout_log_details(client, db_session, programs):
+    from models.training_progress import WorkoutCategory, WorkoutIntensity, WorkoutLog
+    from models.user import User
+    from services import meals as meal_service
+    from services.training.progress import training_summary_for_agent
+    from sqlalchemy import select
+
+    await user_with_profile(client, "rec_wlog", **FULL)
+    uid = (await db_session.scalars(select(User.id).where(User.email.like("admin8a_rec_wlog_%")))).one()
+    today = meal_service.today_vn()
+    db_session.add(WorkoutLog(
+        user_id=uid,
+        trained_on=today,
+        activity_name="AI Tự động hôm nay · 2 bài (4 set)",
+        category=WorkoutCategory.STRENGTH,
+        duration_min=18,
+        intensity=WorkoutIntensity.LIGHT,
+        notes="Cardio đi bộ tại chỗ (2 set), Chair Squat (2 set)",
+    ))
+    await db_session.flush()
+
+    data = await training_summary_for_agent(db_session, uid)
+    assert data["today"] == today.isoformat()
+    assert data["this_week"]["workout_sessions"] == 1
+    assert data["this_week"]["total_minutes"] == 18
+    assert len(data["recent_workouts"]) == 1
+    w = data["recent_workouts"][0]
+    assert w["trained_on"] == today.isoformat()
+    assert w["activity_name"] == "AI Tự động hôm nay · 2 bài (4 set)"
+    assert w["duration_min"] == 18
+    assert "Chair Squat (2 set)" in w["notes"]

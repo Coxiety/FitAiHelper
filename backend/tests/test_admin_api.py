@@ -439,7 +439,7 @@ async def test_imperative_source_note_does_not_change_lookup(client, admin, user
     b = await create(client, admin, name_vi="Zqadmin lệnh b", source_note=hostile)
     out_a, src_a = await run_lookup_chat(client, user, "zqadmin lệnh a")
     out_b, src_b = await run_lookup_chat(client, user, "zqadmin lệnh b")
-    normalise = lambda out, ref, note: out.replace(ref, "REF").replace(note, "NOTE").replace(" a", " X").replace(" b", " X")  # noqa: E731
+    normalise = lambda out, ref, note: re.sub(r"ADM:\d+", "REF", out).replace(ref, "REF").replace(note, "NOTE").replace(" a", " X").replace(" b", " X")  # noqa: E731
     assert normalise(out_b, b["source"]["ref"], short_note(hostile)) == normalise(out_a, a["source"]["ref"], NEW_FOOD["source_note"])
     assert "năng lượng 250 kcal" in out_b and "năng lượng 125 kcal" in out_b
     assert len(short_note(hostile)) == 300 and short_note(hostile) in out_b and hostile not in out_b
