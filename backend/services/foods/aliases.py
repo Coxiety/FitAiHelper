@@ -377,6 +377,24 @@ _VI_EN_MODIFIERS: dict[str, str] = {
     "say": "dried",
 }
 
+COOKING_MODIFIER_TOKENS: frozenset[str] = frozenset(_VI_EN_MODIFIERS)
+
+
+def split_vi_en_modifiers(query: str) -> tuple[str, list[str]]:
+    """Tách từ chỉ cách chế biến/trạng thái khỏi truy vấn tiếng Việt và map sang từ khoá tiếng Anh (USDA)."""
+    words = [w for w in re.sub(r"[^\w\s]", " ", query, flags=re.UNICODE).split() if w]
+    core: list[str] = []
+    mods: list[str] = []
+    for w in words:
+        norm = normalize_search(w)
+        if norm in _VI_EN_MODIFIERS:
+            mapped = _VI_EN_MODIFIERS[norm]
+            if mapped and mapped not in mods:
+                mods.append(mapped)
+        else:
+            core.append(w)
+    return " ".join(core), mods
+
 # Cụm thành ngữ tiếng Anh dễ bị NMT dịch sát nghĩa → chuẩn hoá về tên Việt trong VN2007
 EN_VI_PHRASES: dict[tuple[str, ...], tuple[tuple[str, ...], str]] = {
     ("water", "spinach"): (("rau", "muong"), "water spinach → rau muống"),

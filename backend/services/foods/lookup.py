@@ -40,6 +40,7 @@ from models.food import Food
 from models.food_source import FoodSource
 from services.foods.aliases import (
     COLOR_TOKENS,
+    COOKING_MODIFIER_TOKENS,
     CookedDish,
     FoodRef,
     Meaning,
@@ -49,6 +50,7 @@ from services.foods.aliases import (
     find_ambiguous,
     find_cooked_dish,
     matched_target_phrases,
+    split_vi_en_modifiers,
 )
 from services.foods.normalize import normalize_search
 from services.foods.parser import NUTRIENT_FIELDS
@@ -321,18 +323,26 @@ async def search_foods(db: AsyncSession, query: str, limit: int = 5) -> list[Foo
             keyed.append((r, 1, FoodMatch(food=food, level=r[0], matched_via=label)))
     if not keyed and not alias_matches:
         nmt_query = re.sub(r"\([^)]*\)", " ", query).strip() or query
-        for alt_tokens, label in await translate_food_query(nmt_query):
-            for food in await _candidates(db, alt_tokens):
-                words = food.name_search.split()
-                r = rank(food, alt_tokens)
-                prefix_ok = r[0] <= MATCH_PREFIX and all(
-                    (t in words) or (len(t) >= 4 and any(w.startswith(t) for w in words))
-                    for t in alt_tokens
-                )
-                if food.id in seen or not prefix_ok:
-                    continue
-                seen.add(food.id)
-                keyed.append((r, 2, FoodMatch(food=food, level=MATCH_ALL_WORDS, matched_via=label)))
+        nmt_attempts: list[tuple[str, list[str]]] = [(nmt_query, [])]
+        core_q, en_mods = split_vi_en_modifiers(nmt_query)
+        if core_q and core_q != nmt_query:
+            nmt_attempts.append((core_q, en_mods))
+        for q_try, extra_mods in nmt_attempts:
+            if keyed:
+                break
+            for base_tokens, label in await translate_food_query(q_try):
+                alt_tokens = list(dict.fromkeys(base_tokens + extra_mods))
+                for food in await _candidates(db, alt_tokens):
+                    words = food.name_search.split()
+                    r = rank(food, alt_tokens)
+                    prefix_ok = r[0] <= MATCH_PREFIX and all(
+                        (t in words) or (len(t) >= 4 and any(w.startswith(t) for w in words))
+                        for t in alt_tokens
+                    )
+                    if food.id in seen or not prefix_ok:
+                        continue
+                    seen.add(food.id)
+                    keyed.append((r, 2, FoodMatch(food=food, level=MATCH_ALL_WORDS, matched_via=label)))
     if not keyed and not alias_matches:
         return await _suggestions(db, tokens, accented, query)
     # Cùng mức khớp: kết quả trực tiếp trước kết quả qua từ đồng nghĩa (không bị ghi đè)
@@ -380,7 +390,10 @@ async def _suggestions(
     và đồ khô khi người dùng không hỏi đồ khô xếp cuối. Rỗng nếu truy vấn chỉ có một từ (đã tìm rồi)
     hoặc không từ nào khớp."""
     singles = [t for t in dict.fromkeys(tokens) if len(t) >= MIN_SUGGESTION_TOKEN_LENGTH and not t.isdigit()]
-    if any(t not in COLOR_TOKENS for t in singles):
+    stop_tokens = COLOR_TOKENS | COOKING_MODIFIER_TOKENS
+    if any(t not in stop_tokens for t in singles):
+        singles = [t for t in singles if t not in stop_tokens]   # tránh kéo món chỉ trùng màu / chữ "nấu chín"
+    elif any(t not in COLOR_TOKENS for t in singles):
         singles = [t for t in singles if t not in COLOR_TOKENS]   # "cơm trắng" không kéo "Củ cải trắng"
     if len(tokens) < 2 or not singles:
         return []
