@@ -369,6 +369,8 @@ _VI_EN_MODIFIERS: dict[str, str] = {
     "chien": "cooked",
     "xao": "cooked",
     "chin": "cooked",
+    "nau": "cooked",
+    "da": "",
     "song": "raw",
     "tuoi": "raw",
     "kho": "dried",
@@ -408,8 +410,8 @@ def _expand_phrase_table(
         n = len(src)
         for i in range(len(tokens) - n + 1):
             if tuple(tokens[i:i + n]) == src:
-                rest = [modifiers.get(t, t) for t in tokens[:i]] + list(dst) + [
-                    modifiers.get(t, t) for t in tokens[i + n:]
+                rest = [m for t in tokens[:i] if (m := modifiers.get(t, t))] + list(dst) + [
+                    m for t in tokens[i + n:] if (m := modifiers.get(t, t))
                 ]
                 # Khử trùng token modifier liên tiếp (vd. "hap chin" → "cooked")
                 deduped = list(dict.fromkeys(rest))
