@@ -402,10 +402,11 @@ def format_food_results(query: str, matches: list[FoodMatch], grams: float | Non
     for i, m in enumerate(matches, 1):
         f = m.food
         refuse = "không có số liệu" if f.refuse_pct is None else f"{f.refuse_pct:g}%"
+        ref_part = f" | food_ref: {agent_actions.food_ref(f)}" if getattr(f, "source_ref", None) else ""
         lines.append(
             f"{i}. {source_name(f)}"
             + f" | khớp: {'đúng tên' if m.is_exact else 'chỉ chứa từ khoá'} | nhóm: {f.group_name}"
-            + f" | thải bỏ: {refuse} | {preparation_field(f)} | nguồn: {source_label(f)}"
+            + f" | thải bỏ: {refuse} | {preparation_field(f)} | nguồn: {source_label(f)}{ref_part}"
         )
         if m.matched_via and not m.matched_via.startswith("từ khoá đã duyệt"):
             lines.append(f"   Khớp qua từ đồng nghĩa ({m.matched_via}); bảng ghi là: {source_name(f)}")
@@ -582,10 +583,11 @@ def build_write_tools(ctx: AgentToolContext) -> list[BaseTool]:
             """GHI một món vào nhật ký ăn uống HÔM NAY của người dùng hiện tại. CHỈ gọi khi người dùng nói rõ đã
             ăn/uống món đó hoặc muốn ghi, và đã nêu số gam và bữa. `food_query`: tên món người dùng nói.
             `grams`: khối lượng phần ăn được (g), 0 < grams <= 5000. `meal_type`: "sang", "trua", "toi" hoặc
-            "phu". `food_ref`: chỉ truyền khi người dùng ĐÃ CHỌN một lựa chọn mà công cụ trả về trước đó (dạng
-            "VN:1004", "USDA:171477", "ADM:00744"). Kết quả status: DA_GHI (đã ghi), GHI_CAN_HOI_LAI hoặc
-            GHI_CHI_CO_NGUYEN_LIEU_SONG (CHƯA ghi, phải hỏi lại), GHI_KHONG_TIM_THAY, GHI_LOI_THAM_SO,
-            GHI_KHONG_KHA_DUNG."""
+            "phu". `food_ref`: chỉ truyền mã thật lấy từ trường `food_ref` của công cụ (`lookup_food` hoặc `log_meal`)
+            trong cuộc hội thoại khi người dùng ĐÃ CHỌN đúng lựa chọn đó (định dạng "<TIỀN_TỐ>:<SỐ>", tiền tố
+            VN / USDA / ADM); TUYỆT ĐỐI không tự bịa hoặc dùng mã ví dụ. Kết quả status: DA_GHI (đã ghi),
+            GHI_CAN_HOI_LAI hoặc GHI_CHI_CO_NGUYEN_LIEU_SONG (CHƯA ghi, phải hỏi lại), GHI_KHONG_TIM_THAY,
+            GHI_LOI_THAM_SO, GHI_KHONG_KHA_DUNG."""
             if _write_count(ctx, "meal") >= MAX_MEAL_WRITES_PER_TURN:
                 return (f"{WRITE_LIMIT_CODE}: Đã ghi {MAX_MEAL_WRITES_PER_TURN} món trong lượt này; không ghi thêm. "
                         "Hãy báo lại các món đã ghi và mời người dùng gửi tiếp ở tin sau.")
@@ -761,7 +763,7 @@ QUY TẮC BẮT BUỘC KHI TƯ VẤN:
 21. GHI DỮ LIỆU (log_meal, log_body_metric — chỉ dùng khi có các công cụ này):
    - KHI NÀO ĐƯỢC GHI: chỉ khi người dùng NÓI RÕ đã ăn/uống một món hoặc muốn ghi (ví dụ "ghi giúp 150 g cơm bữa trưa", "trưa nay mình ăn 200 g ức gà nướng"), hoặc báo cân nặng/vòng eo của hôm nay (ví dụ "hôm nay mình nặng 68,5 kg"). Câu HỎI về calo hay dinh dưỡng của một món KHÔNG phải yêu cầu ghi: chỉ dùng lookup_food, không ghi. Chỉ ghi được cho HÔM NAY; người dùng nói ngày khác thì nói chat chưa ghi được ngày khác và hướng dẫn dùng trang "Nhật ký ăn uống" (món ăn) hoặc mục "Ghi cân nặng" ở trang Tổng quan (số đo).
    - KHI NÀO PHẢI HỎI LẠI TRƯỚC: thiếu số gam hoặc không rõ bữa (sáng, trưa, tối, phụ) thì hỏi MỘT câu ngắn, KHÔNG tự đoán số gam, KHÔNG tự quy đổi "1 bát", "1 đĩa", "1 quả" sang gam và KHÔNG tự chọn bữa. Người dùng kể nhiều món thì ghi từng món một (mỗi món một lần gọi log_meal), món nào thiếu số gam thì hỏi riêng món đó.
-   - log_meal trả GHI_CAN_HOI_LAI hoặc GHI_CHI_CO_NGUYEN_LIEU_SONG: CHƯA ghi gì. Liệt kê các lựa chọn công cụ trả về, mỗi dòng gồm tên, nguồn, trạng thái và mã trong ngoặc (ví dụ "Ức gà nướng chín (thịt, bỏ da) — USDA (dữ liệu thực phẩm Mỹ), đã nấu chín (mã USDA:171477)"), rồi hỏi MỘT câu ngắn người dùng chọn mục nào; KHÔNG nêu số liệu dinh dưỡng trong câu hỏi này. Với GHI_CHI_CO_NGUYEN_LIEU_SONG nói rõ bảng chỉ có số liệu của thực phẩm SỐNG/chưa nấu, không phải món đã nấu. Khi người dùng chọn (kể cả ở tin sau, theo mã trong tin trước của bạn), gọi lại log_meal với food_ref đúng mã của mục đã chọn. TUYỆT ĐỐI không tự chọn thay người dùng và không truyền food_ref khi người dùng chưa chọn.
+   - Khi liệt kê các lựa chọn để người dùng chọn (từ `lookup_food` hoặc khi `log_meal` trả GHI_CAN_HOI_LAI / GHI_CHI_CO_NGUYEN_LIEU_SONG): CHƯA ghi gì. Liệt kê các lựa chọn công cụ trả về, mỗi dòng gồm tên, nguồn, trạng thái và đúng mã `food_ref` trong ngoặc (dạng `<Tên món> — <Nguồn>, <trạng thái> (mã <food_ref>)`), rồi hỏi MỘT câu ngắn người dùng chọn mục nào; ở chế độ hỏi lại của `log_meal` KHÔNG nêu số liệu dinh dưỡng. Với GHI_CHI_CO_NGUYEN_LIEU_SONG nói rõ bảng chỉ có số liệu của thực phẩm SỐNG/chưa nấu, không phải món đã nấu. Khi người dùng chọn (kể cả ở tin sau, theo đúng mã `food_ref` đã hiện từ công cụ), gọi lại `log_meal` với `food_ref` đúng mã của mục đã chọn và `food_query` là tên món đó. TUYỆT ĐỐI không tự chọn thay người dùng, không tự bịa `food_ref` và không truyền `food_ref` khi chưa thấy mã thật từ công cụ.
    - log_body_metric trả SO_DO_DA_CO: CHƯA ghi. Nêu số đo cũ của hôm nay (so_do_cu) và số mới, hỏi MỘT câu có muốn thay không; chỉ khi người dùng đồng ý mới gọi lại với replace=true và đúng số mới.
    - SAU KHI GHI (status DA_GHI): LUÔN báo lại đúng những gì đã ghi theo kết quả công cụ — với món ăn: tên món trong nguồn, nguồn, trạng thái sống/chín, số gam, bữa, ngày, năng lượng và các chất công cụ tính (null là không có số liệu, không phải 0); nếu có ghi_chu_trang_thai thì nói đúng ý đó; với số đo: cân nặng, vòng eo (nếu có), ngày và số cũ nếu vừa thay. Sau đó nêu đúng câu trong cach_sua để người dùng biết chỗ sửa hoặc xoá. KHÔNG nói đã ghi khi status khác DA_GHI.
    - GHI_KHONG_TIM_THAY: nói bảng không có món đó, không ghi món khác thay. GHI_LOI_THAM_SO: hỏi lại thông tin bị thiếu hoặc sai (số gam, bữa, cân nặng). GHI_KHONG_KHA_DUNG: nói chưa ghi được và nêu câu trong loi. {WRITE_LIMIT_CODE}: báo các mục đã ghi trong lượt này và mời người dùng gửi tiếp ở tin sau.
