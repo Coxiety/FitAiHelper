@@ -341,7 +341,10 @@ def test_format_food_results_handles_vi_en_translation_multiple_matches():
         ],
         500.0,
     )
-    assert "QUA TỪ ĐỒNG NGHĨA / DỊCH TÊN (tôm hùm → lobster)" in out
+    assert "ĐÂY LÀ CÁC MỤC ĐÚNG MÓN NGƯỜI DÙNG HỎI (bảng USDA dùng tên tiếng Anh, tôm hùm → lobster)" in out
+    assert "khớp: đúng món (dịch Việt–Anh)" in out
+    assert "Khớp qua dịch Việt–Anh (tôm hùm → lobster)" in out
+    assert "khớp: chỉ chứa từ khoá" not in out
     assert "là thực phẩm KHÁC" not in out
     assert "Có NHIỀU dòng khớp" in out
     assert "food_ref: USDA:174208" in out
@@ -352,3 +355,4 @@ def test_system_prompt_requires_lookup_before_asking_or_denying():
     prompt = fitness_advisor.build_system_prompt(None)
     assert "KHÔNG bao giờ nói bảng thực phẩm chưa có món hay liệt kê các mục gần nhất từ trí nhớ" in prompt
     assert "PHẢI gọi `lookup_food` TRƯỚC cho đúng tên món" in prompt
+    assert "ĐÂY CHÍNH LÀ món người dùng hỏi" in prompt

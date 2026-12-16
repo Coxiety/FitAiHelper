@@ -421,6 +421,16 @@ def _expand_phrase_table(
     return out
 
 
+_VI_EN_LABELS = frozenset(label for _, label in VI_EN_PHRASES.values())
+
+
+def is_vi_en_translation(matched_via: str | None) -> bool:
+    """True khi mục khớp qua bảng dịch Việt–Anh hoặc NMT vi-en (đúng món trong USDA, chỉ khác ngôn ngữ)."""
+    if not matched_via:
+        return False
+    return matched_via in _VI_EN_LABELS or matched_via.startswith("dịch NMT (vi-en")
+
+
 def expand_en(tokens: list[str]) -> list[tuple[list[str], str]]:
     """Dịch cụm tên thực phẩm Việt ↔ Anh đã duyệt kèm trạng thái nấu."""
     return _expand_phrase_table(tokens, VI_EN_PHRASES, _VI_EN_MODIFIERS) + _expand_phrase_table(
