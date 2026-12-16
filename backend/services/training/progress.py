@@ -292,12 +292,48 @@ async def weekly_summary(db: AsyncSession, user_id: uuid.UUID, week_start: date 
 
 
 async def training_summary_for_agent(db: AsyncSession, user_id: uuid.UUID) -> dict:
-    """Dữ liệu cho công cụ get_training_summary: chương trình đang theo + tuần hiện tại. Thiếu → null kèm ghi chú."""
+    """Dữ liệu cho công cụ get_training_summary: chương trình đang theo, tổng hợp tuần và chi tiết buổi tập."""
+    today = meal_service.today_vn()
+    start_day = resolve_week_start(None, today)
+    end_day = start_day + timedelta(days=WEEK_DAYS - 1)
     enrollment = await current(db, user_id)
     week = await weekly_summary(db, user_id, None)
-    out: dict = {"current_program": None, "this_week": {k: week[k] for k in (
-        "week_start", "week_end", "completed_days", "workout_sessions", "active_dates",
-        "total_minutes", "days_without_minutes")}}
+    workouts = (await db.scalars(
+        select(WorkoutLog)
+        .where(WorkoutLog.user_id == user_id,
+               WorkoutLog.trained_on >= start_day, WorkoutLog.trained_on <= end_day)
+        .order_by(WorkoutLog.trained_on.desc(), WorkoutLog.created_at.desc())
+    )).all()
+    completions = (await db.execute(
+        select(ProgramDayCompletion.completed_on, ProgramDayCompletion.day_number,
+               ProgramDayCompletion.minutes_done, TrainingProgram.title)
+        .join(ProgramEnrollment, ProgramEnrollment.id == ProgramDayCompletion.enrollment_id)
+        .join(TrainingProgram, TrainingProgram.id == ProgramEnrollment.program_id)
+        .where(ProgramEnrollment.user_id == user_id,
+               ProgramDayCompletion.completed_on >= start_day, ProgramDayCompletion.completed_on <= end_day)
+        .order_by(ProgramDayCompletion.completed_on.desc(), ProgramDayCompletion.created_at.desc())
+    )).all()
+    out: dict = {
+        "today": today.isoformat(),
+        "current_program": None,
+        "this_week": {k: week[k] for k in (
+            "week_start", "week_end", "completed_days", "workout_sessions", "active_dates",
+            "total_minutes", "days_without_minutes")},
+        "recent_workouts": [{
+            "trained_on": w.trained_on.isoformat(),
+            "activity_name": w.activity_name,
+            "duration_min": w.duration_min,
+            "category": w.category.value,
+            "intensity": w.intensity.value,
+            "notes": w.notes,
+        } for w in workouts],
+        "program_completions_this_week": [{
+            "completed_on": comp_on.isoformat(),
+            "program_title": prog_title,
+            "day_number": day_num,
+            "minutes_done": mins_done,
+        } for comp_on, day_num, mins_done, prog_title in completions],
+    }
     if enrollment is None:
         out["current_program_note"] = "Người dùng hiện chưa theo chương trình nào."
     else:
