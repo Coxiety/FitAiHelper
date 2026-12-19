@@ -251,7 +251,7 @@ function MealRow({
 
 export function MealLogView() {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, hydrated } = useAuthStore();
   const [date, setDate] = useState(() => todayVN());
   const [dayMeals, setDayMeals] = useState<DayMeals | null>(null);
   const [summary, setSummary] = useState<DailySummary | null>(null);
@@ -274,8 +274,8 @@ export function MealLogView() {
   const loadSeq = useRef(0);
 
   useEffect(() => {
-    if (!isAuthenticated) router.replace("/login");
-  }, [isAuthenticated, router]);
+    if (hydrated && !isAuthenticated) router.replace("/login");
+  }, [hydrated, isAuthenticated, router]);
 
   const load = useCallback(async (day: string) => {
     const seq = ++loadSeq.current;

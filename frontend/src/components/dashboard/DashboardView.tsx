@@ -137,7 +137,7 @@ function GreetingCard({
 
 export function DashboardView() {
   const router = useRouter();
-  const { user, isAuthenticated } = useAuthStore();
+  const { user, isAuthenticated, hydrated } = useAuthStore();
   const [days, setDays] = useState<ProgressDays>(7);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [today, setToday] = useState<DailySummary | null>(null);
@@ -154,8 +154,8 @@ export function DashboardView() {
   const handleUnauthorized = useCallback(() => router.replace("/login"), [router]);
 
   useEffect(() => {
-    if (!isAuthenticated) router.replace("/login");
-  }, [isAuthenticated, router]);
+    if (hydrated && !isAuthenticated) router.replace("/login");
+  }, [hydrated, isAuthenticated, router]);
 
   // Làm mới thông tin user (role có thể đã đổi bằng make_admin) — chỉ để hiện/ẩn liên kết quản trị
   useEffect(() => {

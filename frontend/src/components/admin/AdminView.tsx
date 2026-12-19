@@ -24,6 +24,7 @@ const TABS: { key: Tab; label: string; ready: boolean }[] = [
 export function AdminView() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const hydrated = useAuthStore((s) => s.hydrated);
   const [allowed, setAllowed] = useState(false);
   const [tab, setTab] = useState<Tab>("foods");
 
@@ -34,6 +35,7 @@ export function AdminView() {
   const toHome = useCallback(() => router.replace("/dashboard"), [router]);
 
   useEffect(() => {
+    if (!hydrated) return;
     if (!isAuthenticated) {
       router.replace("/login");
       return;
@@ -56,7 +58,7 @@ export function AdminView() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, router, toLogin, toHome]);
+  }, [hydrated, isAuthenticated, router, toLogin, toHome]);
 
   if (!allowed) {
     return <p className="p-8 text-sm text-gray-400">Đang kiểm tra quyền…</p>;
