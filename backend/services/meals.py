@@ -29,11 +29,14 @@ from services.metrics_service import profile_metrics_summary
 VN_OFFSET = timedelta(hours=7)
 MAX_FUTURE_DAYS = 1
 SNAPSHOT_FIELDS = ("energy_kcal", "protein_g", "fat_g", "carb_g", "fiber_g")
+# Mục "thiếu số liệu" (tổng chưa đầy đủ) chỉ xét 4 trường này; thiếu riêng xơ KHÔNG làm tổng ngày chưa đầy đủ
+# (xơ không có mục tiêu, nhiều nguồn không ghi xơ). Dùng chung cho summarize và progress.daily_meal_totals.
+COMPLETENESS_FIELDS = ("energy_kcal", "protein_g", "fat_g", "carb_g")
 # Trường tổng ngày → trường mục tiêu của metrics_service (xơ không có mục tiêu)
 TARGET_FIELDS = {"energy_kcal": "target_calories", "protein_g": "protein_g", "fat_g": "fat_g", "carb_g": "carb_g"}
 CARB_NOTE = ("Carb đã ăn là glucid không gồm xơ theo từng nguồn (Bảng thành phần thực phẩm Việt Nam 2007; "
-             "USDA: carbohydrate trừ xơ). Xơ hai nguồn khác loại (celluloza / xơ thực phẩm tổng số) nên tổng xơ "
-             "khi lẫn hai nguồn chỉ mang tính tham khảo.")
+             "USDA: carbohydrate trừ xơ; món USDA không có số xơ thì carb gồm cả xơ). Xơ hai nguồn khác loại "
+             "(celluloza / xơ thực phẩm tổng số) nên tổng xơ khi lẫn hai nguồn chỉ mang tính tham khảo.")
 # Món từ nhãn: carb là số in trên nhãn (nhãn kiểu Mỹ gồm xơ, nhiều nhãn khác không) — không trừ xơ
 LABEL_CARB_NOTE = "Carb theo nhãn, có thể gồm xơ."
 BASIS_PER_100 = "per_100"            # số in trên nhãn là trên 100 g / 100 ml
@@ -259,9 +262,9 @@ def summarize(
         values = [getattr(m, field_name) for m in meals]
         eaten[field_name] = round(sum(v for v in values if v is not None), 1)
         missing = sum(v is None for v in values)
-        if missing:
+        if missing and field_name in COMPLETENESS_FIELDS:   # thiếu xơ không tính là thiếu số liệu
             missing_by_nutrient[field_name] = missing
-    incomplete_entries = sum(any(getattr(m, f) is None for f in SNAPSHOT_FIELDS) for m in meals)
+    incomplete_entries = sum(any(getattr(m, f) is None for f in COMPLETENESS_FIELDS) for m in meals)
 
     target = {k: metrics[src] for k, src in TARGET_FIELDS.items()} if metrics.get("is_complete") else None
     warnings = list(metrics.get("health_warnings") or [])

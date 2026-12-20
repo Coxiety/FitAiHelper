@@ -20,7 +20,7 @@ from models.profile import UserProfile
 from models.user import User
 from services.foods import lookup as lookup_module
 from models.meal_log import MealLog, MealType
-from services.foods.ingest import FoodsReferencedError, analyse, load_foods
+from services.foods.ingest import FLAG_FAT_BLANK, FoodsReferencedError, analyse, fill_blank_fat, load_foods
 from services.foods.lookup import (
     MAX_QUERY_LENGTH,
     SUGGESTION_LIMIT,
@@ -106,9 +106,25 @@ async def test_load_twice_does_not_duplicate(foods_session):
     assert await count_foods(foods_session) == len(FIXTURE_FOODS)
 
     bun = (await foods_session.execute(select(Food).where(Food.code == 1020))).scalar_one()
-    assert bun.fat_g is None                       # "-" lưu NULL, không phải 0
+    assert bun.fat_g == 0.0                        # lipid "-" (trống) nạp là 0 theo quy ước VN2007, kèm cờ
     assert bun.name_search == "bun"
-    assert "atwater_thieu_so_lieu" in bun.quality_flags
+    assert FLAG_FAT_BLANK in bun.quality_flags
+    assert "atwater_thieu_so_lieu" not in bun.quality_flags and "atwater_lech" not in bun.quality_flags  # 110 ≈ 109,6
+
+
+def test_fill_blank_fat_rule_and_stats():
+    blank = make_food(1020, "Bún", 33, fat_g=None, energy_kcal=110.0, protein_g=1.7, carb_g=25.7)
+    filled, flags = fill_blank_fat(blank)
+    assert filled.fat_g == 0.0 and FLAG_FAT_BLANK in flags and "không đáng kể" in flags[FLAG_FAT_BLANK]
+    assert blank.fat_g is None                     # không sửa bản ghi gốc (parser vẫn giữ "-" là None)
+    has_fat = make_food(7032, "Thịt gà ta", 317, fat_g=13.1)
+    assert fill_blank_fat(has_fat) == (has_fat, {})
+    stats, rows = analyse(ParseResult(1, 2, [blank, has_fat], [], []))
+    assert stats.null_counts["fat_g"] == 1         # thống kê vẫn báo số ô trống trong bảng gốc
+    assert [f.code for f in stats.flagged[FLAG_FAT_BLANK]] == [1020]
+    by_code = {r["code"]: r for r in rows}
+    assert by_code[1020]["fat_g"] == 0.0 and FLAG_FAT_BLANK in by_code[1020]["quality_flags"]
+    assert by_code[7032]["fat_g"] == 13.1 and FLAG_FAT_BLANK not in (by_code[7032]["quality_flags"] or {})
 
 
 async def test_reload_removes_codes_no_longer_present(foods_session):
@@ -263,13 +279,16 @@ async def test_lookup_candidates_ranked_before_cut(foods_session):
 
 
 async def test_null_is_not_zero_and_grams_scaling(foods_session):
-    await seed(foods_session)
+    # Lipid trống của VN2007 nay nạp là 0 (quy ước riêng), nên kiểm "NULL không thành 0" bằng xơ trống
+    await seed(foods_session, foods=FIXTURE_FOODS + [make_food(1099, "Zqmiến thử", 40, fiber_g=None)])
+    mien = (await search_foods(foods_session, "zqmien thu"))[0].food
+    assert mien.fiber_g is None
+    assert scale(mien.fiber_g, 200) is None
+    line = nutrient_line(mien, 200)
+    assert "xơ (celluloza) KHÔNG CÓ SỐ LIỆU" in line
+    assert "xơ (celluloza) 0" not in line
     bun = (await search_foods(foods_session, "bun"))[0].food
-    assert bun.fat_g is None
-    assert scale(bun.fat_g, 200) is None
-    line = nutrient_line(bun, 200)
-    assert "lipid KHÔNG CÓ SỐ LIỆU" in line
-    assert "lipid 0" not in line
+    assert bun.fat_g == 0.0 and "lipid 0 g" in nutrient_line(bun, 200)
 
     pho = (await search_foods(foods_session, "banh pho"))[0].food
     assert "glucid (không gồm xơ) 63.4 g" in nutrient_line(pho, 200)       # 31.7 × 200/100

@@ -4,12 +4,13 @@
 nhật ký bữa ăn (meal_logs) tham chiếu tới foods thì từ chối, không xoá gì.
 Nạp thường giữ lại (và báo) các mã cũ không còn trong PDF nhưng còn được nhật ký tham chiếu.
 preparation được gán theo tên (preparation_source='auto'); dòng chỉnh tay ('manual') không bị ghi đè.
-Kiểm tra chất lượng chỉ ĐÁNH DẤU (quality_flags), không sửa số liệu.
+Kiểm tra chất lượng chỉ ĐÁNH DẤU (quality_flags), không sửa số liệu — trừ MỘT quy ước: lipid để trống ("-")
+trong bảng gốc được nạp là 0 kèm cờ lipid_trong_coi_0 (xem fill_blank_fat).
 """
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -31,6 +32,17 @@ from services.foods.quality import (
 )
 
 NULLABLE_COLUMNS = ("name_en", "refuse_pct", *NUTRIENT_FIELDS)
+# Lipid để trống ("-") trong Bảng VN 2007: toàn món ít béo (tinh bột, khoai củ, rau, quả, gia vị) và năng lượng
+# khớp 4·protein + 4·glucid → trống = không đáng kể, nạp là 0 (parser vẫn đọc "-" thành None cho đúng file gốc).
+FLAG_FAT_BLANK = "lipid_trong_coi_0"
+FAT_BLANK_NOTE = "lipid trống trong bảng gốc = không đáng kể → nạp là 0"
+
+
+def fill_blank_fat(food: FoodRecord) -> tuple[FoodRecord, dict[str, str]]:
+    """fat_g None → bản sao với fat_g = 0 kèm cờ; món khác giữ nguyên. Không sửa đối tượng truyền vào."""
+    if food.fat_g is not None:
+        return food, {}
+    return replace(food, fat_g=0.0), {FLAG_FAT_BLANK: FAT_BLANK_NOTE}
 
 
 @dataclass
@@ -101,7 +113,8 @@ def analyse(result: ParseResult) -> tuple[IngestStats, list[dict]]:
     )
     stats.null_counts = {c: sum(getattr(f, c) is None for f in result.foods) for c in NULLABLE_COLUMNS}
     stats.flagged = {
-        flag: [] for flag in (FLAG_ATWATER_MISMATCH, FLAG_ATWATER_NO_DATA, FLAG_MASS_OUT_OF_RANGE, FLAG_MASS_NO_DATA)
+        flag: [] for flag in (FLAG_ATWATER_MISMATCH, FLAG_ATWATER_NO_DATA, FLAG_MASS_OUT_OF_RANGE, FLAG_MASS_NO_DATA,
+                              FLAG_FAT_BLANK)
     }
     rows = []
     for food in result.foods:
@@ -110,7 +123,8 @@ def analyse(result: ParseResult) -> tuple[IngestStats, list[dict]]:
         stats.preparation_counts[final] = stats.preparation_counts.get(final, 0) + 1
         if prep.conflict and (VN2007, str(food.code)) not in PREPARATION_OVERRIDES:
             stats.preparation_conflicts.append(food)
-        flags = check_food(food)
+        food, fat_flags = fill_blank_fat(food)          # trước check_food: Atwater đối chiếu với lipid = 0
+        flags = {**check_food(food), **fat_flags}
         for flag in flags:
             stats.flagged[flag].append(food)
         rows.append(food_row(food, flags))

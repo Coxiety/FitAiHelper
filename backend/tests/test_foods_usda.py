@@ -22,6 +22,7 @@ from services.foods.lookup import AmbiguousFoodQuery, nutrient_line, search_food
 from services.foods.sources import USDA_SR, USDA_SR_ID, VN2007, VN2007_ID, citation
 from services.foods.usda import (
     FLAG_ADDITIVES,
+    FLAG_CARB_WITH_FIBER,
     FLAG_ENERGY,
     FLAG_MASS,
     FLAG_NEGATIVE_CARB,
@@ -105,10 +106,13 @@ def test_missing_nutrient_is_an_error(fake_sr):
 
 
 def test_carb_without_fiber_rules():
-    assert carb_without_fiber(28.17, 0.4) == (27.77, None)
-    assert carb_without_fiber(0.2, None) == (None, None)               # thiếu xơ → NULL, không coi xơ = 0
-    value, flag = carb_without_fiber(1.0, 2.0)
-    assert value is None and "< 0" in flag                             # không bao giờ âm
+    assert carb_without_fiber(28.17, 0.4) == (27.77, {})               # có xơ: carb tổng − xơ, không cờ
+    value, flags = carb_without_fiber(0.2, None)                       # thiếu xơ → carb tổng (GỒM xơ) + cờ
+    assert value == 0.2 and list(flags) == [FLAG_CARB_WITH_FIBER] and "gồm xơ" in flags[FLAG_CARB_WITH_FIBER]
+    assert carb_without_fiber(None, None) == (None, {})                # thiếu cả carb tổng → NULL
+    assert carb_without_fiber(None, 1.0) == (None, {})
+    value, flags = carb_without_fiber(1.0, 2.0)
+    assert value is None and "< 0" in flags[FLAG_NEGATIVE_CARB]        # không bao giờ âm
 
 
 def test_build_subset_values_flags_and_preparation(fake_sr):
@@ -119,8 +123,10 @@ def test_build_subset_values_flags_and_preparation(fake_sr):
     assert chicken["group_name"] == "Thịt gia cầm (Poultry Products)"
     import json
     assert "— khớp" in json.loads(chicken["quality_flags"])[FLAG_ENERGY]
-    assert (shrimp["fiber_g"], shrimp["carb_g"], shrimp["carb_total_g"]) == (None, None, 0.2)
+    assert (shrimp["fiber_g"], shrimp["carb_g"], shrimp["carb_total_g"]) == (None, 0.2, 0.2)   # thiếu xơ: carb gồm xơ
     assert FLAG_ADDITIVES in json.loads(shrimp["quality_flags"])
+    assert FLAG_CARB_WITH_FIBER in json.loads(shrimp["quality_flags"])
+    assert FLAG_CARB_WITH_FIBER not in json.loads(chicken["quality_flags"])   # có xơ: không cờ
     assert "không có hệ số" in json.loads(shrimp["quality_flags"])[FLAG_ENERGY]
     weird_flags = json.loads(weird["quality_flags"])
     assert weird["carb_g"] is None and FLAG_NEGATIVE_CARB in weird_flags
@@ -131,7 +137,7 @@ def test_subset_csv_roundtrip_keeps_null(fake_sr, tmp_path):
     rows = build_subset(fake_sr, PICKS)
     write_subset_csv(rows, tmp_path / "out.csv")
     back = {r["fdc_id"]: r for r in read_subset_csv(tmp_path / "out.csv")}
-    assert back["2"]["fiber_g"] is None and back["2"]["carb_g"] is None and back["2"]["carb_total_g"] == 0.2
+    assert back["2"]["fiber_g"] is None and back["2"]["carb_g"] == 0.2 and back["2"]["carb_total_g"] == 0.2
     assert back["1"]["energy_kcal"] == 165.0
 
 
@@ -314,6 +320,19 @@ def test_null_carb_shows_total_with_fiber():
     assert "glucid (không gồm xơ) KHÔNG CÓ SỐ LIỆU" in line
     assert "carbohydrate tổng (GỒM xơ, chưa trừ được xơ) 0.2 g" in line
     assert "xơ thực phẩm tổng số KHÔNG CÓ SỐ LIỆU" in line
+
+
+def test_carb_with_fiber_label_when_source_has_no_fiber():
+    """USDA thiếu xơ: carb_g = carb tổng (gồm xơ) → nhãn nói rõ gồm xơ; có xơ thì giữ nhãn "không gồm xơ"."""
+    from types import SimpleNamespace
+    no_fiber = SimpleNamespace(source=SimpleNamespace(code=USDA_SR), energy_kcal=293.0, protein_g=9.0, fat_g=4.0,
+                               carb_g=55.3, carb_total_g=55.3, fiber_g=None, water_g=30.0, ash_g=1.7)
+    line = nutrient_line(no_fiber, 200)
+    assert "glucid (gồm xơ, nguồn không có số xơ) 110.6 g" in line           # 55,3 × 2
+    assert "glucid (không gồm xơ)" not in line and "carbohydrate tổng" not in line
+    assert "xơ thực phẩm tổng số KHÔNG CÓ SỐ LIỆU" in line
+    with_fiber = SimpleNamespace(**{**vars(no_fiber), "carb_g": 52.6, "fiber_g": 2.7})
+    assert "glucid (không gồm xơ) 52.6 g" in nutrient_line(with_fiber)
 
 
 def test_prompt_rules_for_multiple_sources():

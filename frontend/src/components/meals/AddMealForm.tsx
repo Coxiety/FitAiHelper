@@ -42,6 +42,10 @@ function carbText(item: FoodSearchItem, grams = 100): string {
   if (carb === null && item.carb_total_g !== null) {
     return `carb (không gồm xơ) không có số liệu; carb tổng (GỒM xơ) ${formatValue(scalePreview(item.carb_total_g, grams), "g")}`;
   }
+  // USDA không có số xơ: server lưu carb = carb tổng (gồm xơ, cờ carb_gom_xo)
+  if (carb !== null && item.per_100g.fiber_g === null && item.carb_total_g !== null) {
+    return `carb (gồm xơ, nguồn không có số xơ) ${formatValue(carb, "g")}`;
+  }
   return `carb (không gồm xơ) ${formatValue(carb, "g")}`;
 }
 

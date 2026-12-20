@@ -40,7 +40,6 @@ from services.foods.preparation import PREPARATION_OVERRIDES, classify  # noqa: 
 from services.foods.sources import USDA_SR, USDA_SR_ID  # noqa: E402
 from services.foods.usda import (  # noqa: E402
     CATEGORY_VI,
-    FLAG_NEGATIVE_CARB,
     USDA_SELECTION,
     _quality,
     _rows,
@@ -109,13 +108,12 @@ def build_full_sr_legacy_rows(sr_dir: Path = DEFAULT_SR_DIR) -> list[dict]:
         if not desc:
             continue
 
-        carb_g, neg = carb_without_fiber(v.get("carb_total_g"), v.get("fiber_g"))
+        carb_g, carb_flags = carb_without_fiber(v.get("carb_total_g"), v.get("fiber_g"))
         if v.get("energy_kcal") is not None:
             flags = _quality(v, factors.get(fid), desc)
         else:
             flags = {}
-        if neg:
-            flags[FLAG_NEGATIVE_CARB] = neg
+        flags.update(carb_flags)   # carb_gom_xo (thiếu xơ) hoặc carb_tru_xo_am (âm)
 
         category = categories.get(food["food_category_id"], "")
         group_name = (

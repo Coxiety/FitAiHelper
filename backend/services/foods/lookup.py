@@ -507,6 +507,9 @@ def nutrient_line(food: Food, grams: float | None = None) -> str:
             value = scale(value, grams)
         if field_name == "fiber_g":
             label = fiber_label(food)
+        elif (field_name == "carb_g" and value is not None and getattr(food, "fiber_g", None) is None
+              and getattr(food, "carb_total_g", None) is not None):
+            label = "glucid (gồm xơ, nguồn không có số xơ)"   # USDA thiếu xơ: carb_g = carb tổng (cờ carb_gom_xo)
         parts.append(f"{label} KHÔNG CÓ SỐ LIỆU" if value is None else f"{label} {value:g} {unit}")
         if field_name == "carb_g" and value is None and getattr(food, "carb_total_g", None) is not None:
             total = getattr(food, "carb_total_g")
