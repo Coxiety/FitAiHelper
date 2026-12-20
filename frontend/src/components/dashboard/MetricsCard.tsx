@@ -29,7 +29,8 @@ import {
  * ngưỡng hay tính lại chỉ số. Ý tưởng thẻ và căn cứ từ Coxiety/FitAiHelper@f097112; bố cục hai khối trực quan tham
  * khảo Coxiety/FitAiHelper@dd1b41f (HealthMetricsCard của Hai Dong Nguyen), dựng lại theo kiểu thẻ và màu của dự án.
  */
-export function MetricsCard({ onUnauthorized }: { onUnauthorized: () => void }) {
+/** `reloadKey` đổi (ví dụ sau khi ghi cân nặng) → tải lại chỉ số; thang BMI và bảng căn cứ đang chọn giữ nguyên. */
+export function MetricsCard({ onUnauthorized, reloadKey = 0 }: { onUnauthorized: () => void; reloadKey?: number }) {
   const [metrics, setMetrics] = useState<ProfileMetrics | null>(null);
   const [error, setError] = useState("");
   // Bảng căn cứ ĐÓNG mỗi lần vào trang (không lưu trạng thái); thang BMI, macro và dòng cảnh báo vẫn luôn hiện
@@ -37,11 +38,12 @@ export function MetricsCard({ onUnauthorized }: { onUnauthorized: () => void }) 
   const [scaleKey, setScaleKey] = useState<BmiScaleKey>("asia");
 
   useEffect(() => {
+    setError("");
     profileMetricsApi.get().then(setMetrics).catch((err) => {
       if (err?.status === 401) return onUnauthorized();
       setError("Không tải được chỉ số sức khỏe.");
     });
-  }, [onUnauthorized]);
+  }, [onUnauthorized, reloadKey]);
 
   const refCount = metrics?.references.length ?? 0;
 

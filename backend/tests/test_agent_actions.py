@@ -335,6 +335,22 @@ async def test_body_metric_create_then_not_overwritten_silently(db_session):
     assert await metric_today(db_session, b) is None                       # user khác không bị đụng
 
 
+async def test_body_metric_from_chat_updates_profile_weight(db_session):
+    """Chatbot ghi cân nặng hôm nay (lần đo mới nhất) → cân nặng hồ sơ đổi theo, giống POST /body-metrics."""
+    a, b = await make_user(db_session, conditions=[]), await make_user(db_session, conditions=[])
+
+    async def profile_weight(uid):
+        return (await db_session.execute(select(UserProfile.weight_kg).where(UserProfile.user_id == uid))).scalar_one()
+
+    assert (await aa.log_body_metric(db_session, a, 70.0))["status"] == aa.WRITTEN
+    assert await profile_weight(a) == 70.0
+    assert (await aa.log_body_metric(db_session, a, 69.0))["status"] == aa.METRIC_EXISTS   # chưa đồng ý thay
+    assert await profile_weight(a) == 70.0
+    assert (await aa.log_body_metric(db_session, a, 69.0, replace=True))["status"] == aa.WRITTEN
+    assert await profile_weight(a) == 69.0
+    assert await profile_weight(b) is None                                 # user khác không bị đụng
+
+
 @pytest.mark.parametrize("kwargs, field", [
     ({"weight_kg": 19.9}, "weight_kg"),
     ({"weight_kg": 300.1}, "weight_kg"),

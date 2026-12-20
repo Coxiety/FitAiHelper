@@ -142,6 +142,8 @@ export function DashboardView() {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [today, setToday] = useState<DailySummary | null>(null);
   const [metrics, setMetrics] = useState<BodyMetric[]>([]);
+  // Tăng sau khi ghi/xoá cân nặng → MetricsCard tải lại BMI/BMR/TDEE (cân nặng hồ sơ có thể đã đổi)
+  const [metricsReload, setMetricsReload] = useState(0);
   const [weekStart, setWeekStart] = useState(() => addDays(mondayOf(todayVN()), -7));
   const [weekly, setWeekly] = useState<WeeklyReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -226,6 +228,7 @@ export function DashboardView() {
   const refreshAll = () => {
     load(days);
     loadWeekly(weekStart);
+    setMetricsReload((k) => k + 1);
   };
 
   const stats = progress?.stats;
@@ -321,7 +324,7 @@ export function DashboardView() {
         </div>
 
         {/* Hàng giữa: chỉ số sức khỏe (BMI, BMR, TDEE, calo mục tiêu, thang BMI, phân bổ macro, căn cứ) */}
-        <MetricsCard onUnauthorized={handleUnauthorized} />
+        <MetricsCard onUnauthorized={handleUnauthorized} reloadKey={metricsReload} />
 
         {/* Hàng dưới: Cân nặng | Ghi cân nặng; Báo cáo tuần | Tập luyện tuần này */}
         {/* items-stretch + thẻ h-full: hai thẻ cùng hàng cao bằng nhau; dòng trạng thái / liên kết của thẻ ít nội dung

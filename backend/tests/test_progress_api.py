@@ -110,11 +110,34 @@ async def test_weight_bounds_inclusive(client, weight):
     assert (await weigh(client, h, "2026-11-03", weight))["weight_kg"] == weight
 
 
-async def test_recording_weight_does_not_change_profile(client):
+async def test_latest_weight_updates_profile_and_metrics_backfill_and_delete_do_not(client):
+    """Lần đo mới nhất → cân nặng hồ sơ và /profile/metrics đổi theo; ghi bù ngày cũ hoặc xoá lần đo → hồ sơ giữ nguyên."""
     h = await login(client, "bm_profile")
-    await client.put("/api/v1/profile", headers=h, json=PROFILE)
-    await weigh(client, h, "2026-11-04", 65.0)
-    assert (await client.get("/api/v1/profile", headers=h)).json()["weight_kg"] == PROFILE["weight_kg"]
+    await client.put("/api/v1/profile", headers=h, json=PROFILE)          # 78 kg (đồng thời là lần đo 04/11)
+
+    async def profile_weight_and_metrics():
+        weight = (await client.get("/api/v1/profile", headers=h)).json()["weight_kg"]
+        m = (await client.get("/api/v1/profile/metrics", headers=h)).json()
+        return weight, (m["bmi"], m["bmr"], m["tdee"], m["target_calories"])
+
+    w0, m0 = await profile_weight_and_metrics()
+    assert w0 == PROFILE["weight_kg"]
+
+    latest = await weigh(client, h, "2026-11-05", 74.0)                    # ngày mới hơn mọi lần đo
+    w1, m1 = await profile_weight_and_metrics()
+    assert w1 == 74.0 and m1[0] < m0[0] and m1[1] < m0[1]                  # BMI, BMR giảm theo cân nặng
+
+    await weigh(client, h, "2026-11-01", 90.0)                             # ghi bù ngày cũ
+    assert await profile_weight_and_metrics() == (w1, m1)
+
+    await weigh(client, h, "2026-11-05", 73.5)                             # sửa lần đo mới nhất
+    assert (await profile_weight_and_metrics())[0] == 73.5
+
+    await weigh(client, h, "2026-11-05", expected=(200,), waist_cm=80)     # chỉ vòng eo → giữ cân nặng
+    assert (await profile_weight_and_metrics())[0] == 73.5
+
+    assert (await client.delete(f"{BODY_URL}/{latest['id']}", headers=h)).status_code == 204
+    assert (await profile_weight_and_metrics())[0] == 73.5                 # xoá: không lùi về lần đo trước
 
 
 # ── Danh sách, xoá, khoảng ngày ─────────────────────────────────────────────
@@ -177,7 +200,8 @@ async def test_requires_login(client, method, url):
 async def test_progress_series_stats_and_targets(client, foods):
     h = await login(client, "pg_full")
     await client.put("/api/v1/profile", headers=h, json=PROFILE)
-    target = profile_metrics_summary(SimpleNamespace(**PROFILE))
+    # 04/11 (70,1 kg) là lần đo mới nhất → cân nặng hồ sơ thành 70,1 kg, mục tiêu tính theo cân nặng đó
+    target = profile_metrics_summary(SimpleNamespace(**{**PROFILE, "weight_kg": 70.1}))
     await add(client, h, foods.pho, 200, eaten_on="2026-10-29")             # 286 kcal (ngoài 7 ngày)
     await add(client, h, foods.pho, 200, eaten_on="2026-11-01")             # 286
     await add(client, h, foods.gao, 100, "trua", eaten_on="2026-11-01")     # 344 → ngày 630
