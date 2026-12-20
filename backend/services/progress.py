@@ -5,7 +5,8 @@
   (giống summarize của nhật ký bữa ăn); ngày có mục thiếu số liệu được gắn cờ incomplete_totals.
 - Báo cáo và nhận xét do CODE tạo, chỉ nêu số liệu và câu trung tính; không gọi LLM,
   không đưa lời khuyên điều chỉnh kế hoạch hay khuyến nghị y tế.
-- Ghi cân nặng KHÔNG tự đổi cân nặng trong hồ sơ (hồ sơ quyết định calo mục tiêu).
+- Ghi cân nặng cho lần đo MỚI NHẤT (ngày >= ngày lần đo gần nhất) thì cập nhật luôn cân nặng hồ sơ
+  (hồ sơ quyết định BMI/BMR/TDEE/calo mục tiêu); ghi bù ngày cũ hoặc xoá lần đo thì để nguyên hồ sơ.
 - Mọi truy vấn lọc theo user_id; không ghi nội dung nhật ký hay số đo vào log.
 """
 from __future__ import annotations
@@ -68,6 +69,7 @@ async def upsert_body_metric(
 
     `fields` chỉ chứa các trường client đã gửi (exclude_unset): trường không gửi giữ giá trị cũ,
     waist_cm=None rõ ràng thì xoá. Trả (bản ghi, True nếu vừa tạo mới).
+    Có weight_kg và bản ghi này là lần đo mới nhất → cập nhật UserProfile.weight_kg (cùng transaction, chưa commit).
     """
     day = check_measured_on(measured_on or meal_service.today_vn())
     fields = {k: v for k, v in fields.items() if k in ("weight_kg", "waist_cm")}
@@ -96,7 +98,22 @@ async def upsert_body_metric(
     res = await db.execute(
         select(BodyMetric).where(BodyMetric.id == metric_id).execution_options(populate_existing=True)
     )
-    return res.scalar_one(), bool(created)
+    metric = res.scalar_one()
+    if "weight_kg" in fields:
+        await _sync_profile_weight(db, user_id, metric)
+    return metric, bool(created)
+
+
+async def _sync_profile_weight(db: AsyncSession, user_id: uuid.UUID, metric: BodyMetric) -> None:
+    """Lần đo vừa ghi là mới nhất (mỗi ngày một bản ghi nên ⇔ ngày >= mọi ngày đã đo) → hồ sơ lấy cân nặng này.
+    Ghi bù ngày cũ thì không đổi hồ sơ. Chưa có hồ sơ thì bỏ qua."""
+    latest = await latest_body_metric(db, user_id)
+    if latest is None or latest.id != metric.id:
+        return
+    profile = (await db.execute(select(UserProfile).where(UserProfile.user_id == user_id))).scalar_one_or_none()
+    if profile is not None and profile.weight_kg != metric.weight_kg:
+        profile.weight_kg = metric.weight_kg
+        await db.flush()
 
 
 async def list_body_metrics(db: AsyncSession, user_id: uuid.UUID, start: date, end: date) -> list[BodyMetric]:

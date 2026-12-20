@@ -16,7 +16,7 @@ class BodyMetric(Base):
     """Một lần đo cân nặng (và vòng eo tuỳ chọn) của user trong MỘT ngày (FR15).
 
     Mỗi user tối đa một bản ghi mỗi ngày; ghi lại trong cùng ngày thì cập nhật bản ghi đó.
-    KHÔNG tự đổi cân nặng trong hồ sơ (hồ sơ quyết định calo mục tiêu).
+    Ghi cho lần đo mới nhất thì progress.upsert_body_metric cập nhật cân nặng hồ sơ; ghi bù ngày cũ / xoá thì không.
     """
     __tablename__ = "body_metrics"
 

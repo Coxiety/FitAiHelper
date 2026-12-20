@@ -1,7 +1,7 @@
 """API cân nặng / vòng eo theo ngày (FR15).
 
 user_id luôn lấy từ JWT. Bản ghi của user khác trả 404 giống bản ghi không tồn tại.
-Ghi cân nặng KHÔNG đổi cân nặng trong hồ sơ.
+Ghi cân nặng cho lần đo mới nhất thì cập nhật cân nặng hồ sơ (xem progress.upsert_body_metric); xoá thì không.
 """
 import uuid
 from datetime import date

@@ -20,7 +20,7 @@ const SUGGESTIONS = [
 
 export function ChatView() {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, hydrated } = useAuthStore();
   const {
     sessions,
     currentSessionId,
@@ -43,10 +43,10 @@ export function ChatView() {
 
   // ── Auth Guard: Kiểm tra đăng nhập ─────────────────────────────────────────
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (hydrated && !isAuthenticated) {
       router.replace("/login");
     }
-  }, [isAuthenticated, router]);
+  }, [hydrated, isAuthenticated, router]);
 
   // ── Khôi phục lịch sử khi vào trang hoặc F5 ─────────────────────────────────
   useEffect(() => {

@@ -52,12 +52,12 @@ interface Props {
 /** Khung chung các trang tập luyện: thanh điều hướng, kiểm tra đăng nhập, banner bệnh lý, dòng nhắc dưới 18 tuổi. */
 export function TrainingShell({ narrow = false, children }: Props) {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, hydrated } = useAuthStore();
   const { age, warnings } = useProfileFacts(isAuthenticated);
 
   useEffect(() => {
-    if (!isAuthenticated) router.replace("/login");
-  }, [isAuthenticated, router]);
+    if (hydrated && !isAuthenticated) router.replace("/login");
+  }, [hydrated, isAuthenticated, router]);
 
   return (
     <div className="min-h-screen bg-canvas">
