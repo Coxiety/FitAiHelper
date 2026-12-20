@@ -14,6 +14,7 @@ from api.schemas.profile import (
     ProfileOut,
     ProfileUpdate,
 )
+from services import progress as progress_service
 from services.metrics_service import (
     get_bmi_scales,
     get_health_metrics_references,
@@ -60,6 +61,14 @@ async def update_profile(
     if "medical_conditions" in update_data:
         # Có bệnh (schema đã bắt buộc medical_consent=true) → ghi thời điểm đồng ý; xoá về rỗng → null.
         profile.medical_consent_at = datetime.now(timezone.utc) if update_data["medical_conditions"] else None
+
+    # Cân nặng hồ sơ → lần đo cân nặng (hôm nay, giờ VN) khi CHƯA có lần đo nào hoặc khác lần đo gần nhất.
+    # Gửi lại cùng cân nặng thì không ghi gì; trùng ngày thì upsert cập nhật bản ghi của ngày đó.
+    new_weight = update_data.get("weight_kg")
+    if new_weight is not None:
+        latest = await progress_service.latest_body_metric(db, current_user.id)
+        if latest is None or abs(latest.weight_kg - new_weight) > 1e-9:
+            await progress_service.upsert_body_metric(db, current_user.id, None, {"weight_kg": new_weight})
 
     await db.commit()
     await db.refresh(profile)

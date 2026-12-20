@@ -1,6 +1,11 @@
 """Tests cho GET /profile và PUT /profile."""
+import uuid
+from datetime import timedelta
+
 import pytest
 from httpx import AsyncClient
+
+from services import meals as meal_service
 
 REGISTER_URL = "/api/v1/auth/register"
 LOGIN_URL = "/api/v1/auth/login"
@@ -154,3 +159,50 @@ async def test_profile_partial_update_keeps_existing(async_client: AsyncClient):
     body = res.json()
     assert body["age"] == 30
     assert body["weight_kg"] == 65.0
+
+
+# ── Cân nặng hồ sơ → lần đo cân nặng (body-metrics) ───────────────────────────
+BODY_URL = "/api/v1/body-metrics"
+
+
+async def _weights(client: AsyncClient, token: str) -> list[tuple[str, float]]:
+    res = await client.get(BODY_URL, headers=auth_headers(token))
+    assert res.status_code == 200, res.text
+    return [(m["measured_on"], m["weight_kg"]) for m in res.json()["items"]]
+
+
+@pytest.mark.asyncio
+async def test_profile_weight_becomes_first_body_metric_without_duplicates(async_client: AsyncClient):
+    """Onboarding nhập cân nặng → có 1 lần đo; gửi lại cùng cân nặng không tạo thêm; đổi cân nặng trong ngày
+    thì cập nhật đúng bản ghi hôm nay (vẫn 1 bản ghi)."""
+    token = await register_and_login(async_client, f"_bm{uuid.uuid4().hex[:6]}")
+    h = auth_headers(token)
+    assert await _weights(async_client, token) == []
+
+    res = await async_client.put(PROFILE_URL, json={"age": 25, "weight_kg": 80.0}, headers=h)
+    assert res.status_code == 200, res.text
+    first = await _weights(async_client, token)
+    assert len(first) == 1 and first[0][1] == 80.0
+
+    for payload in ({"weight_kg": 80.0}, {"age": 26, "weight_kg": 80.0}, {"age": 27}):
+        assert (await async_client.put(PROFILE_URL, json=payload, headers=h)).status_code == 200
+    assert await _weights(async_client, token) == first
+
+    assert (await async_client.put(PROFILE_URL, json={"weight_kg": 79.5}, headers=h)).status_code == 200
+    assert await _weights(async_client, token) == [(first[0][0], 79.5)]
+
+
+@pytest.mark.asyncio
+async def test_profile_weight_compares_with_latest_existing_metric(async_client: AsyncClient):
+    """Đã có lần đo từ trước: cùng cân nặng thì không ghi; khác thì thêm lần đo cho hôm nay."""
+    token = await register_and_login(async_client, f"_bm{uuid.uuid4().hex[:6]}")
+    h = auth_headers(token)
+    earlier = (meal_service.today_vn() - timedelta(days=3)).isoformat()
+    res = await async_client.post(BODY_URL, headers=h, json={"measured_on": earlier, "weight_kg": 72.0})
+    assert res.status_code in (200, 201), res.text
+
+    assert (await async_client.put(PROFILE_URL, json={"weight_kg": 72.0}, headers=h)).status_code == 200
+    assert await _weights(async_client, token) == [(earlier, 72.0)]
+
+    assert (await async_client.put(PROFILE_URL, json={"weight_kg": 71.0}, headers=h)).status_code == 200
+    assert await _weights(async_client, token) == [(earlier, 72.0), (meal_service.today_vn().isoformat(), 71.0)]
