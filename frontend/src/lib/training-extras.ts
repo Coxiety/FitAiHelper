@@ -64,6 +64,8 @@ export interface CuratedExercise {
   default_sets: number;
   default_reps: string;
   est_min_per_set: number;
+  /** Link "Xem hướng dẫn": video YouTube riêng hoặc link tìm kiếm YouTube theo tên bài (server tạo) */
+  video_url: string;
 }
 
 export interface DailyWorkoutPlan {

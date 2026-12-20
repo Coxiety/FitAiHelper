@@ -457,3 +457,61 @@ async def test_meals_summary_api_triggers_ai_for_hidden_allergen(async_client, d
     finally:
         app.dependency_overrides.clear()
         meal_safety_ai.clear_ai_safety_cache()
+
+
+# ── Link "Xem hướng dẫn" (video_url) ─────────────────────────────────────────
+def test_every_curated_exercise_has_youtube_link():
+    from services.training.personalization import CURATED_EXERCISES, _exercise_out, exercise_video_url
+    assert len(CURATED_EXERCISES) == 34
+    for ex in CURATED_EXERCISES:
+        url = exercise_video_url(ex)
+        assert url.startswith("https://www.youtube.com/"), ex.id
+        assert url.isascii() and " " not in url, ex.id          # đã mã hoá URL
+        assert _exercise_out(ex)["video_url"] == url
+
+
+def test_all_curated_exercises_have_distinct_youtube_watch_urls():
+    """Cả 34 bài đều có video_url riêng (không dùng link tìm kiếm), dạng watch?v=, không trùng nhau. Không gọi mạng."""
+    from services.training.personalization import CURATED_EXERCISES, exercise_video_url
+    urls = [ex.video_url for ex in CURATED_EXERCISES]
+    assert len(urls) == 34 and all(u.strip() for u in urls)
+    assert all(u.startswith("https://www.youtube.com/watch?v=") for u in urls)
+    assert len(set(urls)) == 34                                   # không trùng
+    assert all(exercise_video_url(ex) == ex.video_url for ex in CURATED_EXERCISES)
+
+
+def _fallback_exercise(name_vi: str, video_url: str = ""):
+    """Bài tự tạo (không thuộc CURATED_EXERCISES) để kiểm đường dự phòng: link tìm kiếm khi không có video_url."""
+    from services.training.personalization import BEGINNER, ExerciseOption
+    return ExerciseOption("zq_test", name_vi, "push", BEGINNER, "bodyweight", "none", "low", False, "",
+                          video_url=video_url)
+
+
+def test_custom_video_url_is_used_as_is():
+    from services.training.personalization import exercise_video_url
+    ex = _fallback_exercise("Bài thử (có ngoặc)", video_url="https://www.youtube.com/watch?v=abc123XYZ_-")
+    assert exercise_video_url(ex) == "https://www.youtube.com/watch?v=abc123XYZ_-"
+    assert exercise_video_url(_fallback_exercise("Bài thử", video_url="   ")).startswith(
+        "https://www.youtube.com/results?search_query=")         # chỉ khoảng trắng → coi như trống
+
+
+def test_search_link_encodes_vietnamese_and_drops_parenthesis_part():
+    """Đường dự phòng (bài không có video_url): link tìm kiếm YouTube."""
+    from urllib.parse import parse_qs, urlsplit
+    from services.training.personalization import exercise_video_url
+
+    def query(name_vi: str) -> str:
+        parts = urlsplit(exercise_video_url(_fallback_exercise(name_vi)))
+        assert (parts.scheme, parts.netloc, parts.path) == ("https", "www.youtube.com", "/results")
+        return parse_qs(parts.query)["search_query"][0]
+
+    # Tên có ngoặc: chỉ lấy phần trước "(" đầu tiên
+    assert query("Chống đẩy tựa tường / chống gối (Push-up nhẹ)") == \
+        "Chống đẩy tựa tường / chống gối hướng dẫn đúng kỹ thuật"
+    assert query("Plank (Giữ tấm ván ổn định cơ lõi)") == "Plank hướng dẫn đúng kỹ thuật"
+    # Tên không có ngoặc: giữ nguyên cả tên; tên bắt đầu bằng "(" → dùng cả tên
+    assert query("Cat-Cow & Thở chậm giãn cột sống") == "Cat-Cow & Thở chậm giãn cột sống hướng dẫn đúng kỹ thuật"
+    assert query("(Bài thử)") == "(Bài thử) hướng dẫn đúng kỹ thuật"
+    # Dấu tiếng Việt được mã hoá (UTF-8 %xx), "&" và "/" không làm vỡ tham số
+    raw = exercise_video_url(_fallback_exercise("Cat-Cow & Thở chậm giãn cột sống"))
+    assert raw.isascii() and "%E1%BB%9F" in raw and "%26" in raw and "&" not in raw.split("?", 1)[1]
