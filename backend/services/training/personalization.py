@@ -9,6 +9,7 @@ import re
 import unicodedata
 import uuid
 from dataclasses import dataclass
+from urllib.parse import quote_plus
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -101,6 +102,22 @@ class ExerciseOption:
     default_sets: int = 3
     default_reps: str = "10–12 lần"
     est_min_per_set: float = 2.0
+    video_url: str = ""  # link video hướng dẫn cụ thể (YouTube); trống → dùng link tìm kiếm (exercise_video_url)
+
+
+YOUTUBE_SEARCH_URL = "https://www.youtube.com/results?search_query="
+VIDEO_SEARCH_SUFFIX = " hướng dẫn đúng kỹ thuật"
+
+
+def exercise_video_url(ex: ExerciseOption) -> str:
+    """Link "Xem hướng dẫn": video_url riêng nếu có; không thì link tìm kiếm YouTube theo tên bài.
+
+    Từ khoá chỉ lấy phần tên TRƯỚC dấu "(" đầu tiên (bỏ phần ngoặc cho gọn) + " hướng dẫn đúng kỹ thuật",
+    mã hoá URL (dấu tiếng Việt → %xx, dấu cách → +)."""
+    if ex.video_url.strip():
+        return ex.video_url.strip()
+    name = ex.name_vi.split("(", 1)[0].strip() or ex.name_vi.strip()
+    return YOUTUBE_SEARCH_URL + quote_plus(name + VIDEO_SEARCH_SUFFIX)
 
 
 CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
@@ -111,6 +128,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Biến thể nhẹ nhàng của Push-up cho người mới hoặc người có bệnh khớp/tim mạch.",
         track="calisthenics", primary_muscles=("chest",), secondary_muscles=("shoulders", "triceps", "abs"),
         default_sets=3, default_reps="8–12 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=aHzE5lmQeps",
     ),
     ExerciseOption(
         "pushup", "Push-up (Chống đẩy tiêu chuẩn)", "push", INTERMEDIATE, "bodyweight",
@@ -118,6 +136,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Rèn lực ngực, vai trước, tay sau và cơ lõi; hít thở đều, không nín thở.",
         track="calisthenics", primary_muscles=("chest",), secondary_muscles=("shoulders", "triceps", "abs"),
         default_sets=3, default_reps="10–15 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=sRpMzXzTLLo",
     ),
     ExerciseOption(
         "band_pullup_row", "Kéo lưng dây kháng lực / Inverted Row trợ lực", "pull", BEGINNER, "resistance_bands",
@@ -125,6 +144,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Biến thể nhập môn thay Pull-up khi chưa kéo xà được, an toàn cho lưng xô và tay trước.",
         track="calisthenics", primary_muscles=("upper_back",), secondary_muscles=("biceps", "forearms"),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=Fl0UMfdEzsE",
     ),
     ExerciseOption(
         "pull_up", "Pull-up / Chin-up (Kéo xà đơn)", "pull", INTERMEDIATE, "pullup_bar",
@@ -132,6 +152,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Phát triển lưng xô, bắp tay trước và lực nắm; có thể giữ tĩnh trên xà hoặc dùng dây hỗ trợ.",
         track="calisthenics", primary_muscles=("upper_back",), secondary_muscles=("biceps", "forearms", "abs"),
         default_sets=3, default_reps="6–10 lần", est_min_per_set=2.5,
+        video_url="https://www.youtube.com/watch?v=-YDt5jrTezA",
     ),
     ExerciseOption(
         "chair_squat", "Chair Squat (Đứng lên ngồi xuống ghế)", "squat", BEGINNER, "bodyweight",
@@ -139,6 +160,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Giảm áp lực khớp gối và cột sống, an toàn cho người mới và bệnh cơ xương khớp.",
         track="calisthenics", primary_muscles=("quads", "glutes"), secondary_muscles=("hamstrings",),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=gST_9kPV9q4",
     ),
     ExerciseOption(
         "bw_squat", "Bodyweight Squat (Squat trọng lượng cơ thể)", "squat", BEGINNER, "bodyweight",
@@ -146,6 +168,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Xây dựng sức mạnh đùi trước, đùi sau và mông; giữ lưng trung tính.",
         track="calisthenics", primary_muscles=("quads", "glutes"), secondary_muscles=("hamstrings", "abs"),
         default_sets=3, default_reps="12–15 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=ZLJBfYF_oO0",
     ),
     ExerciseOption(
         "lunge", "Lunge (Chùng chân tại chỗ / tiến bước)", "squat", INTERMEDIATE, "bodyweight",
@@ -153,6 +176,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Xây dựng sức mạnh đùi trước, mông, đùi sau và cải thiện thăng bằng.",
         track="calisthenics", primary_muscles=("quads", "glutes"), secondary_muscles=("hamstrings", "calves"),
         default_sets=3, default_reps="10 lần/chân", est_min_per_set=2.2,
+        video_url="https://www.youtube.com/watch?v=ASdqJoDPMHA",
     ),
     ExerciseOption(
         "bench_dip", "Chair / Bench Dip (Đẩy tay sau với ghế vững)", "push", BEGINNER, "bodyweight",
@@ -160,6 +184,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Rèn tay sau và vai trước tại nhà với ghế chắc chắn.",
         track="calisthenics", primary_muscles=("triceps",), secondary_muscles=("chest", "shoulders"),
         default_sets=3, default_reps="8–12 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=mD10se_DlEs",
     ),
     ExerciseOption(
         "dip", "Parallel Bar Dip (Đẩy xà kép)", "push", INTERMEDIATE, "pullup_bar",
@@ -167,6 +192,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Tập trung ngực dưới, vai trước và tay sau; kiểm soát độ sâu khớp vai.",
         track="calisthenics", primary_muscles=("chest", "triceps"), secondary_muscles=("shoulders",),
         default_sets=3, default_reps="8–12 lần", est_min_per_set=2.5,
+        video_url="https://www.youtube.com/watch?v=OzoRaUrvuXY&t=166s",
     ),
     ExerciseOption(
         "plank", "Plank (Giữ tấm ván ổn định cơ lõi)", "core", BEGINNER, "mat",
@@ -174,6 +200,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Tăng độ ổn định cơ lõi (core) và sức bền thân người; hít thở đều (không nín thở).",
         track="calisthenics", primary_muscles=("abs",), secondary_muscles=("lower_back", "shoulders"),
         default_sets=3, default_reps="30–45 giây", est_min_per_set=1.5,
+        video_url="https://www.youtube.com/watch?v=ZUZ0mXQFgvE",
     ),
     ExerciseOption(
         "bird_dog", "Bird-Dog (Chống sấp duỗi tay chân chéo)", "core", BEGINNER, "mat",
@@ -181,6 +208,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Ổn định cột sống an toàn tuyệt đối, không gập xoắn thắt lưng.",
         track="calisthenics", primary_muscles=("abs", "lower_back"), secondary_muscles=("glutes", "shoulders"),
         default_sets=3, default_reps="10 lần/bên", est_min_per_set=1.8,
+        video_url="https://www.youtube.com/watch?v=Ks1pIg9TMqA",
     ),
     ExerciseOption(
         "dead_bug", "Dead Bug (Nằm ngửa hạ tay chân chéo)", "core", BEGINNER, "mat",
@@ -188,6 +216,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Giữ thắt lưng áp sát thảm, rất an toàn cho người đau lưng.",
         track="calisthenics", primary_muscles=("abs",), secondary_muscles=("lower_back",),
         default_sets=3, default_reps="10 lần/bên", est_min_per_set=1.8,
+        video_url="https://www.youtube.com/watch?v=PtVZwabQcsk",
     ),
     ExerciseOption(
         "glute_bridge", "Glute Bridge (Nâng hông trên thảm)", "hinge", BEGINNER, "mat",
@@ -195,6 +224,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Kích hoạt cơ mông và đùi sau nhẹ nhàng, giảm tải cột sống thắt lưng.",
         track="calisthenics", primary_muscles=("glutes",), secondary_muscles=("hamstrings", "lower_back"),
         default_sets=3, default_reps="12–15 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=7ubNxfWNiXw",
     ),
     ExerciseOption(
         "calf_raise", "Standing Calf Raise (Nhón bắp chân)", "squat", BEGINNER, "bodyweight",
@@ -202,6 +232,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Tăng sức bền bắp chân và ổn định cổ chân.",
         track="calisthenics", primary_muscles=("calves",), secondary_muscles=(),
         default_sets=3, default_reps="15–20 lần", est_min_per_set=1.5,
+        video_url="https://www.youtube.com/watch?v=7HOSxJQddLU",
     ),
 
     # ── Top bài tập Tạ & Máy tập cơ bản ──────────────────────────────────────
@@ -211,6 +242,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Bài đẩy nền tảng cho cơ ngực, tay sau và vai trước; luôn kiểm soát nhịp thở khi đẩy.",
         track="weights_machines", primary_muscles=("chest",), secondary_muscles=("triceps", "shoulders"),
         default_sets=4, default_reps="8–10 lần", est_min_per_set=2.5,
+        video_url="https://www.youtube.com/watch?v=QQYaRhMLDuo",
     ),
     ExerciseOption(
         "db_floor_press", "Dumbbell Floor Press (Đẩy ngực tạ đơn trên thảm)", "push", BEGINNER, "dumbbells",
@@ -218,6 +250,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Biến thể đẩy ngực tạ đơn giới hạn biên độ, an toàn cho khớp vai khi tập tại nhà.",
         track="weights_machines", primary_muscles=("chest",), secondary_muscles=("triceps", "shoulders"),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=OgVpx5Pe86A",
     ),
     ExerciseOption(
         "bench_db_press", "Dumbbell Bench Press (Đẩy ngực ghế phẳng tạ đơn)", "push", INTERMEDIATE, "bench",
@@ -225,6 +258,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Tăng biên độ chuyển động phát triển cơ ngực với tạ đơn và ghế tập.",
         track="weights_machines", primary_muscles=("chest",), secondary_muscles=("triceps", "shoulders"),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.2,
+        video_url="https://www.youtube.com/watch?v=WQyillhbcT4",
     ),
     ExerciseOption(
         "deadlift", "Barbell Deadlift (Nâng tạ đòn toàn thân)", "hinge", INTERMEDIATE, "gym_full",
@@ -233,6 +267,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         track="weights_machines", primary_muscles=("lower_back", "glutes", "hamstrings"),
         secondary_muscles=("upper_back", "forearms", "quads"),
         default_sets=3, default_reps="6–8 lần", est_min_per_set=3.0,
+        video_url="https://www.youtube.com/watch?v=T26d9EeZcYw",
     ),
     ExerciseOption(
         "db_rdl", "Dumbbell Romanian Deadlift (Đẩy hông tạ đơn)", "hinge", INTERMEDIATE, "dumbbells",
@@ -240,6 +275,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Tập trung mông và đùi sau với mức tạ vừa phải, giữ lưng thẳng suốt động tác.",
         track="weights_machines", primary_muscles=("hamstrings", "glutes"), secondary_muscles=("lower_back", "forearms"),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.2,
+        video_url="https://www.youtube.com/watch?v=qGlHlgOqNss",
     ),
     ExerciseOption(
         "lat_pulldown", "Lat Pulldown (Kéo cáp lưng rộng)", "pull", BEGINNER, "gym_full",
@@ -247,6 +283,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Dễ kiểm soát kỹ thuật để xây dựng độ rộng lưng xô và tay trước trước khi kéo xà nặng.",
         track="weights_machines", primary_muscles=("upper_back",), secondary_muscles=("biceps", "shoulders", "forearms"),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.2,
+        video_url="https://www.youtube.com/watch?v=DkwKrtM8yZE",
     ),
     ExerciseOption(
         "db_row_supported", "One-Arm Dumbbell Row (Kéo tạ đơn một tay)", "pull", BEGINNER, "dumbbells",
@@ -254,6 +291,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Chống một tay giúp giảm tải thắt lưng, tập trung cơ lưng giữa và xô.",
         track="weights_machines", primary_muscles=("upper_back",), secondary_muscles=("biceps", "forearms", "lower_back"),
         default_sets=3, default_reps="10–12 lần/tay", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=vbechsUCn24",
     ),
     ExerciseOption(
         "db_curl", "Dumbbell Curl (Cuốn tạ đơn bắp tay trước)", "arm", BEGINNER, "dumbbells",
@@ -261,6 +299,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Cô lập bắp tay trước và cẳng tay, tránh vung thân người lấy đà.",
         track="weights_machines", primary_muscles=("biceps",), secondary_muscles=("forearms",),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=1.8,
+        video_url="https://www.youtube.com/watch?v=NxWovtao0Lg",
     ),
     ExerciseOption(
         "overhead_triceps_ext", "Overhead Triceps Extension (Duỗi tạ tay sau qua đầu)", "arm", BEGINNER, "dumbbells",
@@ -268,6 +307,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Cô lập đầu dài cơ tay sau để hoàn thiện nhóm cơ tay; giữ khuỷu tay ổn định.",
         track="weights_machines", primary_muscles=("triceps",), secondary_muscles=("shoulders",),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=1.8,
+        video_url="https://www.youtube.com/watch?v=qfKoQyz5FNY",
     ),
     ExerciseOption(
         "goblet_squat", "Goblet Squat (Squat ôm tạ đơn / tạ ấm)", "squat", INTERMEDIATE, "dumbbells",
@@ -275,6 +315,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Giữ tạ trước ngực giúp giữ lưng thẳng hơn so với gánh tạ sau lưng.",
         track="weights_machines", primary_muscles=("quads", "glutes"), secondary_muscles=("hamstrings", "abs"),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.2,
+        video_url="https://www.youtube.com/watch?v=HBUyn9dXKZU",
     ),
     ExerciseOption(
         "band_squat", "Resistance Band Squat (Squat dây kháng lực)", "squat", BEGINNER, "resistance_bands",
@@ -282,6 +323,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Tăng kháng lực đùi/mông nhẹ nhàng không nén dọc cột sống.",
         track="weights_machines", primary_muscles=("quads", "glutes"), secondary_muscles=("hamstrings",),
         default_sets=3, default_reps="12–15 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=duP-UZsfOaQ",
     ),
     ExerciseOption(
         "band_chest_press", "Resistance Band Chest Press (Đẩy ngực dây kháng lực)", "push", BEGINNER, "resistance_bands",
@@ -289,6 +331,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Kháng lực êm, dễ kiểm soát khớp vai cho người mới.",
         track="weights_machines", primary_muscles=("chest",), secondary_muscles=("triceps", "shoulders"),
         default_sets=3, default_reps="12–15 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=POx0bVn823Q",
     ),
     ExerciseOption(
         "band_row", "Resistance Band Row (Kéo lưng dây kháng lực)", "pull", BEGINNER, "resistance_bands",
@@ -296,6 +339,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Tăng sức mạnh lưng trên và cải thiện tư thế mà không gây nén cột sống.",
         track="weights_machines", primary_muscles=("upper_back",), secondary_muscles=("biceps", "forearms"),
         default_sets=3, default_reps="12–15 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=pCEZ2_oMNH8",
     ),
     ExerciseOption(
         "leg_press", "Leg Press Machine (Đạp chân máy có tựa lưng)", "squat", BEGINNER, "gym_full",
@@ -303,6 +347,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Ổn định lưng trên ghế máy, tập đùi trước và mông an toàn.",
         track="weights_machines", primary_muscles=("quads", "glutes"), secondary_muscles=("hamstrings",),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.2,
+        video_url="https://www.youtube.com/watch?v=2bS49E5I-Qo",
     ),
     ExerciseOption(
         "seated_leg_curl", "Seated Leg Curl Machine (Cuốn đùi sau ngồi máy)", "hinge", BEGINNER, "gym_full",
@@ -310,6 +355,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Cô lập gân kheo an toàn trên máy tập.",
         track="weights_machines", primary_muscles=("hamstrings",), secondary_muscles=("calves",),
         default_sets=3, default_reps="10–12 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=xvF3djA1pqo",
     ),
     ExerciseOption(
         "kb_swing", "Kettlebell Swing (Vung tạ ấm)", "hinge", INTERMEDIATE, "kettlebell",
@@ -317,6 +363,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Nhịp tim tăng nhanh và đòi hỏi kiểm soát thắt lưng chặt; tránh nếu đau lưng hoặc bệnh tim mạch.",
         track="weights_machines", primary_muscles=("glutes", "hamstrings"), secondary_muscles=("lower_back", "shoulders", "abs"),
         default_sets=3, default_reps="15 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=7qPLl4bSEDU",
     ),
 
     # ── Cardio & Giãn cơ an toàn ─────────────────────────────────────────────
@@ -326,6 +373,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Cardio ít tác động, phù hợp người đau khớp hoặc tim mạch mức nhẹ-vừa.",
         track="mobility", primary_muscles=("quads", "calves"), secondary_muscles=("glutes", "hamstrings"),
         default_sets=3, default_reps="3 phút/hiệp", est_min_per_set=3.2,
+        video_url="https://www.youtube.com/watch?v=0JROAaEiWgA",
     ),
     ExerciseOption(
         "jump_squat", "Jump Squat (Bật nhảy Squat)", "squat", INTERMEDIATE, "bodyweight",
@@ -333,6 +381,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Tác động bật nhảy cao — tự động loại bỏ nếu có bệnh cơ xương khớp hoặc tim mạch.",
         track="calisthenics", primary_muscles=("quads", "glutes"), secondary_muscles=("calves", "hamstrings"),
         default_sets=3, default_reps="10 lần", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=tZSYZdtbONc",
     ),
     ExerciseOption(
         "burpee", "Burpee (Bật nhảy toàn thân cường độ cao)", "cardio", INTERMEDIATE, "bodyweight",
@@ -340,6 +389,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Cường độ rất cao + nhảy mạnh — cần tránh nếu đau khớp/cột sống hoặc tim mạch.",
         track="calisthenics", primary_muscles=("chest", "quads", "abs"), secondary_muscles=("shoulders", "triceps", "glutes", "calves"),
         default_sets=3, default_reps="8–10 lần", est_min_per_set=2.2,
+        video_url="https://www.youtube.com/watch?v=bTh6KWfW-r8",
     ),
     ExerciseOption(
         "cat_cow", "Cat-Cow & Thở chậm giãn cột sống", "mobility", BEGINNER, "mat",
@@ -347,6 +397,7 @@ CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
         "Giải phóng căng cứng lưng vai và điều hoà nhịp tim.",
         track="mobility", primary_muscles=("lower_back", "upper_back"), secondary_muscles=("abs", "shoulders"),
         default_sets=2, default_reps="8–10 nhịp chậm", est_min_per_set=2.0,
+        video_url="https://www.youtube.com/watch?v=vuyUwtHl694",
     ),
 )
 
@@ -513,6 +564,7 @@ def _exercise_out(ex: ExerciseOption, sets_override: int | None = None) -> dict:
         "default_sets": sets,
         "default_reps": ex.default_reps,
         "est_min_per_set": ex.est_min_per_set,
+        "video_url": exercise_video_url(ex),
     }
 
 

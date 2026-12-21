@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
-import { authApi, type ProfileUpdateRequest } from "@/lib/auth";
+import { authApi, type ProfileData, type ProfileUpdateRequest } from "@/lib/auth";
 import { Button } from "@/components/ui/Button";
 import { MEDICAL_CONDITIONS, MEDICAL_NOTES_MAX_LENGTH } from "@/lib/medical";
 import { EquipmentSelector } from "@/components/onboarding/EquipmentSelector";
@@ -111,6 +111,8 @@ export function OnboardingForm() {
     consent: false,
   });
   const [equipment, setEquipment] = useState<string[]>([]);
+  // Hồ sơ đã nạp từ GET /profile (null = chưa nạp / lỗi → form trống như người dùng mới)
+  const [loadedProfile, setLoadedProfile] = useState<ProfileData | null>(null);
 
   const toggleCondition = (code: string) => {
     setMedical((m) => {
@@ -139,6 +141,45 @@ export function OnboardingForm() {
       router.replace("/login");
     }
   }, [hydrated, isAuthenticated, router]);
+
+  // Điền sẵn hồ sơ cũ để sửa lại. Chỉ điền ô người dùng chưa nhập (tránh ghi đè nếu họ gõ trước khi tải xong);
+  // trường null để trống. Lỗi tải → giữ form trống như cũ.
+  useEffect(() => {
+    if (!hydrated || !isAuthenticated) return;
+    let cancelled = false;
+    authApi
+      .getProfile()
+      .then((p) => {
+        if (cancelled) return;
+        const str = (v: number | string | null) => (v === null || v === undefined ? "" : String(v));
+        setForm((prev) => ({
+          age: prev.age || str(p.age),
+          gender: prev.gender || str(p.gender),
+          height_cm: prev.height_cm || str(p.height_cm),
+          weight_kg: prev.weight_kg || str(p.weight_kg),
+          activity_level: prev.activity_level || str(p.activity_level),
+          fitness_goal: prev.fitness_goal || str(p.fitness_goal),
+          dietary_restrictions: prev.dietary_restrictions || str(p.dietary_restrictions),
+        }));
+        setEquipment((prev) => (prev.length > 0 ? prev : [...(p.available_equipment ?? [])]));
+        // touched vẫn false: không đổi phần bệnh lý thì không gửi lại
+        setMedical((m) => {
+          if (m.touched) return m;
+          const conditions = [...(p.medical_conditions ?? [])];
+          return {
+            ...m,
+            conditions,
+            notes: p.medical_notes ?? "",
+            consent: conditions.length > 0 && p.medical_consent_at !== null,
+          };
+        });
+        setLoadedProfile(p);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, isAuthenticated]);
 
   const set = (field: keyof FormData) => (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -185,11 +226,13 @@ export function OnboardingForm() {
       if (form.weight_kg) payload.weight_kg = Number(form.weight_kg);
       if (form.activity_level) payload.activity_level = form.activity_level;
       if (form.fitness_goal) payload.fitness_goal = form.fitness_goal;
+      // Đã nạp hồ sơ (đang sửa): xoá trắng chế độ ăn → null, bỏ hết thiết bị → [] (xoá giá trị cũ).
+      // Người dùng mới (chưa nạp): ô trống thì không gửi như trước. Tuổi/chiều cao/cân nặng không cho xoá.
       if (form.dietary_restrictions) payload.dietary_restrictions = form.dietary_restrictions;
-      if (equipment.length > 0) {
-        (payload as Record<string, unknown>).available_equipment = equipment;
-      }
-      // Chỉ gửi phần bệnh lý khi người dùng đã thao tác (form không nạp hồ sơ cũ, gửi [] sẽ xoá bệnh đã khai)
+      else if (loadedProfile) payload.dietary_restrictions = null;
+      if (equipment.length > 0) payload.available_equipment = equipment;
+      else if (loadedProfile) payload.available_equipment = [];
+      // Chỉ gửi phần bệnh lý khi người dùng đã thao tác (gửi [] sẽ xoá bệnh đã khai)
       if (medical.touched) {
         payload.medical_conditions = medical.conditions;
         payload.medical_notes = otherChecked ? medical.notes.trim() || null : null;

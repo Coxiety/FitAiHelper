@@ -3,8 +3,9 @@
 Quy ước:
 - Giá trị trên 100 g. Mã chất lấy từ nutrient.csv theo (tên, đơn vị) — không điền từ trí nhớ.
 - carb_total_g = "Carbohydrate, by difference" (GỒM xơ). carb_g = carb_total_g − xơ thực phẩm tổng số
-  (để cùng nghĩa "glucid không gồm xơ" với bảng 2007); thiếu xơ → carb_g = NULL (không coi xơ = 0);
-  ra số âm → carb_g = NULL kèm cờ. carb_total_g luôn được lưu.
+  (để cùng nghĩa "glucid không gồm xơ" với bảng 2007); ra số âm → carb_g = NULL kèm cờ carb_tru_xo_am.
+  THIẾU XƠ mà có carb tổng → carb_g = carb_total_g (coi xơ = 0), tức carb của các món này GỒM XƠ, gắn cờ
+  carb_gom_xo để lọc được; thiếu cả carb tổng → carb_g = NULL. carb_total_g luôn được lưu.
 - Năng lượng: USDA tính bằng hệ số Atwater RIÊNG từng thực phẩm → không áp quy tắc 4/9/4; kiểm lại
   bằng food_calorie_conversion_factor và ghi kết quả vào quality_flags.
 - preparation: chỉ áp quy tắc từ khoá TIẾNG ANH lên description (không xét tên Việt do ta đặt).
@@ -174,6 +175,7 @@ ENERGY_TOLERANCE_KCAL = 1.0
 FLAG_MASS = "tong_khoi_luong_ngoai_khoang"
 FLAG_ENERGY = "nang_luong_he_so_rieng"
 FLAG_NEGATIVE_CARB = "carb_tru_xo_am"
+FLAG_CARB_WITH_FIBER = "carb_gom_xo"
 FLAG_ADDITIVES = "mo_ta_goc_co_phu_gia"
 
 CSV_COLUMNS = ["fdc_id", "ndb_number", "name_vi", "name_original", "food_category", "group_name",
@@ -203,14 +205,17 @@ def nutrient_ids(sr_dir: Path) -> dict[str, str]:
     return {c: ids[0] for c, ids in found.items()}
 
 
-def carb_without_fiber(carb_total: float | None, fiber: float | None) -> tuple[float | None, str | None]:
-    """(carb_g, cờ). Thiếu xơ → None (không coi xơ = 0); âm → None kèm cờ."""
-    if carb_total is None or fiber is None:
-        return None, None
+def carb_without_fiber(carb_total: float | None, fiber: float | None) -> tuple[float | None, dict[str, str]]:
+    """(carb_g, cờ chất lượng). Thiếu carb tổng → None. Thiếu xơ → carb tổng (GỒM xơ, coi xơ = 0) kèm cờ
+    carb_gom_xo. Có xơ → carb tổng − xơ; ra số âm → None kèm cờ carb_tru_xo_am."""
+    if carb_total is None:
+        return None, {}
+    if fiber is None:
+        return carb_total, {FLAG_CARB_WITH_FIBER: f"không có số xơ: carb = carb tổng {carb_total:g} (gồm xơ)"}
     value = round(carb_total - fiber, 2)
     if value < 0:
-        return None, f"carb {carb_total:g} − xơ {fiber:g} = {value:g} < 0 → để NULL"
-    return value, None
+        return None, {FLAG_NEGATIVE_CARB: f"carb {carb_total:g} − xơ {fiber:g} = {value:g} < 0 → để NULL"}
+    return value, {}
 
 
 def _quality(values: dict, factors: tuple | None, description: str) -> dict[str, str]:
@@ -266,10 +271,9 @@ def build_subset(sr_dir: Path, picks: tuple[UsdaPick, ...] = USDA_SELECTION) -> 
         food, v = foods[fid], values[fid]
         if "energy_kcal" not in v:
             raise UsdaDataError(f"fdc_id {fid} thiếu năng lượng (kcal)")
-        carb_g, neg = carb_without_fiber(v.get("carb_total_g"), v.get("fiber_g"))
+        carb_g, carb_flags = carb_without_fiber(v.get("carb_total_g"), v.get("fiber_g"))
         flags = _quality(v, factors.get(fid), food["description"])
-        if neg:
-            flags[FLAG_NEGATIVE_CARB] = neg
+        flags.update(carb_flags)
         category = categories.get(food["food_category_id"], "")
         out.append({
             "fdc_id": fid, "ndb_number": ndb.get(fid, ""), "name_vi": pick.name_vi,

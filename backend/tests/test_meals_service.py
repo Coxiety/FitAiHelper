@@ -71,11 +71,24 @@ def test_summarize_empty_day():
     assert s["incomplete_totals"] is False and s["target"] is None and s["remaining"] is None
 
 
+@pytest.mark.parametrize("field", ["energy_kcal", "protein_g", "fat_g", "carb_g"])
+def test_summarize_missing_core_nutrient_is_incomplete(field):
+    s = summarize([meal(), meal(**{field: None})], {"is_complete": False}, date(2026, 10, 29))
+    assert s["incomplete_totals"] is True and s["incomplete_entries"] == 1
+    assert s["missing_by_nutrient"] == {field: 1}
+
+
+def test_summarize_missing_only_fiber_is_not_incomplete():
+    s = summarize([meal(), meal(fiber_g=None)], {"is_complete": False}, date(2026, 10, 29))
+    assert s["incomplete_totals"] is False and s["incomplete_entries"] == 0 and s["missing_by_nutrient"] == {}
+    assert s["eaten"]["fiber_g"] == 1.0                              # tổng xơ vẫn chỉ cộng mục có số liệu
+
+
 def test_summarize_counts_missing_and_allows_negative_remaining():
     metrics = {"is_complete": True, "missing_fields": [], "target_calories": 250, "protein_g": 10,
                "fat_g": 20, "carb_g": 50}
     s = summarize([meal(), meal(fat_g=None), meal(fat_g=None, fiber_g=None)], metrics, date(2026, 10, 29))
     assert s["eaten"] == {"energy_kcal": 300.0, "protein_g": 30.0, "fat_g": 5.0, "carb_g": 60.0, "fiber_g": 2.0}
-    assert s["incomplete_entries"] == 2 and s["missing_by_nutrient"] == {"fat_g": 2, "fiber_g": 1}
+    assert s["incomplete_entries"] == 2 and s["missing_by_nutrient"] == {"fat_g": 2}   # xơ không tính là thiếu
     assert s["target"] == {"energy_kcal": 250, "protein_g": 10, "fat_g": 20, "carb_g": 50}
     assert s["remaining"] == {"energy_kcal": -50.0, "protein_g": -20.0, "fat_g": 15.0, "carb_g": -10.0}

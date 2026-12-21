@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, ChevronUp, ExternalLink, Pencil } from "lucide-react";
 import { safeHttpUrl } from "@/components/chat/ChatMarkdown";
 import { ProfileInvite } from "@/components/dashboard/TodayCard";
 import { cn } from "@/lib/utils";
@@ -54,18 +55,28 @@ export function MetricsCard({ onUnauthorized, reloadKey = 0 }: { onUnauthorized:
           <h2 id="metrics-title" className="text-base font-semibold text-ink">Chỉ số sức khỏe</h2>
           <p className="mt-0.5 text-xs text-muted">Tính theo công thức từ hồ sơ, không do AI ước lượng</p>
         </div>
-        {refCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowRefs((v) => !v)}
-            aria-expanded={showRefs}
-            aria-controls="metrics-refs"
+        <div className="flex flex-wrap items-center gap-1">
+          {/* Sửa lại hồ sơ ở 3 bước onboarding (form điền sẵn dữ liệu cũ); lưu xong về Dashboard, thẻ tự tải lại */}
+          <Link
+            href="/onboarding"
             className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50 hover:text-brand-800 outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
           >
-            {showRefs ? "Ẩn căn cứ tài liệu" : "Xem căn cứ tài liệu"}
-            {showRefs ? <ChevronUp aria-hidden className="h-4 w-4" /> : <ChevronDown aria-hidden className="h-4 w-4" />}
-          </button>
-        )}
+            <Pencil aria-hidden className="h-4 w-4" />
+            Chỉnh hồ sơ
+          </Link>
+          {refCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowRefs((v) => !v)}
+              aria-expanded={showRefs}
+              aria-controls="metrics-refs"
+              className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50 hover:text-brand-800 outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            >
+              {showRefs ? "Ẩn căn cứ tài liệu" : "Xem căn cứ tài liệu"}
+              {showRefs ? <ChevronUp aria-hidden className="h-4 w-4" /> : <ChevronDown aria-hidden className="h-4 w-4" />}
+            </button>
+          )}
+        </div>
       </div>
       {error && <p className="text-sm text-red-700">{error}</p>}
       {!metrics && !error && <p className="text-sm text-muted">Đang tải…</p>}

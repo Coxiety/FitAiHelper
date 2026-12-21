@@ -19,7 +19,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.config import settings
-from services.foods.ingest import FoodsReferencedError, IngestStats, analyse, build_review_markdown, load_foods
+from services.foods.ingest import (FAT_BLANK_NOTE, FLAG_FAT_BLANK, FoodsReferencedError, IngestStats, analyse,
+                                   build_review_markdown, load_foods)
 from services.foods.parser import extract_pdf_pages, parse_pages
 from services.foods.quality import ATWATER_TOLERANCE_KCAL, MASS_RANGE_G
 
@@ -29,6 +30,7 @@ FLAG_TITLES = {
     "atwater_thieu_so_lieu": "Không đối chiếu được Atwater (thiếu protein/lipid/glucid)",
     "tong_khoi_luong_ngoai_khoang": f"Tổng khối lượng ngoài {MASS_RANGE_G[0]:g}–{MASS_RANGE_G[1]:g} g",
     "tong_khoi_luong_thieu_so_lieu": "Không tính được tổng khối lượng (thiếu số liệu)",
+    FLAG_FAT_BLANK: f"Lipid trống, đã nạp là 0 ({FAT_BLANK_NOTE})",
 }
 
 

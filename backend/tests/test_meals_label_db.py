@@ -114,7 +114,8 @@ async def test_daily_summary_counts_label_meal(db_session, require_postgres, foo
     await add_label(db_session, uid)                                                # 111.6 kcal
     s = await meal_service.daily_summary(db_session, uid, meal_service.today_vn())
     assert s["entries_count"] == 2 and s["eaten"]["energy_kcal"] == round(286.0 + 111.6, 1)
-    assert s["missing_by_nutrient"] == {"fiber_g": 1} and s["incomplete_entries"] == 1   # nhãn không in xơ: NULL
+    # nhãn không in xơ: fiber_g NULL nhưng thiếu riêng xơ không làm tổng ngày chưa đầy đủ
+    assert s["missing_by_nutrient"] == {} and s["incomplete_entries"] == 0 and s["incomplete_totals"] is False
     assert meal_service.LABEL_CARB_NOTE.lower() in s["carb_note"]
 
 

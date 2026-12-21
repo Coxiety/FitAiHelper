@@ -23,7 +23,7 @@ from models.body_metric import BodyMetric
 from models.meal_log import MealLog
 from models.profile import UserProfile
 from services import meals as meal_service
-from services.meals import MAX_FUTURE_DAYS, SNAPSHOT_FIELDS, TARGET_FIELDS
+from services.meals import COMPLETENESS_FIELDS, MAX_FUTURE_DAYS, SNAPSHOT_FIELDS, TARGET_FIELDS
 from services.metrics_service import profile_metrics_summary
 
 PROGRESS_DAYS = (7, 30, 90)
@@ -161,13 +161,14 @@ def resolve_range(start: date | None, end: date | None) -> tuple[date, date]:
 async def daily_meal_totals(
     db: AsyncSession, user_id: uuid.UUID, start: date, end: date
 ) -> dict[date, DayTotals]:
-    """Một truy vấn GROUP BY: số mục, tổng từng chất (chỉ cộng mục có số liệu), số mục thiếu số liệu."""
+    """Một truy vấn GROUP BY: số mục, tổng từng chất (chỉ cộng mục có số liệu), số mục thiếu số liệu
+    (NULL ở kcal/protein/chất béo/carb — thiếu riêng xơ không tính, giống meals.summarize)."""
     cols = {f: getattr(MealLog, f) for f in SNAPSHOT_FIELDS}
     stmt = (
         select(
             MealLog.eaten_on,
             func.count(MealLog.id),
-            func.count(MealLog.id).filter(or_(*[c.is_(None) for c in cols.values()])),
+            func.count(MealLog.id).filter(or_(*[cols[f].is_(None) for f in COMPLETENESS_FIELDS])),
             *[func.sum(cols[f]) for f in NUTRIENTS],   # SUM bỏ qua NULL; mọi mục NULL → NULL
         )
         .where(MealLog.user_id == user_id, MealLog.eaten_on >= start, MealLog.eaten_on <= end)

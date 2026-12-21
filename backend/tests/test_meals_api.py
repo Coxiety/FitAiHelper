@@ -117,7 +117,7 @@ async def test_null_stays_null_and_summary_flags_incomplete(client, foods):
     assert s["eaten"]["energy_kcal"] == 564.0                       # 220 + 344
     assert s["eaten"]["fat_g"] == 1.0                               # chỉ cộng mục có số liệu
     assert s["incomplete_totals"] is True and s["incomplete_entries"] == 1
-    assert s["missing_by_nutrient"] == {"fat_g": 1, "fiber_g": 1}
+    assert s["missing_by_nutrient"] == {"fat_g": 1}                 # xơ không tính là thiếu số liệu
 
 
 async def test_complete_entries_are_not_flagged(client, foods):

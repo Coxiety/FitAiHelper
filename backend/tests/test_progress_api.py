@@ -14,6 +14,7 @@ import pytest
 from httpx import AsyncClient
 from langchain_core.messages import AIMessage, ToolMessage
 
+from models.food import Food
 from services import meals as meal_service
 from services.ai_agents.fitness_advisor import AgentToolContext, build_tools, fitness_agent
 from services.metrics_service import profile_metrics_summary
@@ -260,6 +261,32 @@ async def test_incomplete_profile_still_sees_progress(client, foods):
     assert data["stats"]["weight_change"] is None                          # chỉ 1 lần đo
     w = (await client.get(WEEKLY_URL, headers=h, params={"week_start": "2026-11-02"})).json()
     assert w["comparison"] is None and w["target"] is None and w["average"]["energy_kcal"] == 143.0
+
+
+async def test_progress_incomplete_ignores_missing_fiber_only(client, foods, db_session):
+    """Biểu đồ Calo theo ngày: mục chỉ thiếu xơ KHÔNG làm ngày "tổng chưa đầy đủ"; thiếu kcal/protein/béo/carb thì có."""
+    base = dict(group_code=1, group_name="Ngũ cốc và sản phẩm chế biến", refuse_pct=0.0, source_page=1,
+                water_g=70.0, energy_kcal=100.0, protein_g=2.0, fat_g=0.5, carb_g=20.0, fiber_g=1.0, ash_g=0.2)
+    missing = {"2026-10-30": "fiber_g", "2026-10-31": "energy_kcal", "2026-11-01": "protein_g",
+               "2026-11-02": "fat_g", "2026-11-03": "carb_g"}
+    rows = {}
+    for i, (day, field) in enumerate(missing.items()):
+        rows[day] = Food(code=99880 + i, stt=99880 + i, name_vi=f"Zqthiếu {field}", name_search=f"zqthieu {field}",
+                         **{**base, field: None})
+    db_session.add_all(rows.values())
+    await db_session.flush()
+
+    h = await login(client, "pg_fiber")
+    for day, food in rows.items():
+        await add(client, h, foods.gao, 100, eaten_on=day)                  # mục đủ số liệu
+        await add(client, h, food, 100, "trua", eaten_on=day)
+    days = {d["date"]: d for d in (await client.get(PROGRESS_URL, headers=h, params={"days": 7})).json()["series"]}
+    assert days["2026-10-30"]["incomplete_totals"] is False and days["2026-10-30"]["incomplete_entries"] == 0
+    for day in ("2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03"):
+        assert days[day]["incomplete_totals"] is True and days[day]["incomplete_entries"] == 1, day
+
+    r = (await client.get(WEEKLY_URL, headers=h, params={"week_start": "2026-10-26"})).json()
+    assert r["incomplete_days"] == ["2026-10-31", "2026-11-01"]            # 30/10 chỉ thiếu xơ: không tính
 
 
 # ── Báo cáo tuần ─────────────────────────────────────────────────────────────

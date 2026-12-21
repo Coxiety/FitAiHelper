@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Dumbbell,
   Minus,
+  PlayCircle,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -28,6 +29,23 @@ import {
 } from "@/lib/training-extras";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+
+/** Link "Xem hướng dẫn" mở YouTube ở tab mới (video riêng hoặc link tìm kiếm do server tạo). */
+function VideoGuideLink({ url, name }: { url: string; name: string }) {
+  if (!url) return null;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Xem hướng dẫn ${name} trên YouTube (mở tab mới)`}
+      className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-brand-600 rounded"
+    >
+      <PlayCircle aria-hidden className="h-3.5 w-3.5" />
+      Xem hướng dẫn
+    </a>
+  );
+}
 
 interface DailyWorkoutPlannerProps {
   onWorkoutLogged: () => void;
@@ -396,6 +414,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                             {Math.max(2, Math.round(sets * (exercise.est_min_per_set || 2.5)))} phút
                           </p>
                           <p className="text-xs text-ink/80">{exercise.notes}</p>
+                          <VideoGuideLink url={exercise.video_url} name={exercise.name} />
                         </div>
 
                         {/* Set Stepper + Remove */}
@@ -544,17 +563,21 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {catalogExercises.map((ex) => {
                   const isSelected = selectedIds.has(ex.id);
+                  // Thẻ là <div> chứa <button> (chọn bài) + <a> (hướng dẫn) cạnh nhau: không lồng <a> trong <button>
                   return (
-                    <button
+                    <div
                       key={ex.id}
-                      type="button"
-                      onClick={() => toggleExercise(ex)}
                       className={cn(
-                        "flex flex-col justify-between rounded-xl border p-3 text-left transition",
+                        "flex flex-col rounded-xl border transition",
                         isSelected
                           ? "border-brand-500 bg-brand-50/70 ring-1 ring-brand-400"
                           : "border-line bg-white hover:border-brand-300"
                       )}
+                    >
+                    <button
+                      type="button"
+                      onClick={() => toggleExercise(ex)}
+                      className="flex flex-1 flex-col justify-between rounded-xl p-3 text-left"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-sm font-semibold text-ink">{ex.name}</span>
@@ -577,6 +600,10 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                         ))}
                       </div>
                     </button>
+                    <div className="px-3 pb-2.5">
+                      <VideoGuideLink url={ex.video_url} name={ex.name} />
+                    </div>
+                    </div>
                   );
                 })}
               </div>

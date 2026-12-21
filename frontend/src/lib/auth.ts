@@ -38,6 +38,8 @@ export interface ProfileData {
   medical_conditions: string[];
   medical_notes: string | null;
   medical_consent_at: string | null;
+  /** Mã thiết bị tập có sẵn (xem EquipmentSelector); [] = chưa chọn */
+  available_equipment: string[];
   /** Cảnh báo do server tính từ medical_conditions (chỉ đọc) */
   health_warnings: HealthWarning[];
   is_complete: boolean;
