@@ -125,7 +125,7 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
       "hãy xem thêm video hướng dẫn.",
   ),
 
-  // Đợt 2 (nằm ngửa, tạ đòn, tựa tường)
+  // Đợt 2 (nằm ngửa, tạ đòn, chống gối)
   dead_bug: move("dead_bug", true),
   db_floor_press: move("db_floor_press", true, true),
   bench_db_press: move("bench_db_press", true, true),
@@ -139,8 +139,8 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
     "Mô phỏng nâng tạ từ vị trí thanh tạ nâng cao (kê trên khối đỡ); dụng cụ chỉ là minh họa đơn giản, " +
       "hãy xem thêm video hướng dẫn.",
   ),
-  // Lòng bàn tay áp phẳng tường (hướng bàn tay tuyệt đối), mặt tường tại đỉnh da bàn tay: không đỉnh nào lọt vào tường
-  wall_pushup: move("wall_pushup", true, true),
+  // Chống đẩy CHỐNG GỐI trên sàn (giữ id): gối + bàn tay cố định, thân thẳng xoay quanh đường nối hai gối, chân bắt chéo
+  wall_pushup: move("wall_pushup", true, undefined, "Mô phỏng động tác chống đẩy chống gối; hãy xem thêm video hướng dẫn."),
 
   // Đợt 3 (bò, vung tạ, ngồi máy)
   cat_cow: move("cat_cow", true),
