@@ -53,7 +53,13 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
     kind: "fbx",
     animationUrl: `${MODEL_DIR}/air_squat.fbx`,
     note: squatNote("Bài này có dây kháng lực"),
-    props: { kind: "band", enabled: true, note: propNote("Dây kháng lực vòng quanh hai đùi, ngay trên gối; dây") },
+    props: {
+      kind: "band",
+      enabled: true,
+      note:
+        "Mô phỏng động tác squat với dây kháng lực có tay cầm: đứng lên dây, hai tay cầm tay cầm ngang vai. " +
+        "Dây trong khung chỉ là minh họa đơn giản, hãy xem thêm video hướng dẫn.",
+    },
   },
 
   // Hoạt ảnh tự dựng bằng code (exercise3dProcedural.ts) — đổi enabled thành false để tắt riêng từng bài

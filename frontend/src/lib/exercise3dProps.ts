@@ -3,7 +3,8 @@
  * - chair  : ghế cao 45 cm đặt sau lưng; clip được lấy mẫu lại để xuống tới khi mông chạm mặt ghế, dừng ngắn, đứng lên.
  * - goblet : tạ ấm ôm sát trước ngực; track tay của clip được thay bằng tư thế khuỷu gập cố định so với ngực
  *            (tay là con của cột sống nên tạ đi theo thân).
- * - band   : một vòng dây ôm cả hai đùi ngay trên gối, bám theo xương đùi và giãn theo chuyển động.
+ * - band   : dây ống có tay cầm — đoạn dây sát sàn dưới hai bàn chân, hai sợi thẳng từ mép ngoài mỗi bàn chân lên tay
+ *            cầm cùng bên; tay giữ tay cầm ngang vai, phía trước vai (track tay thay bằng tư thế cố định so với ngực).
  * Chỉ Exercise3DViewer import file này (viewer được nạp động) → three không vào bundle ban đầu của trang.
  *
  * Gọi setupExerciseProp khi nhân vật còn ở ma trận đơn vị (trước khi đổi tỉ lệ / thêm vào scene): mọi số đo là cm
@@ -40,8 +41,16 @@ const CHAIR = {
   backZ: [-38, -35] as const,
   backTop: 88,
 };
-// slab ±3 cm: mặt phẳng dây cắt xiên qua đùi khi hai gối mở ra → lấy mặt cắt dày hơn để bao lồi phủ đủ
-const BAND = { aboveKnee: 11, slab: 3, clearance: 0.3, tube: 0.7, samples: 72, radial: 8 };
+/** Dây ống có tay cầm. Mốc đo ở tư thế đứng: khớp vai x ±15, y 141; da cằm thấp nhất y 152,8, nhô ra z 15;
+ *  mép ngoài bàn chân x ±30,7; lòng bàn chân y ≈ 0. */
+const BAND = {
+  handTarget: { x: 15.5, y: 147, z: 14 }, // tay cầm: theo bề rộng vai, giữa vai và cằm, phía trước vai
+  pole: { dx: 2, dy: -30, dz: 14 }, // khuỷu chúc xuống, ra trước → cẳng tay gần thẳng đứng
+  anchorOut: 2, // điểm chân dây: ngoài mép bàn chân 2 cm
+  tube: 0.6, // bán kính ống dây (cm)
+  floorY: 0.6, // tâm đoạn dây sát sàn
+  handle: { length: 12, radius: 1.6, endOut: 6.5 }, // dây nối vào đầu ngoài tay cầm
+};
 const GOBLET = {
   handTarget: { x: 5, dy: -6, z: 22 }, // so với Spine2 ở tư thế đứng: ±5 cm hai bên, thấp 6 cm, trước 22 cm
   bellRadius: 9,
@@ -185,12 +194,28 @@ function elbowFor(s: THREE.Vector3, h: THREE.Vector3, l1: number, l2: number, po
   return s.clone().addScaledVector(dir, a).addScaledVector(perp, hgt);
 }
 
-function gobletSetup(root: THREE.Object3D, base: THREE.AnimationClip): { clip: THREE.AnimationClip; bell: THREE.Group } {
+type Side = "Left" | "Right";
+interface ArmAim {
+  target: THREE.Vector3;
+  pole: THREE.Vector3;
+}
+
+/**
+ * Tư thế tay cố định so với ngực: ở khung đầu của clip, IK hai khớp (vai→khuỷu→cổ tay) đưa cổ tay tới đích với hướng
+ * khuỷu theo `pole`; ghi quaternion cục bộ của Shoulder/Arm/ForeArm/Hand rồi thay track tay của clip bằng giá trị
+ * hằng. Tay là con của cột sống nên đi theo thân. `whilePosed` chạy khi bộ xương còn ở tư thế mới (để gắn dụng cụ).
+ */
+function armPoseClip<T>(
+  root: THREE.Object3D,
+  base: THREE.AnimationClip,
+  name: string,
+  aimFor: (side: Side, sx: 1 | -1, shoulder: THREE.Vector3, chest: THREE.Vector3) => ArmAim,
+  whilePosed: () => T,
+): { clip: THREE.AnimationClip; result: T } {
   const chestBone = firstAnimated(root, "mixamorigSpine2");
   const constant = new Map<string, number[]>();
-  const bell = withPose(root, base, 0, () => {
+  const result = withPose(root, base, 0, () => {
     const chest = chestBone.getWorldPosition(new THREE.Vector3());
-    const hands: THREE.Vector3[] = [];
     for (const [side, sx] of [["Left", 1], ["Right", -1]] as const) {
       const arm = firstAnimated(root, `mixamorig${side}Arm`);
       const fore = firstAnimated(root, `mixamorig${side}ForeArm`);
@@ -198,20 +223,38 @@ function gobletSetup(root: THREE.Object3D, base: THREE.AnimationClip): { clip: T
       const S = arm.getWorldPosition(new THREE.Vector3());
       const E0 = fore.getWorldPosition(new THREE.Vector3());
       const H0 = hand.getWorldPosition(new THREE.Vector3());
-      const l1 = S.distanceTo(E0);
-      const l2 = E0.distanceTo(H0);
-      const target = new THREE.Vector3(sx * GOBLET.handTarget.x, chest.y + GOBLET.handTarget.dy, chest.z + GOBLET.handTarget.z);
-      const pole = new THREE.Vector3(S.x + sx * 6, S.y - 30, S.z + 4); // khuỷu chúc xuống, hơi mở ra ngoài
-      const E = elbowFor(S, target, l1, l2, pole);
+      const { target, pole } = aimFor(side, sx, S, chest);
+      const E = elbowFor(S, target, S.distanceTo(E0), E0.distanceTo(H0), pole);
       aim(arm, fore, E);
       aim(fore, hand, target);
-      hands.push(hand.getWorldPosition(new THREE.Vector3()));
       for (const part of ARM_CHAIN) {
-        const name = `mixamorig${side}${part}`;
-        constant.set(name, firstAnimated(root, name).quaternion.toArray() as number[]);
+        const n = `mixamorig${side}${part}`;
+        constant.set(n, firstAnimated(root, n).quaternion.toArray() as number[]);
       }
     }
-    const mid = hands[0].clone().add(hands[1]).multiplyScalar(0.5);
+    return whilePosed();
+  });
+  const tracks = base.tracks.map((t) => {
+    const q = constant.get(t.name.split(".")[0]);
+    if (!q || !t.name.endsWith(".quaternion")) return t.clone();
+    return new THREE.QuaternionKeyframeTrack(t.name, [0, base.duration], [...q, ...q]);
+  });
+  return { clip: new THREE.AnimationClip(name, base.duration, tracks), result };
+}
+
+function gobletSetup(root: THREE.Object3D, base: THREE.AnimationClip): { clip: THREE.AnimationClip; bell: THREE.Group } {
+  const chestBone = firstAnimated(root, "mixamorigSpine2");
+  const handPos = (side: Side) => firstAnimated(root, `mixamorig${side}Hand`).getWorldPosition(new THREE.Vector3());
+  const { clip, result: bell } = armPoseClip(
+    root,
+    base,
+    "goblet_squat",
+    (_side, sx, S, chest) => ({
+      target: new THREE.Vector3(sx * GOBLET.handTarget.x, chest.y + GOBLET.handTarget.dy, chest.z + GOBLET.handTarget.z),
+      pole: new THREE.Vector3(S.x + sx * 6, S.y - 30, S.z + 4), // khuỷu chúc xuống, hơi mở ra ngoài
+    }),
+    () => {
+    const mid = handPos("Left").add(handPos("Right")).multiplyScalar(0.5);
     const g = new THREE.Group();
     g.name = "prop_kettlebell";
     const metal = MAT.metal();
@@ -226,175 +269,117 @@ function gobletSetup(root: THREE.Object3D, base: THREE.AnimationClip): { clip: T
     g.position.copy(mid);
     chestBone.attach(g); // đi theo ngực (tay cố định so với ngực)
     return g;
-  });
-  const tracks = base.tracks.map((t) => {
-    const name = t.name.split(".")[0];
-    const q = constant.get(name);
-    if (!q || !t.name.endsWith(".quaternion")) return t.clone();
-    return new THREE.QuaternionKeyframeTrack(t.name, [0, base.duration], [...q, ...q]);
-  });
-  return { clip: new THREE.AnimationClip("goblet_squat", base.duration, tracks), bell };
+    },
+  );
+  return { clip, bell };
 }
 
-// ── Dây kháng lực ────────────────────────────────────────────────────────────
+// ── Dây kháng lực có tay cầm ─────────────────────────────────────────────────
 
-/** Mặt cắt da đùi (đỉnh gắn chủ yếu vào xương đùi, quanh điểm cách gối BAND.aboveKnee cm) trong hệ toạ độ xương đùi. */
-function thighOutline(root: THREE.Object3D, side: "Left" | "Right"): THREE.Vector3[] {
-  const up = firstAnimated(root, `mixamorig${side}UpLeg`);
-  const knee = firstAnimated(root, `mixamorig${side}Leg`);
-  let body: THREE.SkinnedMesh | null = null;
-  root.traverse((o) => {
-    const m = o as THREE.SkinnedMesh;
-    if (m.isSkinnedMesh && (!body || m.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = m;
-  });
-  if (!body) throw new Error("Không có lưới nhân vật");
-  const mesh: THREE.SkinnedMesh = body;
-  const bones = mesh.skeleton.bones;
-  const target = `mixamorig${side}UpLeg`;
-  const si = mesh.geometry.attributes.skinIndex;
-  const sw = mesh.geometry.attributes.skinWeight;
-  const U = up.getWorldPosition(new THREE.Vector3());
-  const K = knee.getWorldPosition(new THREE.Vector3());
-  const axis = U.clone().sub(K).normalize();
-  const c = K.clone().addScaledVector(axis, BAND.aboveKnee);
-  const v = new THREE.Vector3();
-  const out: THREE.Vector3[] = [];
-  mesh.updateMatrixWorld(true);
-  for (let i = 0; i < si.count; i++) {
-    let best = 0;
-    let bi = -1;
-    for (let k = 0; k < 4; k++) {
-      const w = sw.getComponent(i, k);
-      if (w > best) {
-        best = w;
-        bi = si.getComponent(i, k);
-      }
-    }
-    if (bi < 0 || bones[bi].name !== target) continue;
-    mesh.getVertexPosition(i, v);
-    const p = v.clone().applyMatrix4(mesh.matrixWorld);
-    if (Math.abs(p.clone().sub(c).dot(axis)) > BAND.slab) continue;
-    out.push(up.worldToLocal(p)); // gắn cứng với xương đùi (trọng số đùi)
-  }
-  if (out.length < 8) throw new Error("Không lấy được mặt cắt đùi");
-  return out;
-}
-
-/** Bao lồi 2D (monotone chain), trả theo chiều ngược kim đồng hồ. */
-function hull2(pts: THREE.Vector2[]): THREE.Vector2[] {
-  const p = pts.slice().sort((a, b) => a.x - b.x || a.y - b.y);
-  const cross = (o: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) =>
-    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const lower: THREE.Vector2[] = [];
-  for (const q of p) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
-    lower.push(q);
-  }
-  const upper: THREE.Vector2[] = [];
-  for (let i = p.length - 1; i >= 0; i--) {
-    const q = p[i];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
-    upper.push(q);
-  }
-  return lower.slice(0, -1).concat(upper.slice(0, -1));
-}
-
-/** Lấy mẫu lại đa giác kín thành n điểm đều theo chiều dài. */
-function resampleLoop(poly: THREE.Vector2[], n: number): THREE.Vector2[] {
-  const seg = poly.map((p, i) => p.distanceTo(poly[(i + 1) % poly.length]));
-  const total = seg.reduce((a, b) => a + b, 0);
-  const out: THREE.Vector2[] = [];
-  let i = 0;
-  let acc = 0;
-  for (let k = 0; k < n; k++) {
-    const d = (k / n) * total;
-    while (acc + seg[i] < d && i < poly.length - 1) acc += seg[i++];
-    const t = seg[i] > 0 ? (d - acc) / seg[i] : 0;
-    out.push(poly[i].clone().lerp(poly[(i + 1) % poly.length], t));
-  }
-  return out;
-}
-
-class Band {
+/** Một đoạn ống thẳng: hình trụ cao 1 tạo một lần; mỗi khung chỉ đổi vị trí / hướng / độ dài (không tạo geometry). */
+class Segment {
   readonly mesh: THREE.Mesh;
-  private readonly geo: THREE.BufferGeometry;
-  private readonly outlines: { up: THREE.Object3D; knee: THREE.Object3D; pts: THREE.Vector3[] }[];
-  /** Đường tâm dây hiện tại (hệ toạ độ nhân vật, cm) — để kiểm tra. */
-  path: THREE.Vector3[] = [];
-  axis = new THREE.Vector3();
-  center = new THREE.Vector3();
+  readonly a = new THREE.Vector3();
+  readonly b = new THREE.Vector3();
+  constructor(geo: THREE.CylinderGeometry, mat: THREE.Material, name: string) {
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.name = name;
+  }
+  set(a: THREE.Vector3, b: THREE.Vector3): void {
+    this.a.copy(a);
+    this.b.copy(b);
+    const d = b.clone().sub(a);
+    const len = Math.max(d.length(), 1e-3);
+    this.mesh.position.copy(a).addScaledVector(d, 0.5);
+    this.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(len));
+    this.mesh.scale.set(1, len, 1);
+  }
+}
 
-  constructor(private readonly root: THREE.Object3D) {
-    this.outlines = (["Left", "Right"] as const).map((side) => ({
-      up: firstAnimated(root, `mixamorig${side}UpLeg`),
-      knee: firstAnimated(root, `mixamorig${side}Leg`),
-      pts: thighOutline(root, side),
-    }));
-    const n = BAND.samples;
-    const r = BAND.radial;
-    this.geo = new THREE.BufferGeometry();
-    this.geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * r * 3), 3));
-    const index: number[] = [];
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < r; j++) {
-        const a = i * r + j;
-        const b = ((i + 1) % n) * r + j;
-        const c = ((i + 1) % n) * r + ((j + 1) % r);
-        const d = i * r + ((j + 1) % r);
-        index.push(a, b, d, b, c, d);
-      }
-    }
-    this.geo.setIndex(index);
-    this.mesh = new THREE.Mesh(this.geo, MAT.band());
-    this.mesh.name = "prop_band";
-    this.mesh.frustumCulled = false; // đỉnh đổi mỗi khung
+class HandleBand {
+  readonly group = new THREE.Group();
+  readonly floor: Segment;
+  readonly strands: Record<Side, Segment>;
+  readonly handles: Record<Side, THREE.Mesh>;
+  /** Điểm chân dây gắn cứng với xương bàn chân (hệ toạ độ xương). */
+  private readonly anchors: Record<Side, { foot: THREE.Object3D; local: THREE.Vector3 }>;
+  private readonly root: THREE.Object3D;
+
+  constructor(root: THREE.Object3D, handles: Record<Side, THREE.Mesh>, anchors: HandleBand["anchors"]) {
+    this.root = root;
+    this.handles = handles;
+    this.anchors = anchors;
+    this.group.name = "prop_band";
+    const geo = new THREE.CylinderGeometry(BAND.tube, BAND.tube, 1, 10, 1, false);
+    const mat = MAT.band();
+    this.floor = new Segment(geo, mat, "band_floor");
+    this.strands = { Left: new Segment(geo, mat, "band_strand_L"), Right: new Segment(geo, mat, "band_strand_R") };
+    this.group.add(this.floor.mesh, this.strands.Left.mesh, this.strands.Right.mesh);
+  }
+
+  /** Điểm dây nối vào đầu ngoài tay cầm (hệ toạ độ nhân vật, cm). */
+  handleEnd(side: Side): THREE.Vector3 {
+    const h = this.handles[side];
+    const sx = side === "Left" ? 1 : -1;
+    return this.root.worldToLocal(h.localToWorld(new THREE.Vector3(0, sx * BAND.handle.endOut, 0)));
+  }
+
+  anchor(side: Side): THREE.Vector3 {
+    const { foot, local } = this.anchors[side];
+    return this.root.worldToLocal(foot.localToWorld(local.clone()));
   }
 
   update(): void {
-    const root = this.root;
-    root.updateMatrixWorld(true);
-    const local = (o: THREE.Object3D) => root.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
-    const axes = this.outlines.map((o) => local(o.up).sub(local(o.knee)).normalize());
-    const axis = axes[0].clone().add(axes[1]).normalize();
-    const centers = this.outlines.map((o, i) => local(o.knee).addScaledVector(axes[i], BAND.aboveKnee));
-    const center = centers[0].clone().add(centers[1]).multiplyScalar(0.5);
-    // Hệ toạ độ mặt phẳng dây: u = từ đùi phải sang đùi trái (chiếu lên mặt phẳng), v = axis × u
-    const lr = centers[0].clone().sub(centers[1]);
-    const u = lr.sub(axis.clone().multiplyScalar(lr.dot(axis))).normalize();
-    const v = new THREE.Vector3().crossVectors(axis, u).normalize();
-    const pts2: THREE.Vector2[] = [];
-    for (const o of this.outlines) {
-      for (const p of o.pts) {
-        const w = root.worldToLocal(o.up.localToWorld(p.clone())).sub(center);
-        pts2.push(new THREE.Vector2(w.dot(u), w.dot(v)));
-      }
-    }
-    const loop = resampleLoop(hull2(pts2), BAND.samples);
-    // Nới ra theo pháp tuyến ngoài để dây không lún vào da: khe hở + bán kính ống
-    const offset = BAND.clearance + BAND.tube;
-    const pos = this.geo.attributes.position as THREE.BufferAttribute;
-    const n = loop.length;
-    this.path = [];
-    for (let i = 0; i < n; i++) {
-      const prev = loop[(i - 1 + n) % n];
-      const next = loop[(i + 1) % n];
-      const t2 = next.clone().sub(prev).normalize();
-      const out2 = new THREE.Vector2(t2.y, -t2.x); // bao lồi ngược chiều kim đồng hồ → pháp tuyến ngoài
-      const q2 = loop[i].clone().addScaledVector(out2, offset);
-      const q = center.clone().addScaledVector(u, q2.x).addScaledVector(v, q2.y);
-      this.path.push(q);
-      const nrm = u.clone().multiplyScalar(out2.x).addScaledVector(v, out2.y).normalize();
-      for (let j = 0; j < BAND.radial; j++) {
-        const ang = (j / BAND.radial) * Math.PI * 2;
-        const p = q.clone().addScaledVector(nrm, Math.cos(ang) * BAND.tube).addScaledVector(axis, Math.sin(ang) * BAND.tube);
-        pos.setXYZ(i * BAND.radial + j, p.x, p.y, p.z);
-      }
-    }
-    pos.needsUpdate = true;
-    this.geo.computeVertexNormals();
-    this.axis.copy(axis);
-    this.center.copy(center);
+    this.root.updateMatrixWorld(true);
+    const aL = this.anchor("Left");
+    const aR = this.anchor("Right");
+    this.floor.set(aL, aR);
+    this.strands.Left.set(aL, this.handleEnd("Left"));
+    this.strands.Right.set(aR, this.handleEnd("Right"));
   }
+}
+
+function bandSetup(root: THREE.Object3D, base: THREE.AnimationClip): { clip: THREE.AnimationClip; band: HandleBand } {
+  const { clip, result } = armPoseClip(
+    root,
+    base,
+    "band_squat",
+    (_side, sx, S) => ({
+      target: new THREE.Vector3(sx * BAND.handTarget.x, BAND.handTarget.y, BAND.handTarget.z),
+      pole: new THREE.Vector3(S.x + sx * BAND.pole.dx, S.y + BAND.pole.dy, S.z + BAND.pole.dz),
+    }),
+    () => {
+      const metal = MAT.metal();
+      const handles = {} as Record<Side, THREE.Mesh>;
+      const anchors = {} as Record<Side, { foot: THREE.Object3D; local: THREE.Vector3 }>;
+      for (const [side, sx] of [["Left", 1], ["Right", -1]] as const) {
+        // Tay cầm: hình trụ ngắn nằm ngang (trục X) trong lòng bàn tay (giữa cổ tay và gốc ngón giữa), gắn vào xương tay
+        const hand = firstAnimated(root, `mixamorig${side}Hand`);
+        const palm = hand
+          .getWorldPosition(new THREE.Vector3())
+          .add(firstAnimated(root, `mixamorig${side}HandMiddle1`).getWorldPosition(new THREE.Vector3()))
+          .multiplyScalar(0.5);
+        const h = new THREE.Mesh(
+          new THREE.CylinderGeometry(BAND.handle.radius, BAND.handle.radius, BAND.handle.length, 14),
+          metal,
+        );
+        h.name = `band_handle_${side[0]}`;
+        h.position.copy(palm);
+        h.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)); // trục trụ = X
+        hand.attach(h);
+        handles[side] = h;
+        // Chân dây: sát sàn, ngoài mép bàn chân, giữa gót và mũi; gắn cứng vào xương bàn chân
+        const foot = firstAnimated(root, `mixamorig${side}Foot`);
+        const ankle = foot.getWorldPosition(new THREE.Vector3());
+        const ball = firstAnimated(root, `mixamorig${side}ToeBase`).getWorldPosition(new THREE.Vector3());
+        const outer = Math.max(Math.abs(ankle.x), Math.abs(ball.x)) + 6.5 + BAND.anchorOut; // mép ngoài ≈ khớp + 6,5
+        const world = new THREE.Vector3(sx * outer, BAND.floorY, (ankle.z + ball.z) / 2);
+        anchors[side] = { foot, local: foot.worldToLocal(world) };
+      }
+      return new HandleBand(root, handles, anchors);
+    },
+  );
+  return { clip, band: result };
 }
 
 // ── API ──────────────────────────────────────────────────────────────────────
@@ -404,7 +389,7 @@ export function setupExerciseProp(
   kind: PropKind,
   character: THREE.Object3D,
   baseClip: THREE.AnimationClip,
-): ExerciseProp & { band?: Band } {
+): ExerciseProp & { band?: HandleBand } {
   if (kind === "chair") {
     const clip = chairClip(baseClip);
     const chair = buildChair();
@@ -415,8 +400,13 @@ export function setupExerciseProp(
     const { clip, bell } = gobletSetup(character, baseClip);
     return { clip, update: () => {}, dispose: () => disposeTree(bell), objects: [bell] };
   }
-  const band = withPose(character, baseClip, 0, () => new Band(character));
-  character.add(band.mesh);
+  const { clip, band } = bandSetup(character, baseClip);
+  character.add(band.group);
   band.update();
-  return { clip: baseClip, update: () => band.update(), dispose: () => disposeTree(band.mesh), objects: [band.mesh], band };
+  const dispose = () => {
+    disposeTree(band.group); // ống dây (geometry dùng chung, material dùng chung)
+    disposeTree(band.handles.Left); // tay cầm gắn vào xương tay
+    disposeTree(band.handles.Right);
+  };
+  return { clip, update: () => band.update(), dispose, objects: [band.group, band.handles.Left, band.handles.Right], band };
 }
