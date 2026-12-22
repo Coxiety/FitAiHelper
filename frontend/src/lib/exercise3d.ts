@@ -29,7 +29,19 @@ export type MoveId =
   | "bench_db_press"
   | "barbell_bench_press"
   | "deadlift"
-  | "wall_pushup";
+  | "wall_pushup"
+  | "cat_cow"
+  | "bird_dog"
+  | "db_row_supported"
+  | "kb_swing"
+  | "seated_leg_curl"
+  | "lat_pulldown"
+  | "leg_press"
+  | "bench_dip"
+  | "band_pullup_row"
+  | "pull_up"
+  | "dip"
+  | "burpee";
 export type ProceduralId = BasicProceduralId | MoveId;
 export type PropKind = "chair" | "goblet" | "band";
 
@@ -130,6 +142,25 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
   ),
   // Lòng bàn tay áp phẳng tường (hướng bàn tay tuyệt đối), mặt tường tại đỉnh da bàn tay: không đỉnh nào lọt vào tường
   wall_pushup: move("wall_pushup", true, true),
+
+  // Đợt 3 (bò, vung tạ, ngồi máy)
+  cat_cow: move("cat_cow", true),
+  bird_dog: move("bird_dog", true),
+  db_row_supported: move("db_row_supported", true, true),
+  kb_swing: move("kb_swing", true, true),
+  seated_leg_curl: move("seated_leg_curl", true, true),
+  lat_pulldown: move("lat_pulldown", true, true),
+
+  // Đợt 4 (ngồi ngả, chống, treo, tổng hợp)
+  // TẮT: sau 3 lần chỉnh, bàn chân còn trượt trên bàn đạp 0,42 / 0,97 cm (ngang / dọc)
+  leg_press: move("leg_press", false, true),
+  bench_dip: move("bench_dip", true, true),
+  band_pullup_row: move("band_pullup_row", true, true),
+  pull_up: move("pull_up", true, true),
+  dip: move("dip", true, true),
+  // TẮT: sau 3 lần chỉnh, bàn chân trượt / lún sàn ở pha ngồi xổm và plank (trượt 121 cm, lún 29 cm),
+  // tay xuyên đùi 5 cm, đùi xuyên bụng 3,5 cm
+  burpee: move("burpee", false),
 };
 
 /** Mục 3D của bài, hoặc null nếu bài không có mô hình hoặc mục tự dựng đang bị tắt. */

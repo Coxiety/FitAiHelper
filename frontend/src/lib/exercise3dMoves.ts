@@ -387,14 +387,22 @@ const LEG = {
 } as const;
 
 /** IK chân: cổ chân tới `ankle`, mũi bàn chân ở độ cao `ballY` (bàn chân phẳng). */
-function plantFoot(rig: ProceduralRig, pose: Pose, side: "L" | "R", ankle: THREE.Vector3, ballY: number, hipRange: [number, number]): void {
+function plantFoot(
+  rig: ProceduralRig,
+  pose: Pose,
+  side: "L" | "R",
+  ankle: THREE.Vector3,
+  ballY: number,
+  hipRange: [number, number],
+  kneeMax = 125,
+): void {
   const b = LEG[side];
   solve(
     rig,
     pose,
     [
       { bone: b.up, min: hipRange[0], max: hipRange[1] },
-      { bone: b.knee, min: 0, max: 125 },
+      { bone: b.knee, min: 0, max: kneeMax },
       { bone: b.foot, min: -45, max: 45 },
     ],
     () => {
@@ -814,6 +822,791 @@ const wallPushup: Builder = (rig, _base, withProps) => {
   return { clip: record(rig, "wall_pushup", 2.2, frame), prop };
 };
 
+// ── Đợt 3 + 4: bò, ngồi máy, treo/chống, burpee ─────────────────────────────
+
+/** Đỉnh da của các xương thỏa `test` (chọn một lần), đo nhanh trên tư thế hiện tại (CPU skinning chỉ các đỉnh đó). */
+class SkinProbe {
+  private readonly mesh: THREE.SkinnedMesh;
+  private readonly idx: number[];
+  private readonly v = new THREE.Vector3();
+  constructor(root: THREE.Object3D, test: (bone: string) => boolean) {
+    const b = bodyVertices(root, test);
+    this.mesh = b.mesh;
+    this.idx = b.idx;
+  }
+  /** min của dot(p, dir) trên các đỉnh (dir = (0,1,0) → da thấp nhất). */
+  min(dir: THREE.Vector3 = new THREE.Vector3(0, 1, 0)): number {
+    this.mesh.updateMatrixWorld(true);
+    let m = Infinity;
+    for (const i of this.idx) m = Math.min(m, this.mesh.getVertexPosition(i, this.v).applyMatrix4(this.mesh.matrixWorld).dot(dir));
+    return m;
+  }
+  max(dir: THREE.Vector3): number {
+    return -this.min(dir.clone().negate());
+  }
+  /** max dot(p, dir) chỉ trên các đỉnh cách `center` không quá `radius`. */
+  maxNear(dir: THREE.Vector3, center: THREE.Vector3, radius: number): number {
+    this.mesh.updateMatrixWorld(true);
+    let m = -Infinity;
+    for (const i of this.idx) {
+      const p = this.mesh.getVertexPosition(i, this.v).applyMatrix4(this.mesh.matrixWorld);
+      if (p.distanceTo(center) <= radius) m = Math.max(m, p.dot(dir));
+    }
+    return m;
+  }
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const sideRe = (side: Side, part: string) => new RegExp(`mixamorig${side}${part}`);
+
+function kettlebellMesh(r: number): THREE.Group {
+  const g = new THREE.Group();
+  g.name = "prop_kettlebell";
+  const metal = MAT.metal();
+  const body = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 14), metal);
+  body.name = "kettlebell_bell";
+  g.add(body);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(r * 0.6, r * 0.13, 8, 24), metal);
+  handle.name = "kettlebell_handle";
+  handle.position.y = r * 1.05;
+  g.add(handle);
+  return g;
+}
+
+/** Thanh ngang (xà, thanh kéo) theo trục X, tâm tại `at`. */
+function bar(name: string, length: number, r: number, at: THREE.Vector3, axis: "x" | "z" = "x"): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, length, 14), MAT.metal());
+  m.name = name;
+  if (axis === "x") m.rotation.z = Math.PI / 2;
+  else m.rotation.x = Math.PI / 2;
+  m.position.copy(at);
+  return m;
+}
+
+/** Đặt bàn tay úp xuống mặt tựa (độ cao `surfaceY`): IK cổ tay + hướng bàn tay tuyệt đối, hiệu chỉnh theo da lòng bàn tay. */
+class PalmDown {
+  readonly target: Record<Side, THREE.Vector3>;
+  private readonly probes: Record<Side, SkinProbe>;
+  constructor(
+    private readonly rig: ProceduralRig,
+    private readonly arms: Record<Side, ArmBones>,
+    target: Record<Side, THREE.Vector3>,
+    private readonly sides: readonly Side[],
+    surfaceY: number,
+  ) {
+    this.target = target;
+    this.probes = { Left: new SkinProbe(rig.root, (n) => /^mixamorigLeftHand/.test(n)), Right: new SkinProbe(rig.root, (n) => /^mixamorigRightHand/.test(n)) };
+    this.place();
+    for (const sd of sides) this.target[sd].y += surfaceY + 0.2 - this.probes[sd].min();
+    this.place();
+  }
+  place(): void {
+    for (const sd of this.sides) {
+      const sx = sd === "Left" ? 1 : -1;
+      const S = this.rig.pos(this.arms[sd].arm.name);
+      reach(this.rig, this.arms[sd], this.target[sd], S.clone().add(new THREE.Vector3(sx * 6, 0, -12)));
+      orientHand(this.rig, sd, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
+    }
+  }
+}
+
+/** Tư thế bò: thân ngang (pitch 90), đùi dựng đứng, cẳng chân + mu bàn chân nằm trên mặt tựa (độ cao surfaceY, da ~0,2). */
+function quadrupedPose(rig: ProceduralRig, surfaceY: number, legs: readonly ("L" | "R")[] = ["L", "R"]): Pose {
+  const pose: Pose = { pitch: 90, offset: new THREE.Vector3(), angles: {} };
+  for (const s of legs) Object.assign(pose.angles, { [LEG[s].up]: -90, [LEG[s].knee]: 90, [LEG[s].foot]: 75 });
+  rig.apply(pose);
+  const re = legs.map((s) => (s === "L" ? "Left" : "Right")).join("|");
+  const shin = new SkinProbe(rig.root, (n) => new RegExp(`mixamorig(${re})(Leg|Foot|Toe)`).test(n) && !/UpLeg/.test(n));
+  pose.offset.y += surfaceY + 0.2 - shin.min();
+  rig.apply(pose);
+  return pose;
+}
+
+/** Mèo – bò: tay và gối cố định; cột sống cong lên (mèo, cúi đầu) rồi võng xuống (bò, ngẩng đầu). */
+const catCow: Builder = (rig) => {
+  const arms = armBones(rig);
+  const pose = quadrupedPose(rig, 0);
+  const tg = {} as Record<Side, THREE.Vector3>;
+  for (const [sd, sx] of SIDES) tg[sd] = rig.pos(arms[sd].arm.name).add(new THREE.Vector3(sx * 3, 0, 3)).setY(6);
+  const palms = new PalmDown(rig, arms, tg, ["Left", "Right"], 0);
+  const base = { ...pose.angles };
+  const frame = (t: number) => {
+    const cat = t < 0.5 ? phased(t * 2, 0.36, 0.62, 0.96) : 0;
+    const cow = t >= 0.5 ? phased((t - 0.5) * 2, 0.36, 0.62, 0.96) : 0;
+    const v = cat - cow;
+    pose.angles = { ...base, [BONE.spine]: 10 * v, [BONE.spine1]: 10 * v, [BONE.spine2]: 8 * v, [BONE.neck]: 12 * v };
+    rig.apply(pose);
+    palms.place();
+  };
+  return { clip: record(rig, "cat_cow", 3.2, frame), prop: null };
+};
+
+/** Bird-dog: bò; luân phiên duỗi tay trái + chân phải ngang thân, rồi tay phải + chân trái; tay/gối trụ cố định. */
+const birdDog: Builder = (rig) => {
+  const arms = armBones(rig);
+  const pose = quadrupedPose(rig, 0);
+  const tg = {} as Record<Side, THREE.Vector3>;
+  for (const [sd, sx] of SIDES) tg[sd] = rig.pos(arms[sd].arm.name).add(new THREE.Vector3(sx * 3, 0, 3)).setY(6);
+  const palms = new PalmDown(rig, arms, tg, ["Left", "Right"], 0);
+  const base = { ...pose.angles };
+  const win = (t: number, a: number, b: number) => (t <= a || t >= b ? 0 : phased((t - a) / (b - a), 0.36, 0.56, 0.9));
+  const frame = (t: number) => {
+    const uA = win(t, 0.02, 0.48); // tay trái + chân phải
+    const uB = win(t, 0.52, 0.98); // tay phải + chân trái
+    pose.angles = {
+      ...base,
+      [LEG.R.up]: -90 + 88 * uA,
+      [LEG.R.knee]: 90 - 88 * uA,
+      [LEG.L.up]: -90 + 88 * uB,
+      [LEG.L.knee]: 90 - 88 * uB,
+    };
+    rig.apply(pose);
+    for (const [sd, sx] of SIDES) {
+      const u = sd === "Left" ? uA : uB;
+      const S = rig.pos(arms[sd].arm.name);
+      const L = (arms[sd].l1 + arms[sd].l2) * 0.95;
+      const fwd = S.clone().add(new THREE.Vector3(sx * 6, 0, L));
+      reach(rig, arms[sd], lerpV(palms.target[sd], fwd, u), S.clone().add(new THREE.Vector3(sx * 6, -4 * (1 - u), -12 + 12 * u)));
+      orientHand(rig, sd, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)); // ngón chĩa trước: không cắm xuống sàn khi nhấc
+    }
+  };
+  return { clip: record(rig, "bird_dog", 3.4, frame), prop: null };
+};
+
+/** Kéo tạ đơn một tay: gối trái và tay trái chống ghế băng, chân phải đứng sàn; tay phải kéo tạ từ dưới lên sát hông. */
+const dbRowSupported: Builder = (rig, _base, withProps) => {
+  const arms = armBones(rig);
+  const feet = standingFeet(rig);
+  const top = BENCH.top;
+  const pose = quadrupedPose(rig, top, ["L"]);
+  // chân phải xuống sàn, lùi ra sau-ngoài (tránh tạ)
+  const hipR = rig.pos(LEG.R.up);
+  const ankleR = new THREE.Vector3(feet.R.ankle.x - 8, feet.R.ankle.y, hipR.z - 28);
+  pose.angles[LEG.R.up] = -95;
+  pose.angles[LEG.R.knee] = 10;
+  plantFoot(rig, pose, "R", ankleR, feet.R.ballY, [-140, 10]);
+  // ngón chân phải nằm phẳng trên sàn (đầu ngón ở độ cao mũi bàn chân)
+  const tipY0 = feet.R.ballY;
+  solve(rig, pose, [{ bone: BONE.rToe, min: -60, max: 60 }], () => [rig.pos(BONE.rToeEnd).y - tipY0]);
+  const SL = rig.pos(arms.Left.arm.name);
+  const tg = { Left: SL.clone().add(new THREE.Vector3(3, 0, 3)).setY(top + 6), Right: new THREE.Vector3() };
+  const palms = new PalmDown(rig, arms, tg, ["Left"], top);
+  const a = arms.Right;
+  const SR = rig.pos(a.arm.name);
+  const down = SR.clone().add(new THREE.Vector3(-2, -(a.l1 + a.l2) * 0.9, 6));
+  const up = SR.clone().add(new THREE.Vector3(-4, -24, -10));
+  const frame = (t: number) => {
+    const u = phased(t, 0.34, 0.47, 0.85);
+    rig.apply(pose);
+    palms.place();
+    reach(rig, a, lerpV(down, up, u), SR.clone().add(new THREE.Vector3(-8, 10 * u, -25)));
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    frame(0);
+    const kneeZ = rig.pos(LEG.L.knee).z;
+    const handZ = palms.target.Left.z;
+    const z0 = Math.min(kneeZ, handZ) - 22;
+    const z1 = Math.max(kneeZ, handZ) + 18;
+    const g = new THREE.Group();
+    g.name = "prop_bench";
+    g.add(box("bench_pad", 34, BENCH.thickness, z1 - z0, new THREE.Vector3(16, top - BENCH.thickness / 2, (z0 + z1) / 2), MAT.wood()));
+    const legH = top - BENCH.thickness;
+    for (const z of [z0 + 8, z1 - 8]) g.add(box("bench_leg", 26, legH, 5, new THREE.Vector3(16, legH / 2, z), MAT.metal()));
+    rig.root.add(g);
+    const d = dumbbell("dumbbell_R");
+    attachAt(rig.bone("mixamorigRightHand"), d, palm(rig, "Right"), new THREE.Vector3(0, 0, 1));
+    prop = propBundle(rig.root, [g, d]);
+  }
+  return { clip: record(rig, "db_row_supported", 2.2, frame), prop };
+};
+
+/** Vung tạ ấm: gập hông (bàn chân cố định), tạ vung ra sau giữa hai chân rồi bật hông, tay thẳng đưa tạ lên ngang ngực. */
+const kbSwing: Builder = (rig, _base, withProps) => {
+  const arms = armBones(rig);
+  const feet = standingFeet(rig);
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const legs = () => {
+    plantFoot(rig, pose, "L", feet.L.ankle, feet.L.ballY, [-110, 30]);
+    plantFoot(rig, pose, "R", feet.R.ankle, feet.R.ballY, [-110, 30]);
+  };
+  const topDir = new THREE.Vector3(0, -0.15, 1).normalize(); // tay ngang ngực
+  const botDir = new THREE.Vector3(0, -1, -0.12).normalize(); // tay xuống giữa hai chân (thân gập nên tạ ra sau)
+  const frame = (t: number) => {
+    const u = phased(t, 0.36, 0.48, 0.84); // 1 = tạ ra sau (gập hông)
+    pose.pitch = 48 * u;
+    pose.offset.set(0, -8 * u, -12 * u);
+    legs();
+    const dir = topDir.clone().lerp(botDir, u).normalize();
+    for (const [sd, sx] of SIDES) {
+      const S = rig.pos(arms[sd].arm.name);
+      const L = (arms[sd].l1 + arms[sd].l2) * 0.96;
+      const H = S.clone().addScaledVector(dir, L);
+      H.x = sx * 7; // hai tay cách nhau vừa quai tạ, cánh tay không ép vào ngực
+      reach(rig, arms[sd], H, S.clone().add(new THREE.Vector3(sx * 12, 0, 0)));
+    }
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    frame(0);
+    const mid = palm(rig, "Left").add(palm(rig, "Right")).multiplyScalar(0.5);
+    const kb = kettlebellMesh(7);
+    // tạ thẳng hàng với tay (lực ly tâm): thân tạ nằm tiếp theo hướng tay, quai trong lòng bàn tay
+    attachAt(rig.bone("mixamorigLeftHand"), kb, mid.clone().addScaledVector(topDir, 9), topDir.clone().negate());
+    prop = propBundle(rig.root, [kb]);
+  }
+  return { clip: record(rig, "kb_swing", 1.8, frame), prop };
+};
+
+/** Ngồi: đặt da mông/đùi (Hips, UpLeg) lên mặt ghế cao seatTop (da ~0,1). */
+function seatOn(rig: ProceduralRig, pose: Pose, seatTop: number): SkinProbe {
+  const probe = new SkinProbe(rig.root, (n) => /mixamorig(Hips|LeftUpLeg|RightUpLeg)$/.test(n));
+  rig.apply(pose);
+  pose.offset.y += seatTop + 0.1 - probe.min();
+  rig.apply(pose);
+  return probe;
+}
+
+/** Ghế (mặt ngồi + chân) và tựa lưng đứng. */
+function seatBox(z0: number, z1: number, top: number, backZ?: number, backTop?: number): THREE.Group {
+  const g = new THREE.Group();
+  g.name = "prop_seat";
+  g.add(box("seat_pad", 44, 8, z1 - z0, new THREE.Vector3(0, top - 4, (z0 + z1) / 2), MAT.wood()));
+  g.add(box("seat_post", 10, top - 8, 10, new THREE.Vector3(0, (top - 8) / 2, (z0 + z1) / 2), MAT.metal()));
+  if (backZ !== undefined && backTop !== undefined) {
+    g.add(box("seat_back", 44, backTop - top, 6, new THREE.Vector3(0, (top + backTop) / 2, backZ - 3), MAT.wood()));
+  }
+  return g;
+}
+
+/** Cuốn đùi sau ngồi máy: đùi ngang trên ghế, đệm chặn trên đùi gần gối, con lăn sau cổ chân; gối gập 10°→100°. */
+const seatedLegCurl: Builder = (rig, _base, withProps) => {
+  const arms = armBones(rig);
+  const SEAT = 52;
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: { [LEG.L.up]: -90, [LEG.R.up]: -90, [LEG.L.knee]: 10, [LEG.R.knee]: 10 } };
+  seatOn(rig, pose, SEAT);
+  const hips = rig.pos(BONE.hips);
+  const handles = {
+    Left: new THREE.Vector3(31, SEAT + 14, hips.z + 4),
+    Right: new THREE.Vector3(-31, SEAT + 14, hips.z + 4),
+  } as Record<Side, THREE.Vector3>;
+  const placeArms = () => {
+    for (const [sd, sx] of SIDES) {
+      const S = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], handles[sd], S.clone().add(new THREE.Vector3(sx * 12, -10, -15)));
+      orientHand(rig, sd, new THREE.Vector3(0, 0, 1), new THREE.Vector3(-sx, 0, 0)); // nắm tay cầm, ngón chĩa trước
+    }
+  };
+  const frame = (t: number) => {
+    const u = phased(t, 0.36, 0.48, 0.86);
+    pose.angles[LEG.L.knee] = 10 + 80 * u;
+    pose.angles[LEG.R.knee] = 10 + 80 * u;
+    rig.apply(pose);
+    placeArms();
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    frame(0);
+    const back = new SkinProbe(rig.root, (n) => /mixamorig(Hips|Spine1|Spine2)$/.test(n));
+    const thighTop = new SkinProbe(rig.root, (n) => /UpLeg$/.test(n));
+    const kneeZ = rig.pos(LEG.L.knee).z;
+    const backZ = back.min(new THREE.Vector3(0, 0, 1)) - 0.1;
+    const seat = seatBox(backZ - 2, kneeZ - 16, SEAT, backZ, SEAT + 62);
+    const padY = thighTop.max(UP) + 0.3;
+    seat.add(box("legcurl_thighpad", 46, 6, 10, new THREE.Vector3(0, padY + 3, kneeZ - 8), MAT.wood()));
+    rig.root.add(seat);
+    // con lăn sau cổ chân, đi theo cẳng chân (cánh tay đòn quay quanh gối)
+    const calf = new SkinProbe(rig.root, (n) => /mixamorig(Left|Right)Leg$/.test(n));
+    const roller = bar("legcurl_roller", 46, 5, new THREE.Vector3());
+    rig.root.add(roller);
+    // theo cẳng chân trái (hai chân đối xứng); con lăn đặt giữa hai chân (x = 0)
+    const shinFrame = () => {
+      const k = rig.pos(LEG.L.knee);
+      const a = rig.pos(LEG.L.foot);
+      const d = a.clone().sub(k).normalize();
+      const n = new THREE.Vector3(1, 0, 0).cross(d).normalize(); // phía bắp chân
+      return { a, d, n };
+    };
+    const { a: a0, d: d0, n: n0 } = shinFrame();
+    // bán kính phía sau cẳng chân tại chỗ con lăn (cách cổ chân 4 cm về phía gối), chỉ xét đỉnh quanh đó
+    const at0 = a0.clone().addScaledVector(d0, -4);
+    const calfR = calf.maxNear(n0, at0, 7) - at0.dot(n0);
+    const update = () => {
+      rig.root.updateMatrixWorld(true);
+      const { a, d, n } = shinFrame();
+      roller.position.copy(a.addScaledVector(d, -4).addScaledVector(n, calfR + 5.2).setX(0));
+    };
+    update();
+    prop = propBundle(rig.root, [seat, roller], update);
+  }
+  return { clip: record(rig, "seated_leg_curl", 2.2, frame), prop };
+};
+
+/** Kéo cáp lưng rộng: ngồi, đùi dưới đệm gối, bàn chân trên sàn; thanh kéo từ trên đầu xuống trước ngực trên. */
+const latPulldown: Builder = (rig, _base, withProps) => {
+  const arms = armBones(rig);
+  const feet = standingFeet(rig);
+  const SEAT = 47;
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: { [LEG.L.up]: -85, [LEG.R.up]: -85, [LEG.L.knee]: 85, [LEG.R.knee]: 85 } };
+  for (let it = 0; it < 2; it++) {
+    seatOn(rig, pose, SEAT);
+    for (const s of ["L", "R"] as const) {
+      const k = rig.pos(LEG[s].knee);
+      plantFoot(rig, pose, s, new THREE.Vector3(feet[s].ankle.x, feet[s].ankle.y, k.z + 2), feet[s].ballY, [-110, -50]);
+    }
+  }
+  const chest = new SkinProbe(rig.root, (n) => /mixamorig(Spine1|Spine2)$/.test(n));
+  const face = new SkinProbe(rig.root, (n) => /mixamorigHead$/.test(n));
+  const front = Math.max(chest.max(new THREE.Vector3(0, 0, 1)), face.max(new THREE.Vector3(0, 0, 1)));
+  const GRIP = 33;
+  const zBar = front + 4; // thanh luôn trước mặt / ngực
+  const tg = {} as Record<Side, { top: THREE.Vector3; bottom: THREE.Vector3 }>;
+  for (const [sd, sx] of SIDES) {
+    const S = rig.pos(arms[sd].arm.name);
+    const L = (arms[sd].l1 + arms[sd].l2) * 0.95;
+    const dx = GRIP - Math.abs(S.x);
+    const dz = zBar - S.z;
+    tg[sd] = {
+      top: new THREE.Vector3(sx * GRIP, S.y + Math.sqrt(Math.max(L * L - dx * dx - dz * dz, 1)), zBar),
+      bottom: new THREE.Vector3(sx * GRIP, S.y + 2, zBar),
+    };
+  }
+  const frame = (t: number) => {
+    const u = phased(t, 0.34, 0.47, 0.86);
+    rig.apply(pose);
+    for (const [sd, sx] of SIDES) {
+      const S = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], lerpV(tg[sd].top, tg[sd].bottom, u), S.clone().add(new THREE.Vector3(sx * 30, -15, -5)));
+      orientHand(rig, sd, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1));
+    }
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    frame(0);
+    const back = new SkinProbe(rig.root, (n) => /mixamorig(Hips|Spine1)$/.test(n));
+    const thigh = new SkinProbe(rig.root, (n) => /UpLeg$/.test(n));
+    const kneeZ = rig.pos(LEG.L.knee).z;
+    const seat = seatBox(back.min(new THREE.Vector3(0, 0, 1)) - 2, kneeZ - 10, SEAT);
+    seat.add(box("lat_kneepad", 46, 6, 10, new THREE.Vector3(0, thigh.max(UP) + 3.3, kneeZ - 8), MAT.wood()));
+    rig.root.add(seat);
+    const latBar = barbellNoPlates();
+    rig.root.add(latBar);
+    const cable = new Segment(new THREE.CylinderGeometry(0.4, 0.4, 1, 6), MAT.metal(), "lat_cable");
+    rig.root.add(cable.mesh);
+    const update = () => {
+      rig.root.updateMatrixWorld(true);
+      const p = palm(rig, "Left").add(palm(rig, "Right")).multiplyScalar(0.5);
+      latBar.position.copy(p);
+      cable.set(p.clone().add(new THREE.Vector3(0, 1.5, 0)), new THREE.Vector3(0, 240, p.z));
+    };
+    update();
+    prop = propBundle(rig.root, [seat, latBar, cable.mesh], update);
+  }
+  return { clip: record(rig, "lat_pulldown", 2.2, frame), prop };
+};
+
+function barbellNoPlates(): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 120, 12), MAT.metal());
+  m.name = "lat_bar";
+  m.rotation.z = Math.PI / 2;
+  return m;
+}
+
+/** Đạp chân máy 45°: tựa lưng ngả, bàn đạp trượt theo ray 45°; bàn chân cố định trên bàn đạp (IK theo mặt bàn đạp). */
+const legPress: Builder = (rig, _base, withProps) => {
+  const pose: Pose = { pitch: -45, offset: new THREE.Vector3(), angles: {} };
+  rig.apply(pose);
+  const rail = new THREE.Vector3(0, 1, 1).normalize();
+  // tư thế sâu: hông gập 90° so với thân, gối 90°
+  for (const s of ["L", "R"] as const) Object.assign(pose.angles, { [LEG[s].up]: -90, [LEG[s].knee]: 90, [LEG[s].foot]: 0 });
+  rig.apply(pose);
+  // lưng/mông tựa lên mặt phẳng ngả (pháp tuyến ra trước-lên)
+  const nBack = new THREE.Vector3(0, 1, 1).normalize().applyAxisAngle(new THREE.Vector3(1, 0, 0), 0); // pháp tuyến tựa lưng
+  const nB = new THREE.Vector3(0, Math.sin(THREE.MathUtils.degToRad(45)), Math.cos(THREE.MathUtils.degToRad(45)));
+  void nBack;
+  const backProbe = new SkinProbe(rig.root, (n) => /mixamorig(Hips|Spine1|Spine2)$/.test(n));
+  // mặt tựa đi qua điểm O (gốc), pháp tuyến nB: đặt da lưng thấp nhất theo nB ở 0,1 trên mặt tựa
+  pose.offset.addScaledVector(nB, 30 + 0.1 - backProbe.min(nB));
+  rig.apply(pose);
+  // bàn đạp: mặt phẳng pháp tuyến −rail, đi qua lòng bàn chân ở tư thế sâu
+  const soleProbe = new SkinProbe(rig.root, (n) => /(Foot|Toe)/.test(n));
+  const plane0 = soleProbe.max(rail) + 0.1; // vị trí mặt bàn đạp theo hướng rail
+  const targets = {} as Record<"L" | "R", { ankle: THREE.Vector3; ballD: number; heelD: number }>;
+  for (const s of ["L", "R"] as const) {
+    const side = s === "L" ? "L" : "R";
+    targets[s] = {
+      ankle: rig.pos(LEG[s].foot),
+      ballD: plane0 - rig.pos(LEG[s].toe).dot(rail),
+      heelD: plane0 - rig.heel(side).dot(rail),
+    };
+  }
+  const solveLegs = (shift: number) => {
+    for (const s of ["L", "R"] as const) {
+      const tA = targets[s].ankle.clone().addScaledVector(rail, shift);
+      solve(
+        rig,
+        pose,
+        [
+          { bone: LEG[s].up, min: -130, max: 10 },
+          { bone: LEG[s].knee, min: 0, max: 120 },
+          { bone: LEG[s].foot, min: -45, max: 45 },
+        ],
+        () => {
+          const a = rig.pos(LEG[s].foot);
+          return [
+            a.y - tA.y,
+            a.z - tA.z,
+            plane0 + shift - rig.pos(LEG[s].toe).dot(rail) - targets[s].ballD,
+            plane0 + shift - rig.heel(s).dot(rail) - targets[s].heelD, // gót cũng giữ trên bàn đạp → bàn chân không xoay trượt
+          ];
+        },
+      );
+    }
+  };
+  // hành trình: tới khi gối còn gập ~12°
+  let lo = 0;
+  let hi = 60;
+  for (let k = 0; k < 14; k++) {
+    const m = (lo + hi) / 2;
+    solveLegs(m);
+    const ok = (pose.angles[LEG.L.knee] ?? 0) > 12 && rig.pos(LEG.L.foot).distanceTo(targets.L.ankle.clone().addScaledVector(rail, m)) < 0.3;
+    if (ok) lo = m;
+    else hi = m;
+  }
+  const travel = lo;
+  for (const s of ["L", "R"] as const) Object.assign(pose.angles, { [LEG[s].up]: -90, [LEG[s].knee]: 90, [LEG[s].foot]: 0 });
+  let shift = 0;
+  const frame = (t: number) => {
+    shift = travel * (1 - phased(t, 0.34, 0.47, 0.86)); // đạp ra (duỗi) rồi về sâu
+    solveLegs(shift);
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    frame(0);
+    const g = new THREE.Group();
+    g.name = "prop_legpress";
+    const backrest = box("legpress_back", 50, 70, 6, new THREE.Vector3(), MAT.wood());
+    backrest.rotation.x = THREE.MathUtils.degToRad(-45);
+    // mặt trước tựa lưng nằm trên mặt phẳng nB·p = 30
+    const backCenter = rig.pos(BONE.spine1).clone();
+    backCenter.addScaledVector(nB, 30 - backCenter.dot(nB) - 3);
+    backrest.position.copy(backCenter);
+    g.add(backrest);
+    const plate = box("legpress_plate", 60, 50, 4, new THREE.Vector3(), MAT.metal());
+    plate.rotation.x = THREE.MathUtils.degToRad(-45);
+    g.add(plate);
+    rig.root.add(g);
+    // bàn chân gắn liền bàn đạp → tâm bàn đạp = giữa hai cổ chân hiện tại + độ lệch cố định (đo ở tư thế đầu)
+    const ankleMid = () => rig.pos(LEG.L.foot).add(rig.pos(LEG.R.foot)).multiplyScalar(0.5);
+    const mid0 = ankleMid();
+    const c0 = mid0.clone().addScaledVector(rail, plane0 + shift - mid0.dot(rail) + 2);
+    const rel = c0.clone().sub(mid0);
+    // khung đỡ dưới tựa lưng (máy không lơ lửng)
+    const lowBack = backrest.position.clone();
+    g.add(box("legpress_base", 40, Math.max(lowBack.y - 25, 5), 40, new THREE.Vector3(0, Math.max(lowBack.y - 25, 5) / 2, lowBack.z - 10), MAT.metal()));
+    const update = () => {
+      rig.root.updateMatrixWorld(true);
+      plate.position.copy(ankleMid().add(rel));
+    };
+    update();
+    const prop0 = propBundle(rig.root, [g], update);
+    prop = Object.assign(prop0, { plate });
+  }
+  return { clip: record(rig, "leg_press", 2.4, frame), prop };
+};
+
+/** Đẩy tay sau với ghế: hai tay chống mép ghế phía sau, bàn chân phẳng trên sàn phía trước; hạ hông rồi đẩy lên. */
+const benchDip: Builder = (rig, _base, withProps) => {
+  const arms = armBones(rig);
+  const feet = standingFeet(rig);
+  const top = BENCH.top;
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const buttock = new SkinProbe(rig.root, (n) => /mixamorig(Hips|LeftUpLeg|RightUpLeg|Spine1)$/.test(n));
+  const zEdge = 0; // mép trước ghế
+  const hands = { Left: new THREE.Vector3(19, top + 4, zEdge - 7), Right: new THREE.Vector3(-19, top + 4, zEdge - 7) } as Record<Side, THREE.Vector3>;
+  const feetT = { L: feet.L.ankle.clone(), R: feet.R.ankle.clone() };
+  const setBody = (dy: number) => {
+    pose.offset.set(0, dy, 0);
+    rig.apply(pose);
+    // mông/lưng ngay trước mép ghế (da sau cùng cách mặt ghế 1,5 cm)
+    pose.offset.z += zEdge + 1.5 - buttock.min(new THREE.Vector3(0, 0, 1));
+    rig.apply(pose);
+    for (const s of ["L", "R"] as const) {
+      feetT[s].z = rig.pos(LEG[s].up).z + 52;
+      plantFoot(rig, pose, s, feetT[s], feet[s].ballY, [-120, 20]);
+    }
+  };
+  const reachAll = () => {
+    for (const [sd, sx] of SIDES) {
+      const S = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], hands[sd], S.clone().add(new THREE.Vector3(sx * 4, 0, -25)));
+      orientHand(rig, sd, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
+    }
+  };
+  // độ cao trên: tay gần thẳng; dưới: hạ 20 cm
+  for (const s of ["L", "R"] as const) Object.assign(pose.angles, { [LEG[s].up]: -80, [LEG[s].knee]: 80 });
+  let lo = -60;
+  let hi = 10;
+  const L = (arms.Left.l1 + arms.Left.l2) * 0.95;
+  for (let k = 0; k < 14; k++) {
+    const m = (lo + hi) / 2;
+    setBody(m);
+    if (rig.pos(arms.Left.arm.name).distanceTo(hands.Left) > L) hi = m;
+    else lo = m;
+  }
+  const dyTop = lo;
+  const dyBot = dyTop - 20;
+  const frame = (t: number) => {
+    setBody(dyTop + (dyBot - dyTop) * phased(t, 0.4, 0.52, 0.88));
+    reachAll();
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    frame(0);
+    const bench = flatBench(zEdge - 40, zEdge);
+    rig.root.add(bench);
+    prop = propBundle(rig.root, [bench]);
+  }
+  return { clip: record(rig, "bench_dip", 2.2, frame), prop };
+};
+
+/** Inverted row: nằm nghiêng ngửa dưới xà thấp, gót chạm sàn (làm trục), thân thẳng; kéo ngực lên xà. */
+const invertedRow: Builder = (rig, _base, withProps) => {
+  const arms = armBones(rig);
+  const heelProbe = new SkinProbe(rig.root, (n) => /(Foot|Toe)/.test(n));
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const heel0 = new THREE.Vector3(0, 0, 0);
+  const lean = (a: number) => {
+    pose.pitch = -90 + a;
+    pose.offset.set(0, 0, 0);
+    rig.apply(pose);
+    const h = rig.heel("L").add(rig.heel("R")).multiplyScalar(0.5);
+    pose.offset.copy(heel0.clone().sub(h));
+    rig.apply(pose);
+  };
+  const A0 = 28;
+  lean(A0);
+  heel0.y += 0.2 - heelProbe.min(); // da gót chạm sàn
+  lean(A0);
+  const n = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(-90 + A0)); // phía ngực
+  const GRIP = 25;
+  const hands = {} as Record<Side, THREE.Vector3>;
+  for (const [sd, sx] of SIDES) {
+    const S = rig.pos(arms[sd].arm.name);
+    const L = (arms[sd].l1 + arms[sd].l2) * 0.95;
+    const dx = GRIP - Math.abs(S.x);
+    hands[sd] = S.clone().addScaledVector(n, Math.sqrt(L * L - dx * dx)).setX(sx * GRIP);
+  }
+  // góc trên: vai cách cổ tay ~0,45 tầm tay (khuỷu gập)
+  let lo = A0;
+  let hi = 70;
+  for (let k = 0; k < 14; k++) {
+    const m = (lo + hi) / 2;
+    lean(m);
+    if (rig.pos(arms.Left.arm.name).distanceTo(hands.Left) > (arms.Left.l1 + arms.Left.l2) * 0.45) lo = m;
+    else hi = m;
+  }
+  const A1 = lo;
+  const frame = (t: number) => {
+    lean(A0 + (A1 - A0) * phased(t, 0.34, 0.47, 0.86));
+    for (const [sd, sx] of SIDES) {
+      const S = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], hands[sd], S.clone().add(new THREE.Vector3(sx * 20, -8, -10)));
+    }
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    frame(0);
+    const p = palm(rig, "Left").add(palm(rig, "Right")).multiplyScalar(0.5);
+    const xa = bar("row_bar", 130, 1.6, p);
+    const posts = [-62, 62].map((x) => box("row_post", 5, p.y + 5, 5, new THREE.Vector3(x, (p.y + 5) / 2, p.z), MAT.metal()));
+    [xa, ...posts].forEach((o) => rig.root.add(o));
+    prop = propBundle(rig.root, [xa, ...posts]);
+  }
+  return { clip: record(rig, "band_pullup_row", 2.4, frame), prop };
+};
+
+/** Kéo xà đơn: treo (chân co, không chạm sàn), tay nắm rộng cố định trên xà trước mặt; kéo tới khi cằm qua xà. */
+const pullUp: Builder = (rig, _base, withProps) => {
+  const arms = armBones(rig);
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: { [LEG.L.up]: -15, [LEG.R.up]: -15, [LEG.L.knee]: 55, [LEG.R.knee]: 55 } };
+  const chin = new SkinProbe(rig.root, (n) => /mixamorigHead$/.test(n));
+  rig.apply(pose);
+  const faceZ = chin.max(new THREE.Vector3(0, 0, 1));
+  const GRIP = 30;
+  const BAR_R = 1.6;
+  const zBar = faceZ + BAR_R + 3;
+  const L = (arms.Left.l1 + arms.Left.l2) * 0.95;
+  // độ cao xà: ở đáy (tay gần thẳng) vai cách cổ tay L; cổ tay dưới tâm xà 4 cm
+  const S0 = rig.pos(arms.Left.arm.name);
+  const dx = GRIP - Math.abs(S0.x);
+  const dyBot = 12;
+  const wristY = S0.y + dyBot + Math.sqrt(L * L - dx * dx - (zBar - S0.z) ** 2);
+  const barY = wristY + 4;
+  const hands = { Left: new THREE.Vector3(GRIP, wristY, zBar), Right: new THREE.Vector3(-GRIP, wristY, zBar) } as Record<Side, THREE.Vector3>;
+  // đỉnh: da cằm (đỉnh thấp nhất của đầu phía trước) cao hơn mặt trên xà 2 cm
+  let lo = dyBot;
+  let hi = dyBot + 80;
+  for (let k = 0; k < 14; k++) {
+    const m = (lo + hi) / 2;
+    pose.offset.set(0, m, 0);
+    rig.apply(pose);
+    if (chin.min() < barY + BAR_R + 2) lo = m;
+    else hi = m;
+  }
+  const dyTop = hi;
+  const frame = (t: number) => {
+    pose.offset.set(0, dyBot + (dyTop - dyBot) * phased(t, 0.4, 0.52, 0.88), 0);
+    rig.apply(pose);
+    for (const [sd, sx] of SIDES) {
+      const S = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], hands[sd], S.clone().add(new THREE.Vector3(sx * 25, -10, 5)));
+      orientHand(rig, sd, new THREE.Vector3(0, 1, 0.3), new THREE.Vector3(0, 0, 1));
+    }
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    const xa = bar("pullup_bar", 140, BAR_R, new THREE.Vector3(0, barY, zBar));
+    const posts = [-68, 68].map((x) => box("pullup_post", 6, barY + 6, 6, new THREE.Vector3(x, (barY + 6) / 2, zBar), MAT.metal()));
+    [xa, ...posts].forEach((o) => rig.root.add(o));
+    prop = propBundle(rig.root, [xa, ...posts]);
+  }
+  return { clip: record(rig, "pull_up", 2.6, frame), prop };
+};
+
+/** Đẩy xà kép: chống trên hai xà song song ngoài thân, gối co (không chạm sàn); hạ người tới khuỷu ~90° rồi đẩy lên. */
+const parallelDip: Builder = (rig, _base, withProps) => {
+  const arms = armBones(rig);
+  const pose: Pose = { pitch: 6, offset: new THREE.Vector3(), angles: { [LEG.L.up]: -20, [LEG.R.up]: -20, [LEG.L.knee]: 75, [LEG.R.knee]: 75 } };
+  rig.apply(pose);
+  const BAR_X = 26;
+  const BAR_R = 2;
+  const S0 = rig.pos(arms.Left.arm.name);
+  const L = (arms.Left.l1 + arms.Left.l2) * 0.95;
+  const dx = BAR_X - Math.abs(S0.x);
+  const barY = 118;
+  const wristY = barY + 4;
+  const zH = S0.z + 2;
+  const hands = { Left: new THREE.Vector3(BAR_X, wristY, zH), Right: new THREE.Vector3(-BAR_X, wristY, zH) } as Record<Side, THREE.Vector3>;
+  const dyTop = wristY + Math.sqrt(L * L - dx * dx) - S0.y;
+  const dyBot = dyTop - 24;
+  const frame = (t: number) => {
+    const u = phased(t, 0.4, 0.52, 0.88);
+    pose.pitch = 6 + 10 * u;
+    pose.offset.set(0, dyTop + (dyBot - dyTop) * u, 0);
+    rig.apply(pose);
+    for (const [sd, sx] of SIDES) {
+      const S = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], hands[sd], S.clone().add(new THREE.Vector3(sx * 6, 0, -25)));
+      orientHand(rig, sd, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
+    }
+  };
+  let prop: ExerciseProp | null = null;
+  if (withProps) {
+    const objs: THREE.Object3D[] = [];
+    for (const x of [-BAR_X, BAR_X]) {
+      objs.push(bar("dip_bar", 150, BAR_R, new THREE.Vector3(x, barY, zH), "z"));
+      // cột chống xa thân (chân co ra sau không chạm cột)
+      for (const z of [zH - 72, zH + 72]) objs.push(box("dip_post", 5, barY, 5, new THREE.Vector3(x, barY / 2, z), MAT.metal()));
+    }
+    objs.forEach((o) => rig.root.add(o));
+    prop = propBundle(rig.root, objs);
+  }
+  return { clip: record(rig, "dip", 2.4, frame), prop };
+};
+
+/** Burpee: đứng → ngồi xổm đặt tay xuống sàn → bật chân ra sau thành plank → bật chân về → đứng dậy → bật nhảy. */
+const burpee: Builder = (rig, base) => {
+  const arms = armBones(rig);
+  const feet = standingFeet(rig);
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const legsPlant = (feetT: { L: THREE.Vector3; R: THREE.Vector3 }, ballY: { L: number; R: number }) => {
+    plantFoot(rig, pose, "L", feetT.L, ballY.L, [-135, 30], 145);
+    plantFoot(rig, pose, "R", feetT.R, ballY.R, [-135, 30], 145);
+  };
+  // P1: ngồi xổm sâu, thân nghiêng 65° → vai đủ thấp để tay thẳng chạm sàn trước mũi chân
+  const P1 = { pitch: 62, dy: -50, dz: -12 };
+  pose.pitch = P1.pitch;
+  pose.offset.set(0, P1.dy, P1.dz);
+  for (const s of ["L", "R"] as const) Object.assign(pose.angles, { [LEG[s].up]: -100, [LEG[s].knee]: 110, [LEG[s].foot]: -20 });
+  legsPlant({ L: feet.L.ankle, R: feet.R.ankle }, { L: feet.L.ballY, R: feet.R.ballY });
+  const p1Angles = { ...pose.angles };
+  const toeZ = rig.pos(BONE.lToe).z;
+  const handT = {} as Record<Side, THREE.Vector3>;
+  for (const [sd, sx] of SIDES) handT[sd] = new THREE.Vector3(sx * 20, 6, toeZ + 34); // xa mũi chân: tay không chạm đùi
+  const palms = new PalmDown(rig, arms, handT, ["Left", "Right"], 0);
+  // P2: plank — thân thẳng, vai trên tay, mũi chân chạm sàn
+  const plankAt = (pitch: number) => {
+    pose.pitch = pitch;
+    for (const s of ["L", "R"] as const) Object.assign(pose.angles, { [LEG[s].up]: 0, [LEG[s].knee]: 0, [LEG[s].foot]: -pitch + 90 - 20 });
+    pose.offset.set(0, 0, 0);
+    rig.apply(pose);
+    const S = rig.pos(arms.Left.arm.name).add(rig.pos(arms.Right.arm.name)).multiplyScalar(0.5);
+    const L = (arms.Left.l1 + arms.Left.l2) * 0.95;
+    pose.offset.set(0, palms.target.Left.y + L - S.y, palms.target.Left.z - S.z);
+    rig.apply(pose);
+  };
+  let lo = 50;
+  let hi = 89;
+  for (let k = 0; k < 14; k++) {
+    const m = (lo + hi) / 2;
+    plankAt(m);
+    // nghiêng nhiều hơn (pitch lớn) thì mũi chân cao hơn: tìm pitch để mũi chân vừa chạm sàn
+    if (Math.min(rig.pos(BONE.lToe).y, rig.pos(BONE.lToeEnd).y) > 1.5) hi = m;
+    else lo = m;
+  }
+  plankAt(hi);
+  for (const s of ["L", "R"] as const) {
+    solve(rig, pose, [{ bone: LEG[s].foot, min: -60, max: 60 }], () => [Math.min(rig.pos(LEG[s].toe).y, rig.pos(s === "L" ? BONE.lToeEnd : BONE.rToeEnd).y) - 1]);
+  }
+  const P2 = { pitch: hi, dy: pose.offset.y, dz: pose.offset.z, angles: { ...pose.angles } };
+  const mixAngles = (a: Record<string, number | undefined>, b: Record<string, number | undefined>, w: number) => {
+    const out: Record<string, number> = {};
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out[k] = (a[k] ?? 0) * (1 - w) + (b[k] ?? 0) * w;
+    return out;
+  };
+  const end = base.duration * 0.9999;
+  const frame = (t: number) => {
+    const seg = (a: number, b: number) => steep(Math.min(1, Math.max(0, (t - a) / (b - a))));
+    if (t < 0.18 || (t >= 0.58 && t < 0.72)) {
+      // đứng ↔ ngồi xổm (bàn chân cố định), tay hạ xuống sàn / rời sàn
+      const w = t < 0.18 ? seg(0, 0.18) : 1 - seg(0.58, 0.72);
+      pose.pitch = P1.pitch * w;
+      pose.offset.set(0, P1.dy * w, P1.dz * w);
+      pose.angles = mixAngles({}, p1Angles, w);
+      legsPlant({ L: feet.L.ankle, R: feet.R.ankle }, { L: feet.L.ballY, R: feet.R.ballY });
+      const hang = w < 1;
+      for (const [sd, sx] of SIDES) {
+        const S = rig.pos(arms[sd].arm.name);
+        const hangT = S.clone().add(new THREE.Vector3(sx * 2, -(arms[sd].l1 + arms[sd].l2) * 0.9, 8));
+        reach(rig, arms[sd], hang ? lerpV(hangT, palms.target[sd], w) : palms.target[sd], S.clone().add(new THREE.Vector3(sx * 6, 0, -12)));
+        if (w > 0.85) orientHand(rig, sd, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
+      }
+      return;
+    }
+    if (t < 0.58) {
+      // ngồi xổm ↔ plank (tay cố định); khi chuyển, bàn chân bật khỏi sàn theo cung
+      const w = t < 0.24 ? 0 : t < 0.36 ? seg(0.24, 0.36) : t < 0.46 ? 1 : 1 - seg(0.46, 0.58);
+      const air = (t > 0.24 && t < 0.36) || (t > 0.46 && t < 0.58) ? Math.sin(Math.PI * (t < 0.36 ? (t - 0.24) / 0.12 : (t - 0.46) / 0.12)) : 0;
+      pose.pitch = P1.pitch + (P2.pitch - P1.pitch) * w;
+      pose.offset.set(0, P1.dy + (P2.dy - P1.dy) * w + 8 * air, P1.dz + (P2.dz - P1.dz) * w);
+      pose.angles = mixAngles(p1Angles, P2.angles, w);
+      rig.apply(pose);
+      if (w === 0) legsPlant({ L: feet.L.ankle, R: feet.R.ankle }, { L: feet.L.ballY, R: feet.R.ballY });
+      palms.place();
+      return;
+    }
+    // đứng dậy xong → bật nhảy (pha bay như jump_squat) → tiếp đất đứng
+    const fly = t >= 0.72 && t < 0.88 ? (t - 0.72) / 0.16 : 0;
+    rig.applyClip(base, end, new THREE.Vector3(0, fly > 0 ? 4 * 20 * fly * (1 - fly) : 0, 0));
+    if (fly > 0) {
+      rig.rotate(BONE.lFoot, 30 * Math.sin(Math.PI * fly));
+      rig.rotate(BONE.rFoot, 30 * Math.sin(Math.PI * fly));
+    }
+  };
+  return { clip: record(rig, "burpee", 3.2, frame), prop: null };
+};
+
 const MOVES: Record<MoveId, Builder> = {
   db_curl: dbCurl,
   band_row: bandRow,
@@ -827,6 +1620,18 @@ const MOVES: Record<MoveId, Builder> = {
   barbell_bench_press: barbellBenchPress,
   deadlift,
   wall_pushup: wallPushup,
+  cat_cow: catCow,
+  bird_dog: birdDog,
+  db_row_supported: dbRowSupported,
+  kb_swing: kbSwing,
+  seated_leg_curl: seatedLegCurl,
+  lat_pulldown: latPulldown,
+  leg_press: legPress,
+  bench_dip: benchDip,
+  band_pullup_row: invertedRow,
+  pull_up: pullUp,
+  dip: parallelDip,
+  burpee,
 };
 
 export const MOVE_IDS = Object.keys(MOVES) as MoveId[];
