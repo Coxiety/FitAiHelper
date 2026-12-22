@@ -23,7 +23,13 @@ export type MoveId =
   | "band_chest_press"
   | "db_rdl"
   | "jump_squat"
-  | "overhead_triceps_ext";
+  | "overhead_triceps_ext"
+  | "dead_bug"
+  | "db_floor_press"
+  | "bench_db_press"
+  | "barbell_bench_press"
+  | "deadlift"
+  | "wall_pushup";
 export type ProceduralId = BasicProceduralId | MoveId;
 export type PropKind = "chair" | "goblet" | "band";
 
@@ -101,6 +107,17 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
   jump_squat: move("jump_squat", true),
   // TẮT: đo trên lưới da, tạ xuyên đầu/cổ (1–2,4 cm) và cánh tay lấn vào đầu ở mọi cách đặt khuỷu đã thử
   overhead_triceps_ext: move("overhead_triceps_ext", false, true),
+
+  // Đợt 2 (nằm ngửa, tạ đòn, tựa tường)
+  dead_bug: move("dead_bug", true),
+  db_floor_press: move("db_floor_press", true, true),
+  bench_db_press: move("bench_db_press", true, true),
+  barbell_bench_press: move("barbell_bench_press", true, true),
+  // TẮT: sau 3 lần chỉnh, IK chân ở tư thế đầu vẫn sai (cổ chân dưới sàn tới 8,7 cm, đùi xuyên bụng 1,7 cm,
+  // thanh xuyên ống chân 1,3 cm)
+  deadlift: move("deadlift", false, true),
+  // TẮT: sau 3 lần chỉnh, bàn tay vẫn lún trong tường (~14.900 đỉnh da mỗi khung); nghi chiều gập cổ tay chưa đúng
+  wall_pushup: move("wall_pushup", false, true),
 };
 
 /** Mục 3D của bài, hoặc null nếu bài không có mô hình hoặc mục tự dựng đang bị tắt. */
