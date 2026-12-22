@@ -40,8 +40,7 @@ export type MoveId =
   | "bench_dip"
   | "band_pullup_row"
   | "pull_up"
-  | "dip"
-  | "burpee";
+  | "dip";
 export type ProceduralId = BasicProceduralId | MoveId;
 export type PropKind = "chair" | "goblet" | "band";
 
@@ -152,15 +151,14 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
   lat_pulldown: move("lat_pulldown", true, true),
 
   // Đợt 4 (ngồi ngả, chống, treo, tổng hợp)
-  // TẮT: sau 3 lần chỉnh, bàn chân còn trượt trên bàn đạp 0,42 / 0,97 cm (ngang / dọc)
-  leg_press: move("leg_press", false, true),
+  // Bàn chân gắn cứng vào bàn đạp, IK hông + gối theo bàn đạp: trượt trên bàn đạp 0 cm
+  leg_press: move("leg_press", true, true),
   bench_dip: move("bench_dip", true, true),
   band_pullup_row: move("band_pullup_row", true, true),
   pull_up: move("pull_up", true, true),
   dip: move("dip", true, true),
-  // TẮT: sau 3 lần chỉnh, bàn chân trượt / lún sàn ở pha ngồi xổm và plank (trượt 121 cm, lún 29 cm),
-  // tay xuyên đùi 5 cm, đùi xuyên bụng 3,5 cm
-  burpee: move("burpee", false),
+  // Clip Mixamo (burpee.fbx), cùng bộ xương; tại chỗ (hông không trôi), lặp liền mạch
+  burpee: { kind: "fbx", animationUrl: `${MODEL_DIR}/burpee.fbx` },
 };
 
 /** Mục 3D của bài, hoặc null nếu bài không có mô hình hoặc mục tự dựng đang bị tắt. */
