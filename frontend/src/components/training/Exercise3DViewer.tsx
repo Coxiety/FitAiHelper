@@ -9,7 +9,9 @@
  * - Mục "procedural" (lib/exercise3d.ts): hoạt ảnh dựng bằng code trên cùng nhân vật (lib/exercise3dProcedural.ts),
  *   không tải thêm file. Mục có `note` hiện ghi chú trong khung.
  * - Lỗi tải (404, file hỏng, không có WebGL) → thông báo trong modal, không làm sập trang.
- * - Đóng modal → dừng vòng lặp vẽ và giải phóng geometry/material/texture/renderer.
+ * - Mục "fbx" có `props` đang bật: dụng cụ minh họa dựng bằng hình khối (lib/exercise3dProps.ts) — ghế, tạ ấm, dây
+ *   kháng lực; dựng không được thì bỏ dụng cụ, vẫn chạy clip thường.
+ * - Đóng modal → dừng vòng lặp vẽ và giải phóng geometry/material/texture/renderer (cả dụng cụ).
  */
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, X } from "lucide-react";
@@ -18,6 +20,7 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CHARACTER_MODEL_URL, type Exercise3DEntry } from "@/lib/exercise3d";
 import { buildProceduralClip } from "@/lib/exercise3dProcedural";
+import { setupExerciseProp, type ExerciseProp } from "@/lib/exercise3dProps";
 
 interface Exercise3DViewerProps {
   exerciseName: string;
@@ -74,6 +77,7 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
   const [playing, setPlaying] = useState(true);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
+  const [propFailed, setPropFailed] = useState(false);
 
   // Esc để đóng; đưa focus vào nút đóng khi mở
   useEffect(() => {
@@ -132,10 +136,12 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
     let mixer: THREE.AnimationMixer | null = null;
     let character: THREE.Group | null = null;
     let animSource: THREE.Group | null = null;
+    let prop: ExerciseProp | null = null;
 
     renderer.setAnimationLoop(() => {
       const delta = clock.getDelta();
       if (mixer && playingRef.current) mixer.update(delta);
+      prop?.update(); // dây bám đùi theo tư thế hiện tại
       controls.update();
       renderer.render(scene, camera);
     });
@@ -178,6 +184,16 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
         }
         if (!clip) throw new Error("FBX không có hoạt ảnh");
 
+        if (entry.kind === "fbx" && entry.props?.enabled) {
+          // Dụng cụ minh họa: dựng khi nhân vật còn ở ma trận đơn vị (cm); lỗi → bỏ dụng cụ, giữ clip thường
+          try {
+            prop = setupExerciseProp(entry.props.kind, loadedCharacter, clip);
+            clip = prop.clip;
+          } catch {
+            prop = null;
+            setPropFailed(true);
+          }
+        }
         if (entry.kind === "fbx") lockRootMotionIfDrifting(clip); // clip tự dựng đã đứng tại chỗ
         loadedCharacter.scale.setScalar(0.01); // Mixamo dùng cm → m
         scene.add(loadedCharacter);
@@ -201,6 +217,7 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
         if (character) mixer.uncacheRoot(character);
       }
       controls.dispose();
+      prop?.dispose(); // ghế / tạ / dây
       disposeObject(scene); // nhân vật, sàn
       if (character && !character.parent) disposeObject(character); // đã tải nhưng chưa vào scene (lỗi giữa chừng)
       if (animSource) disposeObject(animSource);
@@ -209,6 +226,8 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
       renderer.domElement.remove();
     };
   }, [entry]);
+
+  const note = entry.kind === "fbx" && entry.props?.enabled && !propFailed ? entry.props.note : entry.note;
 
   const togglePlaying = () => {
     playingRef.current = !playingRef.current;
@@ -257,9 +276,7 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
           )}
         </div>
 
-        {entry.note && (
-          <p className="border-t border-line bg-amber-50 px-4 py-2 text-xs text-amber-900">{entry.note}</p>
-        )}
+        {note && <p className="border-t border-line bg-amber-50 px-4 py-2 text-xs text-amber-900">{note}</p>}
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
           <button

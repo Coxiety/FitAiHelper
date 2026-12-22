@@ -7,6 +7,8 @@
  * - "fbx": hoạt ảnh lấy từ file FBX (Mixamo).
  * - "procedural": hoạt ảnh dựng bằng code trên cùng nhân vật (không tải thêm file). `enabled: false` → ẩn nút
  *   "Xem mô hình 3D" của bài đó mà không phải sửa chỗ khác.
+ * - `props` (chỉ mục "fbx"): dụng cụ minh họa dựng bằng hình khối three (exercise3dProps.ts). Bật → hiện
+ *   `props.note`; `enabled: false` → bài trở về squat thường (không dụng cụ, không đổi clip, hiện `note`).
  */
 const MODEL_DIR = "/models/exercises";
 
@@ -14,14 +16,17 @@ const MODEL_DIR = "/models/exercises";
 export const CHARACTER_MODEL_URL = `${MODEL_DIR}/air_squat.fbx`;
 
 export type ProceduralId = "lunge" | "calf_raise" | "glute_bridge" | "march_in_place";
+export type PropKind = "chair" | "goblet" | "band";
 
 export type Exercise3DEntry =
-  | { kind: "fbx"; animationUrl: string; note?: string }
+  | { kind: "fbx"; animationUrl: string; note?: string; props?: { kind: PropKind; enabled: boolean; note: string } }
   | { kind: "procedural"; procedural: ProceduralId; enabled: boolean; note: string };
 
 const PROCEDURAL_NOTE = "Mô phỏng động tác, không phải video thật. Hãy xem thêm video hướng dẫn.";
 const squatNote = (detail: string) =>
   `Mô phỏng động tác squat cơ bản. ${detail}, hãy xem thêm video hướng dẫn.`;
+const propNote = (detail: string) =>
+  `Mô phỏng động tác squat. ${detail} trong khung chỉ là minh họa đơn giản, hãy xem thêm video hướng dẫn.`;
 
 /** id bài (CURATED_EXERCISES phía backend) → mô hình. Chỉ bài có trong bảng (và không bị tắt) mới hiện nút 3D. */
 export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
@@ -30,14 +35,26 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
   pushup: { kind: "fbx", animationUrl: `${MODEL_DIR}/push_up.fbx` },
   plank: { kind: "fbx", animationUrl: `${MODEL_DIR}/plank.fbx` },
 
-  // Cùng họ squat: dùng chung hoạt ảnh Air Squat, kèm ghi chú khác biệt
-  chair_squat: { kind: "fbx", animationUrl: `${MODEL_DIR}/air_squat.fbx`, note: squatNote("Bài này ngồi xuống ghế") },
+  // Cùng họ squat: dùng chung hoạt ảnh Air Squat + dụng cụ minh họa. Đổi props.enabled thành false để tắt dụng cụ
+  // (bài quay về squat thường với ghi chú `note`).
+  chair_squat: {
+    kind: "fbx",
+    animationUrl: `${MODEL_DIR}/air_squat.fbx`,
+    note: squatNote("Bài này ngồi xuống ghế"),
+    props: { kind: "chair", enabled: true, note: propNote("Ngồi chạm ghế cao 45 cm rồi đứng lên; ghế") },
+  },
   goblet_squat: {
     kind: "fbx",
     animationUrl: `${MODEL_DIR}/air_squat.fbx`,
     note: squatNote("Bài này ôm tạ đơn/tạ ấm trước ngực"),
+    props: { kind: "goblet", enabled: true, note: propNote("Ôm tạ ấm sát trước ngực; quả tạ") },
   },
-  band_squat: { kind: "fbx", animationUrl: `${MODEL_DIR}/air_squat.fbx`, note: squatNote("Bài này có dây kháng lực") },
+  band_squat: {
+    kind: "fbx",
+    animationUrl: `${MODEL_DIR}/air_squat.fbx`,
+    note: squatNote("Bài này có dây kháng lực"),
+    props: { kind: "band", enabled: true, note: propNote("Dây kháng lực vòng quanh hai đùi, ngay trên gối; dây") },
+  },
 
   // Hoạt ảnh tự dựng bằng code (exercise3dProcedural.ts) — đổi enabled thành false để tắt riêng từng bài
   lunge: { kind: "procedural", procedural: "lunge", enabled: true, note: PROCEDURAL_NOTE },
