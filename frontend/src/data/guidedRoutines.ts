@@ -50,7 +50,7 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     kind: "breathing",
     title: "Tập thở Hộp (Box Breathing 4–4–4–4)",
     subtitle: "Điều hòa nhịp tim, giảm căng thẳng tức thì bằng nhịp 4 giây đều đặn",
-    durationLabel: "6 chu kỳ · ~2 phút",
+    durationLabel: "8 chu kỳ · ~2 phút",
     logMinutes: 2,
     badge: "Tập thở trực quan",
     accentColor: "#2ebd85",
@@ -60,7 +60,9 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
       "Đặt một tay lên bụng dưới để cảm nhận cơ hoành phồng lên khi hít vào.",
       "Thở hết hơi cũ nhẹ nhàng qua miệng trước khi bấm Bắt đầu.",
     ],
-    cycles: 6,
+    // Số chu kỳ: các nguồn hướng dẫn thở hộp nêu từ 3 chu kỳ (NJ Department of Education) đến 3 phút (Dana-Farber
+    // Zakim Center) và 5 phút (Science of People); 8 chu kỳ × 16 giây = 128 giây (~2 phút) là lựa chọn thiết kế của nhóm.
+    cycles: 8,
     phases: [
       {
         key: "inhale",
@@ -97,8 +99,8 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     kind: "breathing",
     title: "Tập thở Thư giãn 4–7–8",
     subtitle: "Kéo dài thì thở ra giúp hạ nhịp tim và dễ vào giấc ngủ",
-    durationLabel: "5 chu kỳ · ~2 phút",
-    logMinutes: 2,
+    durationLabel: "4 chu kỳ · ~1 phút 15 giây",
+    logMinutes: 1,
     badge: "Tập thở thư giãn",
     accentColor: "#7c5ce6",
     benefit: "Thì thở ra dài gấp đôi thì hít vào kích hoạt phản xạ thư giãn tự nhiên của cơ thể.",
@@ -107,7 +109,9 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
       "Đầu lưỡi chạm nhẹ mặt sau răng cửa trên trong suốt bài tập.",
       "Nếu mới tập thấy hơi hụt ở thì giữ 7 giây, có thể chuyển sang bước kế tiếp bất cứ lúc nào.",
     ],
-    cycles: 5,
+    // Số chu kỳ cho người mới: Dr. Andrew Weil khuyên không quá 4 hơi thở một lần trong tháng đầu, sau đó có thể tăng
+    // lên 8; WebMD: bắt đầu với 4 chu kỳ, tối đa 8. 4 chu kỳ × 19 giây = 76 giây (~1 phút 15 giây).
+    cycles: 4,
     phases: [
       {
         key: "inhale",

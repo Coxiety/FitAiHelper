@@ -8,7 +8,11 @@
  * - Giữ nguyên safetyTip, instructions, breathingCue, setupSteps (trừ một câu nói "chuyển sang bước kế tiếp" ở bài
  *   4-7-8 đổi thành "bấm Tạm dừng" vì bài thở không có nút bỏ qua).
  * - Thêm các hàm thuần cho bộ đếm (breathingTick, stepTick) để không gọi setState lồng nhau.
- * Nội dung do nhóm soạn, CHƯA có nguồn; KHÔNG có cảnh báo theo nhóm bệnh (quyết định của người dùng, 2026-11-29).
+ * Nguồn số chu kỳ bài thở (ghi cạnh từng bài): thở hộp 8 chu kỳ (~2 phút) — các hướng dẫn nêu từ 3 chu kỳ (NJ Department
+ * of Education) đến 3 phút (Dana-Farber Zakim Center) và 5 phút (Science of People), số chu kỳ cụ thể là lựa chọn thiết
+ * kế của nhóm; thở 4-7-8 bốn chu kỳ cho người mới — Dr. Andrew Weil (không quá 4 hơi thở một lần trong tháng đầu, sau đó
+ * có thể tăng lên 8) và WebMD (bắt đầu 4 chu kỳ, tối đa 8). Các bài khởi động / giãn cơ vẫn do nhóm soạn, chưa có
+ * nguồn. KHÔNG có cảnh báo theo nhóm bệnh (quyết định của người dùng, 2026-11-29).
  * Bản app: mobile/src/lib/guidedRoutines.ts (đồng bộ tay).
  */
 
@@ -86,14 +90,16 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     kind: "breathing",
     title: "Thở hộp (Box Breathing 4–4–4–4)",
     subtitle: "Hít vào, giữ hơi, thở ra, nghỉ, mỗi pha 4 giây",
-    durationLabel: "6 chu kỳ · ~2 phút",
+    durationLabel: "8 chu kỳ · ~2 phút",
     useWhen: "Có thể dùng để thở chậm và đều trước khi làm việc hoặc sau khi vận động.",
     setupSteps: [
       "Ngồi thẳng lưng trên ghế hoặc xếp bằng thoải mái, thả lỏng hai vai.",
       "Đặt một tay lên bụng dưới để cảm nhận bụng phồng lên khi hít vào.",
       "Thở hết hơi cũ nhẹ nhàng qua miệng trước khi bấm Bắt đầu.",
     ],
-    cycles: 6,
+    // Số chu kỳ: các nguồn hướng dẫn thở hộp nêu từ 3 chu kỳ (NJ Department of Education) đến 3 phút (Dana-Farber
+    // Zakim Center) và 5 phút (Science of People); 8 chu kỳ × 16 giây = 128 giây (~2 phút) là lựa chọn thiết kế của nhóm.
+    cycles: 8,
     phases: [
       {
         key: "inhale",
@@ -126,14 +132,16 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     kind: "breathing",
     title: "Thở 4–7–8",
     subtitle: "Hít vào 4 giây, giữ hơi 7 giây, thở ra 8 giây",
-    durationLabel: "5 chu kỳ · ~2 phút",
+    durationLabel: "4 chu kỳ · ~1 phút 15 giây",
     useWhen: "Thì thở ra dài gấp đôi thì hít vào; có thể dùng khi muốn thở chậm lại.",
     setupSteps: [
       "Ngồi dựa lưng thoải mái hoặc nằm ngửa duỗi chân tay tự nhiên.",
       "Đầu lưỡi chạm nhẹ mặt sau răng cửa trên trong suốt bài tập.",
       "Nếu mới tập thấy hơi hụt ở thì giữ 7 giây, có thể bấm Tạm dừng bất cứ lúc nào.",
     ],
-    cycles: 5,
+    // Số chu kỳ cho người mới: Dr. Andrew Weil khuyên không quá 4 hơi thở một lần trong tháng đầu, sau đó có thể tăng
+    // lên 8; WebMD: bắt đầu với 4 chu kỳ, tối đa 8. 4 chu kỳ × 19 giây = 76 giây (~1 phút 15 giây).
+    cycles: 4,
     phases: [
       {
         key: "inhale",
