@@ -20,6 +20,7 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CHARACTER_MODEL_URL, type Exercise3DEntry } from "@/lib/exercise3d";
 import { buildProceduralClip } from "@/lib/exercise3dProcedural";
+import { buildMove, isMoveId } from "@/lib/exercise3dMoves";
 import { setupExerciseProp, type ExerciseProp } from "@/lib/exercise3dProps";
 
 interface Exercise3DViewerProps {
@@ -170,7 +171,21 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
           // Dựng trên nhân vật khi còn ở ma trận đơn vị (trước khi đổi tỉ lệ / thêm vào scene)
           const base = firstClip(loadedCharacter.animations);
           if (!base) throw new Error("FBX nhân vật không có hoạt ảnh gốc");
-          clip = buildProceduralClip(entry.procedural, loadedCharacter, base);
+          if (isMoveId(entry.procedural)) {
+            // Bài dựng theo đợt: clip + dụng cụ (nếu bật); lỗi dụng cụ → dựng lại không dụng cụ
+            const withProps = entry.props?.enabled ?? false;
+            try {
+              const built = buildMove(entry.procedural, loadedCharacter, base, withProps);
+              clip = built.clip;
+              prop = built.prop;
+            } catch (err) {
+              if (!withProps) throw err;
+              setPropFailed(true);
+              clip = buildMove(entry.procedural, loadedCharacter, base, false).clip;
+            }
+          } else {
+            clip = buildProceduralClip(entry.procedural, loadedCharacter, base);
+          }
         } else if (entry.animationUrl === CHARACTER_MODEL_URL) {
           clip = firstClip(loadedCharacter.animations);
         } else {

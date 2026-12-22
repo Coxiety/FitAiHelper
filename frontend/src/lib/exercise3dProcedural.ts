@@ -15,7 +15,7 @@
  * Clip ghi QuaternionKeyframeTrack cho mọi xương clip gốc điều khiển + VectorKeyframeTrack cho vị trí hông.
  */
 import * as THREE from "three";
-import type { ProceduralId } from "@/lib/exercise3d";
+import type { BasicProceduralId } from "@/lib/exercise3d";
 
 const N_FRAMES = 48;
 const AXIS_X = new THREE.Vector3(1, 0, 0);
@@ -126,6 +126,33 @@ export class ProceduralRig {
     return foot.localToWorld(this.heelLocal[side].clone());
   }
 
+  /** Xoay thêm một xương quanh trục X của thế giới qua khớp (độ), từ tư thế hiện tại. */
+  rotate(name: string, degrees: number): void {
+    this.rotateWorldX(this.bone(name), degrees);
+  }
+
+  /** Đặt tư thế theo clip tại thời điểm t (nội suy từng track), rồi cộng dịch hông `offset` (hệ nhân vật, cm). */
+  applyClip(clip: THREE.AnimationClip, t: number, offset: THREE.Vector3 = new THREE.Vector3()): void {
+    for (const n of this.animated) this.bone(n).quaternion.copy(this.baseQuat.get(n)!);
+    this.hips.position.copy(this.baseHipsLocal);
+    for (const track of clip.tracks) {
+      const [name, prop] = track.name.split(".");
+      const obj = this.bones.get(name);
+      if (!obj) continue;
+      // createInterpolant có ở runtime (KeyframeTrack) nhưng thiếu trong @types/three
+      const v = (track as unknown as { createInterpolant(): THREE.Interpolant }).createInterpolant().evaluate(t);
+      if (prop === "quaternion") obj.quaternion.fromArray(v as unknown as number[]);
+      else if (prop === "position" && obj === this.hips) this.hips.position.fromArray(v as unknown as number[]);
+    }
+    this.root.updateMatrixWorld(true);
+    if (offset.lengthSq() > 0) {
+      const parent = this.hips.parent!;
+      const w = this.hips.getWorldPosition(new THREE.Vector3()).add(offset);
+      this.hips.position.copy(parent.worldToLocal(w));
+      this.hips.updateMatrixWorld(true);
+    }
+  }
+
   /** L' = P⁻¹·R·P·L: xoay xương quanh trục X của thế giới qua khớp của nó. */
   private rotateWorldX(bone: THREE.Object3D, degrees: number): void {
     if (!degrees || !bone.parent) return;
@@ -154,14 +181,14 @@ export class ProceduralRig {
   }
 }
 
-function zeroPose(): Pose {
+export function zeroPose(): Pose {
   return { pitch: 0, offset: new THREE.Vector3(), angles: {} };
 }
 
 /** 0 → 1 → 0 trong một chu kỳ, chậm dần ở hai đầu. */
 /** Smoothstep áp hai lần: vận tốc 0 ở hai đầu (không giật khi chuyển pha) nhưng dốc hơn ở giữa (dốc tối đa ≈ 2,25
  *  so với ≈ 1,57 của cosin) → chuyển động dứt khoát. */
-const steep = (x: number) => {
+export const steep = (x: number) => {
   const s = Math.min(1, Math.max(0, x));
   const a = s * s * (3 - 2 * s);
   return a * a * (3 - 2 * a);
@@ -169,7 +196,7 @@ const steep = (x: number) => {
 
 /** Nhịp có pha trong một chu kỳ t ∈ [0, 1): lên 0→1 trong [0, up], giữ 1 trong [up, hold], về 1→0 trong
  *  [hold, down], nghỉ 0 trong [down, 1). p(0) = p(1) = 0 → lặp liền mạch. */
-const phased = (t: number, up: number, hold: number, down: number) =>
+export const phased = (t: number, up: number, hold: number, down: number) =>
   t < up ? steep(t / up) : t < hold ? 1 : t < down ? 1 - steep((t - hold) / (down - hold)) : 0;
 
 /** Một lần co chân trong cửa sổ [a, b] của chu kỳ: co nhanh (42% cửa sổ), giữ ngắn, hạ nhanh hơn (34%), 0 ngoài cửa sổ. */
@@ -177,14 +204,14 @@ export const MARCH_WINDOWS = { L: [0.02, 0.48], R: [0.52, 0.98] } as const;
 const legLift = (t: number, [a, b]: readonly [number, number]) =>
   t <= a || t >= b ? 0 : phased((t - a) / (b - a), 0.42, 0.52, 0.86);
 
-interface Param {
+export interface Param {
   bone: string;
   min: number;
   max: number;
 }
 
 /** Bình phương tối thiểu Levenberg–Marquardt cho vài góc (độ), Jacobian số. Trả nghiệm, rig ở tư thế nghiệm. */
-function solve(
+export function solve(
   rig: ProceduralRig,
   pose: Pose,
   params: Param[],
@@ -256,10 +283,10 @@ function gaussSolve(A: number[][], b: number[]): number[] {
   return M.map((row, i) => (Math.abs(row[i]) < 1e-12 ? 0 : row[n] / row[i]));
 }
 
-type FrameFn = (t: number) => void;
+export type FrameFn = (t: number) => void;
 
 /** Dựng clip: gọi frame(t) cho t = k/N (k = 0…N−1) rồi ghi tư thế; khung cuối chép khung đầu. */
-function record(rig: ProceduralRig, name: string, duration: number, frame: FrameFn): THREE.AnimationClip {
+export function record(rig: ProceduralRig, name: string, duration: number, frame: FrameFn): THREE.AnimationClip {
   const frames: ReturnType<ProceduralRig["snapshot"]>[] = [];
   for (let k = 0; k < N_FRAMES; k++) {
     frame(k / N_FRAMES);
@@ -454,7 +481,7 @@ function gluteBridge(rig: ProceduralRig): THREE.AnimationClip {
   return record(rig, "glute_bridge", 2.4, (t) => legs(26 * phased(t, 0.36, 0.5, 0.86)));
 }
 
-const BUILDERS: Record<ProceduralId, (rig: ProceduralRig) => THREE.AnimationClip> = {
+const BUILDERS: Record<BasicProceduralId, (rig: ProceduralRig) => THREE.AnimationClip> = {
   lunge,
   calf_raise: calfRaise,
   glute_bridge: gluteBridge,
@@ -466,7 +493,7 @@ const BUILDERS: Record<ProceduralId, (rig: ProceduralRig) => THREE.AnimationClip
  * `baseClip` = clip Air Squat (khung đầu là tư thế đứng). Bộ xương được trả về tư thế gốc sau khi dựng.
  */
 export function buildProceduralClip(
-  id: ProceduralId,
+  id: BasicProceduralId,
   character: THREE.Object3D,
   baseClip: THREE.AnimationClip,
 ): THREE.AnimationClip {

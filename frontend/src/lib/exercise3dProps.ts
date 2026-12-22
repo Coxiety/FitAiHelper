@@ -60,7 +60,7 @@ const GOBLET = {
   bellForward: 2,
 };
 
-const MAT = {
+export const MAT = {
   wood: () => new THREE.MeshStandardMaterial({ color: 0x9c6b3c, roughness: 0.8 }),
   metal: () => new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.5, metalness: 0.4 }),
   band: () => new THREE.MeshStandardMaterial({ color: 0xe4572e, roughness: 0.6, side: THREE.DoubleSide }),
@@ -72,7 +72,7 @@ function firstAnimated(root: THREE.Object3D, name: string): THREE.Object3D {
   return o;
 }
 
-function disposeTree(root: THREE.Object3D): void {
+export function disposeTree(root: THREE.Object3D): void {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (m.geometry) m.geometry.dispose();
@@ -174,7 +174,7 @@ function buildChair(): THREE.Group {
 const ARM_CHAIN = ["Shoulder", "Arm", "ForeArm", "Hand"] as const;
 
 /** Xoay xương trong hệ thế giới (quanh khớp của nó) để hướng xương → con trùng hướng mong muốn. */
-function aim(bone: THREE.Object3D, child: THREE.Object3D, to: THREE.Vector3): void {
+export function aim(bone: THREE.Object3D, child: THREE.Object3D, to: THREE.Vector3): void {
   const p = bone.getWorldPosition(new THREE.Vector3());
   const c = child.getWorldPosition(new THREE.Vector3());
   const r = new THREE.Quaternion().setFromUnitVectors(c.sub(p).normalize(), to.clone().sub(p).normalize());
@@ -184,7 +184,7 @@ function aim(bone: THREE.Object3D, child: THREE.Object3D, to: THREE.Vector3): vo
 }
 
 /** IK hai khớp có hướng khuỷu: trả vị trí khuỷu để vai→khuỷu→bàn tay tới đích. */
-function elbowFor(s: THREE.Vector3, h: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3): THREE.Vector3 {
+export function elbowFor(s: THREE.Vector3, h: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3): THREE.Vector3 {
   const d = Math.min(s.distanceTo(h), l1 + l2 - 0.01);
   const dir = h.clone().sub(s).normalize();
   const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
@@ -194,7 +194,7 @@ function elbowFor(s: THREE.Vector3, h: THREE.Vector3, l1: number, l2: number, po
   return s.clone().addScaledVector(dir, a).addScaledVector(perp, hgt);
 }
 
-type Side = "Left" | "Right";
+export type Side = "Left" | "Right";
 interface ArmAim {
   target: THREE.Vector3;
   pole: THREE.Vector3;
@@ -277,7 +277,7 @@ function gobletSetup(root: THREE.Object3D, base: THREE.AnimationClip): { clip: T
 // ── Dây kháng lực có tay cầm ─────────────────────────────────────────────────
 
 /** Một đoạn ống thẳng: hình trụ cao 1 tạo một lần; mỗi khung chỉ đổi vị trí / hướng / độ dài (không tạo geometry). */
-class Segment {
+export class Segment {
   readonly mesh: THREE.Mesh;
   readonly a = new THREE.Vector3();
   readonly b = new THREE.Vector3();

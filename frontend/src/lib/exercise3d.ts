@@ -15,14 +15,39 @@ const MODEL_DIR = "/models/exercises";
 /** Nhân vật dùng chung (air_squat.fbx có cả lưới nhân vật lẫn hoạt ảnh squat; các file khác chỉ có hoạt ảnh). */
 export const CHARACTER_MODEL_URL = `${MODEL_DIR}/air_squat.fbx`;
 
-export type ProceduralId = "lunge" | "calf_raise" | "glute_bridge" | "march_in_place";
+/** Bài tự dựng đợt đầu (exercise3dProcedural.ts) và các bài dựng theo đợt sau (exercise3dMoves.ts). */
+export type BasicProceduralId = "lunge" | "calf_raise" | "glute_bridge" | "march_in_place";
+export type MoveId =
+  | "db_curl"
+  | "band_row"
+  | "band_chest_press"
+  | "db_rdl"
+  | "jump_squat"
+  | "overhead_triceps_ext";
+export type ProceduralId = BasicProceduralId | MoveId;
 export type PropKind = "chair" | "goblet" | "band";
 
 export type Exercise3DEntry =
   | { kind: "fbx"; animationUrl: string; note?: string; props?: { kind: PropKind; enabled: boolean; note: string } }
-  | { kind: "procedural"; procedural: ProceduralId; enabled: boolean; note: string };
+  | {
+      kind: "procedural";
+      procedural: ProceduralId;
+      enabled: boolean;
+      note: string;
+      /** Dụng cụ minh họa của bài tự dựng (exercise3dMoves.ts); enabled: false → chỉ nhân vật. */
+      props?: { enabled: boolean };
+    };
 
 const PROCEDURAL_NOTE = "Mô phỏng động tác, không phải video thật. Hãy xem thêm video hướng dẫn.";
+const MOVE_NOTE = "Mô phỏng động tác, dụng cụ chỉ là minh họa đơn giản, hãy xem thêm video hướng dẫn.";
+/** Bài dựng theo đợt (exercise3dMoves.ts): enabled = có nút 3D; props = bật dụng cụ của bài (nếu bài có dụng cụ). */
+const move = (id: MoveId, enabled: boolean, props?: boolean): Exercise3DEntry => ({
+  kind: "procedural",
+  procedural: id,
+  enabled,
+  note: MOVE_NOTE,
+  ...(props === undefined ? {} : { props: { enabled: props } }),
+});
 const squatNote = (detail: string) =>
   `Mô phỏng động tác squat cơ bản. ${detail}, hãy xem thêm video hướng dẫn.`;
 const propNote = (detail: string) =>
@@ -67,6 +92,15 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
   calf_raise: { kind: "procedural", procedural: "calf_raise", enabled: true, note: PROCEDURAL_NOTE },
   glute_bridge: { kind: "procedural", procedural: "glute_bridge", enabled: true, note: PROCEDURAL_NOTE },
   march_in_place: { kind: "procedural", procedural: "march_in_place", enabled: true, note: PROCEDURAL_NOTE },
+
+  // Đợt 1 (đứng) — move(id, bật bài, bật dụng cụ)
+  db_curl: move("db_curl", true, true),
+  band_row: move("band_row", true, true),
+  band_chest_press: move("band_chest_press", true, true),
+  db_rdl: move("db_rdl", true, true),
+  jump_squat: move("jump_squat", true),
+  // TẮT: đo trên lưới da, tạ xuyên đầu/cổ (1–2,4 cm) và cánh tay lấn vào đầu ở mọi cách đặt khuỷu đã thử
+  overhead_triceps_ext: move("overhead_triceps_ext", false, true),
 };
 
 /** Mục 3D của bài, hoặc null nếu bài không có mô hình hoặc mục tự dựng đang bị tắt. */
