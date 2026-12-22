@@ -326,7 +326,8 @@ const dbRdl: Builder = (rig, _base, withProps) => {
     for (const [side, sx] of SIDES) {
       const S = rig.pos(arms[side].arm.name);
       const a = arms[side];
-      const H = S.clone().add(new THREE.Vector3(0, -(a.l1 + a.l2) * 0.96, 15)); // buông gần thẳng, tạ trước đùi
+      // buông gần thẳng, ra trước và hơi rộng hơn vai: tay không cắt vào thân khi gập người, tạ trước đùi
+      const H = S.clone().add(new THREE.Vector3(sx * 9, -(a.l1 + a.l2) * 0.92, 26));
       reach(rig, a, H, S.clone().add(new THREE.Vector3(sx * 4, -a.l1, -10)));
     }
   };

@@ -131,6 +131,16 @@ export class ProceduralRig {
     this.rotateWorldX(this.bone(name), degrees);
   }
 
+  /** Xoay thêm một xương quanh một trục bất kỳ của thế giới qua khớp (độ), từ tư thế hiện tại. */
+  rotateAxis(name: string, axis: THREE.Vector3, degrees: number): void {
+    const bone = this.bone(name);
+    if (!degrees || !bone.parent) return;
+    const p = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const r = new THREE.Quaternion().setFromAxisAngle(axis.clone().normalize(), toRad(degrees));
+    bone.quaternion.premultiply(p.clone().invert().multiply(r).multiply(p));
+    bone.updateMatrixWorld(true);
+  }
+
   /** Đặt tư thế theo clip tại thời điểm t (nội suy từng track), rồi cộng dịch hông `offset` (hệ nhân vật, cm). */
   applyClip(clip: THREE.AnimationClip, t: number, offset: THREE.Vector3 = new THREE.Vector3()): void {
     for (const n of this.animated) this.bone(n).quaternion.copy(this.baseQuat.get(n)!);
@@ -328,6 +338,11 @@ function marchInPlace(rig: ProceduralRig): THREE.AnimationClip {
     Math.min(rig.heel(side).y, rig.pos(side === "L" ? BONE.lToe : BONE.rToe).y);
   const lowL0 = footLow("L");
   const lowR0 = footLow("R");
+  // dang cánh tay 5° (quanh trục trước-sau) để cánh tay không ép vào sườn khi đánh tay
+  const abductArms = () => {
+    rig.rotateAxis(BONE.lArm, new THREE.Vector3(0, 0, 1), 5);
+    rig.rotateAxis(BONE.rArm, new THREE.Vector3(0, 0, 1), -5);
+  };
   // 1,2 s cho hai bước (~0,6 s mỗi bước): co gối nhanh, hạ chân nhanh hơn
   return record(rig, "march_in_place", 1.2, (t) => {
     const uL = legLift(t, MARCH_WINDOWS.L);
@@ -340,17 +355,19 @@ function marchInPlace(rig: ProceduralRig): THREE.AnimationClip {
         [BONE.lLeg]: 75 * uL,
         [BONE.rUpLeg]: -58 * uR,
         [BONE.rLeg]: 75 * uR,
-        [BONE.lArm]: -18 * uR + 10 * uL,
-        [BONE.rArm]: -18 * uL + 10 * uR,
+        [BONE.lArm]: -18 * uR + 4 * uL, // đánh ra sau nhỏ: cánh tay không ép vào sườn
+        [BONE.rArm]: -18 * uL + 4 * uR,
         [BONE.lForeArm]: -15 * uR,
         [BONE.rForeArm]: -15 * uL,
       },
     };
     rig.apply(pose);
+    abductArms();
     // Bù chiều cao để chân trụ (chân co ít hơn) chạm sàn đúng như tư thế đứng
     const dy = uL <= uR ? lowL0 - footLow("L") : lowR0 - footLow("R");
     pose.offset.set(0, dy, 0);
     rig.apply(pose);
+    abductArms();
   });
 }
 
@@ -432,18 +449,24 @@ function gluteBridge(rig: ProceduralRig): THREE.AnimationClip {
   const pose: Pose = { pitch: -90, offset: new THREE.Vector3(), angles: {} };
   rig.apply(pose);
   const backMin = Math.min(...[BONE.hips, BONE.spine, BONE.spine1, BONE.spine2].map((b) => rig.pos(b).y));
-  const flatOffset = new THREE.Vector3(0, 11 - backMin, 0); // lưng (xương) cách sàn 11 cm ≈ nửa bề dày thân
+  // Xương lưng thấp nhất cách sàn 16,5 cm: đo trên lưới da, xương lưng ở y = 0 thì da mông thấp nhất ở −16,3 cm
+  // → da lưng/mông chạm sàn ≈ 0,2 cm, không lún (giống SUPINE_BACK_Y của exercise3dMoves.ts)
+  const flatOffset = new THREE.Vector3(0, 16.5 - backMin, 0);
   pose.offset.copy(flatOffset);
   rig.apply(pose);
-  // Tay nằm trên sàn: hạ tay tới khi đốt ngón thấp nhất cách sàn ~1,5 cm (ngón tay cong xuống thấp hơn cổ tay)
-  for (const [arm, side] of [[BONE.lArm, "Left"], [BONE.rArm, "Right"]] as const) {
-    const fingers = ["Hand", "HandThumb4", "HandIndex4", "HandMiddle4", "HandRing4", "HandPinky4"].map(
-      (f) => `mixamorig${side}${f}`,
-    );
-    solve(rig, pose, [{ bone: arm, min: -45, max: 45 }], () => [
-      Math.min(...fingers.map((f) => rig.bone(f).getWorldPosition(new THREE.Vector3()).y)) - 1.5,
-    ]);
-  }
+  // Tay nằm trên sàn: hạ tay tới khi đốt ngón thấp nhất cách sàn ~1,5 cm (ngón tay cong xuống thấp hơn cổ tay);
+  // gọi lại mỗi khung vì nửa thân trên hạ theo góc nâng hông
+  const armsOnFloor = () => {
+    for (const [arm, side] of [[BONE.lArm, "Left"], [BONE.rArm, "Right"]] as const) {
+      const fingers = ["Hand", "HandThumb4", "HandIndex4", "HandMiddle4", "HandRing4", "HandPinky4"].map(
+        (f) => `mixamorig${side}${f}`,
+      );
+      solve(rig, pose, [{ bone: arm, min: -45, max: 45 }], () => [
+        Math.min(...fingers.map((f) => rig.bone(f).getWorldPosition(new THREE.Vector3()).y)) - 1.5,
+      ]);
+    }
+  };
+  armsOnFloor();
   const pivot = rig.pos(BONE.spine2);
   const target = (up: string, foot: string) => {
     const hip = rig.pos(up);
@@ -458,6 +481,9 @@ function gluteBridge(rig: ProceduralRig): THREE.AnimationClip {
     pose.offset.copy(flatOffset);
     rig.apply(pose);
     pose.offset.add(pivot.clone().sub(rig.pos(BONE.spine2)));
+    // Giữ khớp Spine2 cố định thì da lưng trên rời sàn ~3,7 cm ở đỉnh (đo trên lưới da) → hạ theo góc nâng hông
+    pose.offset.y -= 3.7 * (beta / 26);
+    armsOnFloor();
     for (const [up, knee, foot, toe, tgt] of [
       [BONE.lUpLeg, BONE.lLeg, BONE.lFoot, BONE.lToe, tL],
       [BONE.rUpLeg, BONE.rLeg, BONE.rFoot, BONE.rToe, tR],
