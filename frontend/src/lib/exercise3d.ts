@@ -47,11 +47,11 @@ export type Exercise3DEntry =
 const PROCEDURAL_NOTE = "Mô phỏng động tác, không phải video thật. Hãy xem thêm video hướng dẫn.";
 const MOVE_NOTE = "Mô phỏng động tác, dụng cụ chỉ là minh họa đơn giản, hãy xem thêm video hướng dẫn.";
 /** Bài dựng theo đợt (exercise3dMoves.ts): enabled = có nút 3D; props = bật dụng cụ của bài (nếu bài có dụng cụ). */
-const move = (id: MoveId, enabled: boolean, props?: boolean): Exercise3DEntry => ({
+const move = (id: MoveId, enabled: boolean, props?: boolean, note: string = MOVE_NOTE): Exercise3DEntry => ({
   kind: "procedural",
   procedural: id,
   enabled,
-  note: MOVE_NOTE,
+  note,
   ...(props === undefined ? {} : { props: { enabled: props } }),
 });
 const squatNote = (detail: string) =>
@@ -105,19 +105,31 @@ export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
   band_chest_press: move("band_chest_press", true, true),
   db_rdl: move("db_rdl", true, true),
   jump_squat: move("jump_squat", true),
-  // TẮT: đo trên lưới da, tạ xuyên đầu/cổ (1–2,4 cm) và cánh tay lấn vào đầu ở mọi cách đặt khuỷu đã thử
-  overhead_triceps_ext: move("overhead_triceps_ext", false, true),
+  // Phiên bản MỘT TAY (tạ hạ bên ngoài đầu, không ra sau gáy): đo trên lưới da không xuyên cơ thể/đầu
+  overhead_triceps_ext: move(
+    "overhead_triceps_ext",
+    true,
+    true,
+    "Mô phỏng phiên bản một tay (tay trái duỗi tạ qua đầu, tay phải chống hông); dụng cụ chỉ là minh họa đơn giản, " +
+      "hãy xem thêm video hướng dẫn.",
+  ),
 
   // Đợt 2 (nằm ngửa, tạ đòn, tựa tường)
   dead_bug: move("dead_bug", true),
   db_floor_press: move("db_floor_press", true, true),
   bench_db_press: move("bench_db_press", true, true),
   barbell_bench_press: move("barbell_bench_press", true, true),
-  // TẮT: sau 3 lần chỉnh, IK chân ở tư thế đầu vẫn sai (cổ chân dưới sàn tới 8,7 cm, đùi xuyên bụng 1,7 cm,
-  // thanh xuyên ống chân 1,3 cm)
-  deadlift: move("deadlift", false, true),
-  // TẮT: sau 3 lần chỉnh, bàn tay vẫn lún trong tường (~14.900 đỉnh da mỗi khung); nghi chiều gập cổ tay chưa đúng
-  wall_pushup: move("wall_pushup", false, true),
+  // TẮT: dạng block pull (thanh kê cao 40 cm) sau 4 lần chỉnh vẫn chưa đạt: bàn chân trượt 1,5 cm, lún sàn 0,77 cm,
+  // cánh tay xuyên thân 0,64 cm
+  deadlift: move(
+    "deadlift",
+    true,
+    true,
+    "Mô phỏng nâng tạ từ vị trí thanh tạ nâng cao (kê trên khối đỡ); dụng cụ chỉ là minh họa đơn giản, " +
+      "hãy xem thêm video hướng dẫn.",
+  ),
+  // Lòng bàn tay áp phẳng tường (hướng bàn tay tuyệt đối), mặt tường tại đỉnh da bàn tay: không đỉnh nào lọt vào tường
+  wall_pushup: move("wall_pushup", true, true),
 };
 
 /** Mục 3D của bài, hoặc null nếu bài không có mô hình hoặc mục tự dựng đang bị tắt. */

@@ -185,43 +185,37 @@ const dbCurl: Builder = (rig, _base, withProps) => {
   return { clip: record(rig, "db_curl", 2.0, frame), prop };
 };
 
-/** Duỗi tay sau qua đầu: khuỷu cố định trên vai cạnh đầu, cẳng tay hạ ra sau đầu 5°→80° rồi duỗi lên; hai tay cầm một tạ. */
+/** Duỗi tay sau qua đầu, MỘT TAY (tay trái): cánh tay dựng đứng, khuỷu mở ra ngoài vai; cẳng tay hạ ra sau, phía ngoài
+ *  đầu (không ra sau gáy) 5°→95° rồi duỗi lên; tạ đơn nắm kiểu búa. Tay phải chống hông. */
 const overheadTriceps: Builder = (rig, _base, withProps) => {
   const arms = armBones(rig);
   rig.apply(zeroPose());
-  const geo = {} as Record<Side, { E: THREE.Vector3; dxIn: number; r: number; sx: number }>;
-  for (const [side, sx] of SIDES) {
-    const a = arms[side];
-    const S = rig.pos(a.arm.name);
-    const E = S.clone().add(new THREE.Vector3(sx * 0.4, 1, 0.4).normalize().multiplyScalar(a.l1)); // cánh tay dựng, mở và ra trước đầu
-    const dxIn = Math.abs(E.x) - 4.5; // hai cổ tay gặp nhau quanh tạ (x ±4,5)
-    geo[side] = { E, dxIn, r: Math.sqrt(Math.max(a.l2 * a.l2 - dxIn * dxIn, 1)), sx };
-  }
-  const handAt = (side: Side, phiDeg: number) => {
-    const { E, dxIn, r, sx } = geo[side];
+  const a = arms.Left;
+  const S = rig.pos(a.arm.name);
+  const E = S.clone().add(new THREE.Vector3(0.3, 1, 0.12).normalize().multiplyScalar(a.l1)); // khuỷu trên-ngoài vai
+  const handAt = (phiDeg: number) => {
     const phi = THREE.MathUtils.degToRad(phiDeg);
-    return E.clone().add(new THREE.Vector3(-sx * dxIn, r * Math.cos(phi), -r * Math.sin(phi)));
+    return E.clone().add(new THREE.Vector3(0.08, Math.cos(phi), -Math.sin(phi)).normalize().multiplyScalar(a.l2 * 0.98));
   };
+  // tay phải chống hông: cổ tay ở cạnh hông, khuỷu ra sau-ngoài
+  const hipHand = rig.pos(BONE.hips).add(new THREE.Vector3(-25, 6, -2)); // ngoài hông (da eo ~±17 cm)
   const frame = (t: number) => {
-    const phi = 5 + 75 * phased(t, 0.4, 0.52, 0.88);
+    const phi = 5 + 90 * phased(t, 0.4, 0.52, 0.88);
     rig.apply(zeroPose());
-    for (const [side] of SIDES) {
-      const H = handAt(side, phi);
-      const S = rig.pos(arms[side].arm.name);
-      const pole = geo[side].E.clone().add(geo[side].E.clone().sub(S.clone().add(H).multiplyScalar(0.5)));
-      reach(rig, arms[side], H, pole);
-    }
+    const H = handAt(phi);
+    const pole = E.clone().add(E.clone().sub(S.clone().add(H).multiplyScalar(0.5)));
+    reach(rig, a, H, pole);
+    const SR = rig.pos(arms.Right.arm.name);
+    reach(rig, arms.Right, hipHand, SR.clone().add(new THREE.Vector3(-20, -18, -14)));
+    // bàn tay úp vào hông: ngón chĩa xuống-trước, lòng bàn tay hướng vào người (+X với tay phải)
+    orientHand(rig, "Right", new THREE.Vector3(0, -1, 0.6), new THREE.Vector3(1, 0, 0));
   };
   let prop: ExerciseProp | null = null;
   if (withProps) {
     frame(0);
-    const hMid = palm(rig, "Left").add(palm(rig, "Right")).multiplyScalar(0.5);
-    const eMid = geo.Left.E.clone().add(geo.Right.E).multiplyScalar(0.5);
-    const f = hMid.clone().sub(eMid).normalize(); // hướng cẳng tay (khuỷu → tay)
-    const topHead = hMid.clone().addScaledVector(f, 2);
-    const center = topHead.clone().addScaledVector(f, -(DB.handleLen / 2 + DB.headLen / 2));
     const d = dumbbell("dumbbell_overhead");
-    attachAt(rig.bone("mixamorigLeftHand"), d, center, f);
+    // nắm kiểu búa: trục tạ vuông góc cẳng tay trong mặt phẳng dọc (trục trước-sau khi tay dựng đứng)
+    attachAt(rig.bone("mixamorigLeftHand"), d, palm(rig, "Left"), new THREE.Vector3(0, 0, 1));
     prop = propBundle(rig.root, [d]);
   }
   return { clip: record(rig, "overhead_triceps_ext", 2.4, frame), prop };
@@ -625,41 +619,41 @@ const barbellBenchPress: Builder = (rig, _base, withProps) => {
   return { clip: record(rig, "barbell_bench_press", 2.4, frame), prop };
 };
 
-/** Deadlift: thanh từ sàn (bánh tạ chạm sàn) lên ngang đùi; bàn chân cố định (IK); tay thẳng nắm thanh ngoài gối. */
+/** Deadlift từ thanh nâng cao (block pull): thanh ở phần trên ống chân (y 40), bánh tạ kê trên hai khối đỡ. Tư thế đầu dò theo
+ *  lưới (góc đùi × độ nghiêng thân) trong giới hạn khớp: cẳng chân nghiêng 25°, góc gập hông cộng thêm ≥ −125°, tay với
+ *  tới thanh (cho phép tay hơi chếch). Bàn chân cố định (IK); chân duỗi trước, thân dựng sau. */
+// barY 40: với nhân vật này, chỉ từ độ cao này mới có tư thế đầu tay với tới thanh mà gập hông ≤ 112° (không ép đùi vào bụng)
+const DL = { barY: 40, grip: 27, shinDeg: 25, plateR: 22.5, wristAbove: 5 }; // thanh nằm trong lòng bàn tay, cổ tay cao hơn ~5 cm
 const deadlift: Builder = (rig, _base, withProps) => {
   const arms = armBones(rig);
   const feet = standingFeet(rig);
   const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
-  const zBar0 = (feet.L.ankle.z + rig.pos(BONE.lToe).z) / 2 + 1; // trên giữa bàn chân
-  const GRIP = 27;
-  const legsAt = (dy: number, dz: number, pitch: number, seed = false) => {
+  const L = (arms.Left.l1 + arms.Left.l2) * 0.97;
+  const legsAt = (dy: number, dz: number, pitch: number, seedUp?: number) => {
     pose.pitch = pitch;
     pose.offset.set(0, dy, dz);
-    if (seed) {
-      // khởi đầu gần nghiệm: gập hông ngược góc nghiêng thân, gối gập
-      for (const s of ["L", "R"] as const) {
-        pose.angles[LEG[s].up] = -pitch - 35;
-        pose.angles[LEG[s].knee] = 60;
-        pose.angles[LEG[s].foot] = 15;
+    if (seedUp !== undefined) {
+      for (const sd of ["L", "R"] as const) {
+        pose.angles[LEG[sd].up] = seedUp;
+        pose.angles[LEG[sd].knee] = 80;
+        pose.angles[LEG[sd].foot] = -10;
       }
     }
-    plantFoot(rig, pose, "L", feet.L.ankle, feet.L.ballY, [-120, 30]);
-    plantFoot(rig, pose, "R", feet.R.ankle, feet.R.ballY, [-120, 30]);
+    plantFoot(rig, pose, "L", feet.L.ankle, feet.L.ballY, [-125, 30]);
+    plantFoot(rig, pose, "R", feet.R.ankle, feet.R.ballY, [-125, 30]);
   };
-  // Tư thế đầu (dựng theo hình học chân thật): cẳng chân nghiêng 15° tới trước, đùi nghiêng φ so với phương ngang
-  // đi lùi lên tới khớp hông; tìm φ và độ nghiêng thân sao cho vai ngay trên thanh và tay thẳng chạm thanh ở sàn.
-  const shoulder = () => rig.pos("mixamorigLeftArm").add(rig.pos("mixamorigRightArm")).multiplyScalar(0.5);
-  const L = (arms.Left.l1 + arms.Left.l2) * 0.97;
+  const legErr = () =>
+    Math.max(rig.pos(BONE.lFoot).distanceTo(feet.L.ankle), rig.pos(BONE.rFoot).distanceTo(feet.R.ankle));
   rig.apply(zeroPose());
   const up0 = rig.pos(BONE.lUpLeg);
   const knee0 = rig.pos(BONE.lLeg);
-  const ankle0 = feet.L.ankle;
-  const shinLen = knee0.distanceTo(ankle0);
+  const shinLen = knee0.distanceTo(feet.L.ankle);
   const thighLen = up0.distanceTo(knee0);
-  const SHIN_DEG = 15;
-  const kneeAt = ankle0.clone().add(
-    new THREE.Vector3(0, Math.cos(THREE.MathUtils.degToRad(SHIN_DEG)), Math.sin(THREE.MathUtils.degToRad(SHIN_DEG))).multiplyScalar(shinLen),
-  );
+  const sh = THREE.MathUtils.degToRad(DL.shinDeg);
+  const kneeAt = feet.L.ankle.clone().add(new THREE.Vector3(0, Math.cos(sh), Math.sin(sh)).multiplyScalar(shinLen));
+  // thanh trước ống chân: ống chân ở độ cao thanh + bán kính da ~5 + bán kính thanh 1,4 + khe 1
+  const zBar = feet.L.ankle.z + (DL.barY - feet.L.ankle.y) * Math.tan(sh) + 11.4;
+  const shoulder = () => rig.pos("mixamorigLeftArm").add(rig.pos("mixamorigRightArm")).multiplyScalar(0.5);
   const offsetFor = (phiDeg: number, pitch: number) => {
     const phi = THREE.MathUtils.degToRad(phiDeg);
     const hipAt = kneeAt.clone().add(new THREE.Vector3(0, Math.sin(phi), -Math.cos(phi)).multiplyScalar(thighLen));
@@ -669,55 +663,104 @@ const deadlift: Builder = (rig, _base, withProps) => {
     const u = rig.pos(BONE.lUpLeg);
     return new THREE.Vector3(0, hipAt.y - u.y, hipAt.z - u.z);
   };
-  const setStart = (phiDeg: number, pitch: number) => {
-    const off = offsetFor(phiDeg, pitch);
-    legsAt(off.y, off.z, pitch, true);
-    return off;
-  };
-  const shoulderY = 22.5 + Math.sqrt(Math.max(L * L - (GRIP - 15) ** 2 - 9, 1));
-  let phi = 30;
-  let pitch = 50;
-  let lo = 0;
-  let hi = 75;
-  for (let k = 0; k < 12; k++) {
-    phi = (lo + hi) / 2;
-    // pitch: vai ở z = thanh + 3
-    let plo = 10;
-    let phi2 = 88;
-    for (let j = 0; j < 12; j++) {
-      pitch = (plo + phi2) / 2;
-      setStart(phi, pitch);
-      if (shoulder().z < zBar0 + 3) plo = pitch;
-      else phi2 = pitch;
+  // Dò lưới: chọn tư thế hợp lệ (IK chân đạt, góc hông trong giới hạn, tay với tới thanh) có vai gần trên thanh nhất
+  let best: { cost: number; phi: number; pitch: number; off: THREE.Vector3 } | null = null;
+  for (let phi = 0; phi <= 50; phi += 5) {
+    for (let pitch = 25; pitch <= 60; pitch += 5) {
+      const off = offsetFor(phi, pitch);
+      legsAt(off.y, off.z, pitch, -(90 - phi) - pitch);
+      if (legErr() > 0.5) continue;
+      // gập hông quá sâu thì đùi ép vào bụng → loại
+      if ((pose.angles[LEG.L.up] ?? 0) < -112 || (pose.angles[LEG.R.up] ?? 0) < -112) continue;
+      const S = shoulder();
+      const reachNeed = Math.hypot(DL.grip - 15, S.y - (DL.barY + DL.wristAbove), S.z - zBar);
+      if (reachNeed > L) continue;
+      const cost = 0.5 * Math.abs(S.z - (zBar + 2)) + 0.3 * (L - reachNeed); // cho phép tay hơi chếch
+      if (!best || cost < best.cost) best = { cost, phi, pitch, off };
     }
-    if (shoulder().y < shoulderY) lo = phi; // vai thấp quá → nâng hông (đùi dốc hơn)
-    else hi = phi;
   }
-  const off0 = setStart(phi, pitch);
-  const start = { dy: off0.y, dz: off0.z, pitch };
+  if (!best) throw new Error("deadlift: không tìm được tư thế đầu hợp lệ");
+  const start = { dy: best.off.y, dz: best.off.z, pitch: best.pitch, seed: -(90 - best.phi) - best.pitch };
   rig.apply(zeroPose());
-  const lockY = shoulder().y - Math.sqrt(L * L - (GRIP - 15) ** 2) + 1;
-  const zLock = zBar0 + 9;
+  const lockY = shoulder().y - Math.sqrt(L * L - (DL.grip - 15) ** 2) + 1 - DL.wristAbove; // độ cao thanh khi đứng
+  const zLock = 12.5; // trước đùi khi đứng
+  const kneeY = knee0.y;
   const frame = (t: number) => {
     const u = phased(t, 0.38, 0.5, 0.88);
     const a = steep(Math.min(1, u / 0.7)); // chân duỗi trước
     const b = steep(Math.max(0, (u - 0.15) / 0.85)); // thân dựng sau
-    legsAt(start.dy * (1 - a), start.dz * (1 - a), start.pitch * (1 - b), t === 0);
-    const bar = new THREE.Vector3(0, 22.5 + (lockY - 22.5) * u, zBar0 + (zLock - zBar0) * u);
+    legsAt(start.dy * (1 - a), start.dz * (1 - a), start.pitch * (1 - b), t === 0 ? start.seed : undefined);
+    const y = DL.barY + (lockY - DL.barY) * u;
+    const z = y < kneeY ? zBar : zBar + (zLock - zBar) * Math.min(1, (y - kneeY) / Math.max(lockY - kneeY, 1));
     for (const [side, sx] of SIDES) {
       const S = rig.pos(arms[side].arm.name);
-      reach(rig, arms[side], new THREE.Vector3(sx * GRIP, bar.y, bar.z), S.clone().add(new THREE.Vector3(sx * 8, -arms[side].l1, -8)));
+      reach(rig, arms[side], new THREE.Vector3(sx * DL.grip, y + DL.wristAbove, z), S.clone().add(new THREE.Vector3(sx * 8, -arms[side].l1, -8)));
     }
   };
   let prop: ExerciseProp | null = null;
   if (withProps) {
     frame(0);
-    prop = barInHands(rig);
+    const blockH = DL.barY - DL.plateR; // khối đỡ cao 17,5 cm dưới bánh tạ
+    const blocks = [-80, 80].map((x) =>
+      box("deadlift_block", 12, blockH, 34, new THREE.Vector3(x, blockH / 2, zBar), MAT.wood()),
+    );
+    blocks.forEach((b) => rig.root.add(b));
+    prop = barInHands(rig, blocks);
   }
   return { clip: record(rig, "deadlift", 2.6, frame), prop };
 };
 
-/** Chống đẩy tựa tường: thân thẳng nghiêng quanh cổ chân 25°→34°, tay cố định trên tường; bàn chân phẳng cố định. */
+/** Lưới nhân vật lớn nhất và danh sách đỉnh có xương chi phối chính thỏa `test` (đo một lần khi dựng). */
+function bodyVertices(root: THREE.Object3D, test: (bone: string) => boolean): { mesh: THREE.SkinnedMesh; idx: number[] } {
+  let body: THREE.SkinnedMesh | null = null;
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (m.isSkinnedMesh && (!body || m.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = m;
+  });
+  if (!body) throw new Error("Không có lưới nhân vật");
+  const mesh: THREE.SkinnedMesh = body;
+  const si = mesh.geometry.attributes.skinIndex;
+  const sw = mesh.geometry.attributes.skinWeight;
+  const idx: number[] = [];
+  for (let i = 0; i < si.count; i++) {
+    let w = 0;
+    let bi = -1;
+    for (let k = 0; k < 4; k++) {
+      if (sw.getComponent(i, k) > w) {
+        w = sw.getComponent(i, k);
+        bi = si.getComponent(i, k);
+      }
+    }
+    if (bi >= 0 && test(mesh.skeleton.bones[bi].name)) idx.push(i);
+  }
+  return { mesh, idx };
+}
+
+/** Hướng bàn tay tuyệt đối: ngón tay chĩa `fingersTo`, lòng bàn tay hướng `palmTo` (đo trục trên chính xương bàn tay). */
+function orientHand(rig: ProceduralRig, side: Side, fingersTo: THREE.Vector3, palmTo: THREE.Vector3): void {
+  const hand = rig.bone(`mixamorig${side}Hand`);
+  const qh = hand.getWorldQuaternion(new THREE.Quaternion());
+  const inv = qh.clone().invert();
+  const wrist = rig.pos(hand.name);
+  const f = rig.pos(`mixamorig${side}HandMiddle1`).sub(wrist).applyQuaternion(inv).normalize(); // trục ngón (cục bộ)
+  const across = rig.pos(`mixamorig${side}HandIndex1`).sub(rig.pos(`mixamorig${side}HandPinky1`)).applyQuaternion(inv);
+  let n = new THREE.Vector3().crossVectors(f, across).normalize(); // pháp tuyến lòng bàn tay (cục bộ), dấu kiểm dưới
+  // lòng bàn tay là phía ngón cái gập vào: chọn dấu sao cho pháp tuyến hướng về đầu ngón cái
+  const thumb = rig.pos(`mixamorig${side}HandThumb2`).sub(wrist).applyQuaternion(inv);
+  if (n.dot(thumb) < 0) n = n.negate();
+  const nOrtho = n.sub(f.clone().multiplyScalar(n.dot(f))).normalize();
+  const local = new THREE.Matrix4().makeBasis(f, nOrtho, new THREE.Vector3().crossVectors(f, nOrtho));
+  const fw = fingersTo.clone().normalize();
+  const pw = palmTo.clone().sub(fw.clone().multiplyScalar(palmTo.dot(fw))).normalize();
+  const world = new THREE.Matrix4().makeBasis(fw, pw, new THREE.Vector3().crossVectors(fw, pw));
+  const qWorld = new THREE.Quaternion().setFromRotationMatrix(world.multiply(local.transpose()));
+  const pq = hand.parent!.getWorldQuaternion(new THREE.Quaternion());
+  hand.quaternion.copy(pq.invert().multiply(qWorld));
+  hand.updateMatrixWorld(true);
+}
+
+/** Chống đẩy tựa tường: thân thẳng nghiêng quanh cổ chân 25°→34°, bàn tay áp phẳng tường (ngón chĩa lên, lòng bàn tay
+ *  hướng tường), cổ tay cố định; mặt tường đặt tại đỉnh da lòng bàn tay xa nhất (đo trên lưới da); bàn chân phẳng cố định. */
 const wallPushup: Builder = (rig, _base, withProps) => {
   const arms = armBones(rig);
   const feet = standingFeet(rig);
@@ -738,38 +781,29 @@ const wallPushup: Builder = (rig, _base, withProps) => {
   const hands = {} as Record<Side, THREE.Vector3>;
   for (const [side, sx] of SIDES) {
     const S = rig.pos(arms[side].arm.name);
-    const Lr = (arms[side].l1 + arms[side].l2) * 0.96;
+    const Lr = (arms[side].l1 + arms[side].l2) * 0.95;
     const dx = 22 - Math.abs(S.x);
     const dyH = -5;
     hands[side] = new THREE.Vector3(sx * 22, S.y + dyH, S.z + Math.sqrt(Math.max(Lr * Lr - dx * dx - dyH * dyH, 1)));
   }
-  // mặt tường: ngay trước lòng bàn tay ở tư thế đầu (lòng bàn tay áp tường)
-  const wristUp = () => {
-    // gập cổ tay ra sau ~80°: lòng bàn tay áp tường, ngón tay chĩa lên
-    for (const [side] of SIDES) rotateWorld(rig.bone(`mixamorig${side}Hand`), new THREE.Vector3(1, 0, 0), -80);
-  };
-  for (const [side, sx] of SIDES) reach(rig, arms[side], hands[side], rig.pos(arms[side].arm.name).add(new THREE.Vector3(sx * 18, -22, 0)));
-  wristUp();
-  // hướng bàn tay (thế giới) ở tư thế đầu: giữ nguyên mọi khung → lòng bàn tay luôn song song mặt tường
-  const handQ = {} as Record<Side, THREE.Quaternion>;
-  for (const [side] of SIDES) handQ[side] = rig.bone(`mixamorig${side}Hand`).getWorldQuaternion(new THREE.Quaternion());
-  const holdHands = () => {
-    for (const [side] of SIDES) {
-      const h = rig.bone(`mixamorig${side}Hand`);
-      const pq = h.parent!.getWorldQuaternion(new THREE.Quaternion());
-      h.quaternion.copy(pq.invert().multiply(handQ[side]));
-      h.updateMatrixWorld(true);
-    }
-  };
-  const wallZ = palm(rig, "Left").z + 3.5;
-  const frame = (t: number) => {
-    const u = phased(t, 0.38, 0.5, 0.88);
-    lean(A0 + (A1 - A0) * u);
+  const place = () => {
     for (const [side, sx] of SIDES) {
       const S = rig.pos(arms[side].arm.name);
       reach(rig, arms[side], hands[side], S.clone().add(new THREE.Vector3(sx * 18, -22, 0)));
+      orientHand(rig, side, new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1));
     }
-    holdHands();
+  };
+  place();
+  // Mặt tường = đỉnh da bàn tay (kể cả ngón) xa nhất theo hướng tường ở tư thế đầu
+  const { mesh, idx } = bodyVertices(rig.root, (n) => /Hand/.test(n));
+  mesh.updateMatrixWorld(true);
+  let wallZ = -Infinity;
+  const v = new THREE.Vector3();
+  for (const i of idx) wallZ = Math.max(wallZ, mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).z);
+  wallZ += 0.05;
+  const frame = (t: number) => {
+    lean(A0 + (A1 - A0) * phased(t, 0.38, 0.5, 0.88));
+    place();
   };
   let prop: ExerciseProp | null = null;
   if (withProps) {
