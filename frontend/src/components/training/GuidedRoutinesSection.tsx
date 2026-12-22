@@ -109,6 +109,29 @@ export function GuidedRoutinesSection({ onWorkoutLogged, onUnauthorized }: Guide
   );
 }
 
+const DEFAULT_SOURCE_NOTE = "Số chu kỳ là lựa chọn của nhóm trong khoảng tài liệu khuyến nghị.";
+
+/** Dòng "Nguồn" (chữ nhỏ, màu nhạt, mỗi nguồn là link mở tab mới) + ghi chú riêng của bài; bài không có nguồn → không hiện. */
+function RoutineSources({ routine, className }: { routine: GuidedRoutine; className?: string }) {
+  if (!routine.sources || routine.sources.length === 0) return null;
+  return (
+    <div className={cn("text-[11px] leading-snug text-muted", className)}>
+      <p>
+        Nguồn:{" "}
+        {routine.sources.map((s, i) => (
+          <span key={s.url}>
+            {i > 0 && ", "}
+            <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-ink">
+              {s.label}
+            </a>
+          </span>
+        ))}
+      </p>
+      <p>{routine.sourceNote ?? DEFAULT_SOURCE_NOTE}</p>
+    </div>
+  );
+}
+
 function SaveRoutineButton({
   routine,
   completed,
@@ -314,6 +337,7 @@ function BreathingPlayer({
             <p className="mt-2 text-xs text-muted">
               <strong className="text-ink">Lợi ích:</strong> {routine.benefit}
             </p>
+            <RoutineSources routine={routine} className="mt-1.5" />
           </div>
         </div>
 
@@ -484,6 +508,7 @@ function StepMobilityPlayer({
                 <p className="mt-1 text-amber-900">{step.safetyTip}</p>
               </div>
             </div>
+            <RoutineSources routine={routine} />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

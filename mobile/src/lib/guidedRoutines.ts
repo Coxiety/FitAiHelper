@@ -7,8 +7,11 @@
  * Nguồn số chu kỳ bài thở (ghi cạnh từng bài): thở hộp 8 chu kỳ (~2 phút) — các hướng dẫn nêu từ 3 chu kỳ (NJ Department
  * of Education) đến 3 phút (Dana-Farber Zakim Center) và 5 phút (Science of People), số chu kỳ cụ thể là lựa chọn thiết
  * kế của nhóm; thở 4-7-8 bốn chu kỳ cho người mới — Dr. Andrew Weil (không quá 4 hơi thở một lần trong tháng đầu, sau đó
- * có thể tăng lên 8) và WebMD (bắt đầu 4 chu kỳ, tối đa 8). Các bài khởi động / giãn cơ vẫn do nhóm soạn, chưa có
- * nguồn. KHÔNG có cảnh báo theo nhóm bệnh (quyết định của người dùng, 2026-11-29).
+ * có thể tăng lên 8) và WebMD (bắt đầu 4 chu kỳ, tối đa 8). Khởi động khớp (~3 phút): ACSM khuyến nghị khởi động
+ * 5–10 phút (qua University of Houston, Applied Exercise) và Mayo Clinic — bài này là phần khởi động khớp nhanh.
+ * Giãn cơ cổ – vai – lưng: ACSM stretching guidelines (giữ giãn tĩnh 10–30 giây, 30–60 giây với người lớn tuổi),
+ * Healthline, Vanderbilt Health. Thời lượng từng bước của hai bài này là lựa chọn của nhóm (ghi cạnh từng bài).
+ * KHÔNG có cảnh báo theo nhóm bệnh (quyết định của người dùng, 2026-11-29).
  */
 
 /** Nhãn nhỏ hiện cạnh tiêu đề phần này (theo cách ghi DESIGN_RULE: nói rõ là quy ước của nhóm, chưa có nguồn). */
@@ -159,6 +162,8 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     ],
   },
   {
+    // Nguồn: ACSM khuyến nghị khởi động 5–10 phút (qua University of Houston, Applied Exercise); Mayo Clinic.
+    // Bài này (~3 phút) là phần khởi động khớp nhanh; thời lượng từng bước là lựa chọn của nhóm.
     id: "joint-warmup",
     kind: "mobility",
     title: "Khởi động khớp cơ bản toàn thân",
@@ -232,11 +237,13 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     ],
   },
   {
+    // Nguồn: ACSM stretching guidelines (giữ giãn tĩnh 10–30 giây, 30–60 giây với người lớn tuổi); Healthline;
+    // Vanderbilt Health. Thời lượng từng bước là lựa chọn của nhóm.
     id: "desk-stretch",
     kind: "mobility",
     title: "Giãn cơ cổ – vai – lưng (khi ngồi lâu)",
     subtitle: "4 động tác cho cổ, vai và lưng, làm theo từng bước",
-    durationLabel: "4 bước · ~3 phút",
+    durationLabel: "4 bước · ~2 phút 15 giây",
     useWhen: "Có thể dùng sau nhiều giờ ngồi máy tính.",
     setupSteps: [
       "Chuẩn bị một khoảng sàn êm (hoặc thảm) cho 2 động tác cuối; 2 bước đầu có thể tập ngồi hoặc đứng.",
@@ -281,7 +288,7 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
       },
       {
         title: "Tư thế Em bé (Child’s Pose)",
-        durationSec: 45,
+        durationSec: 30, // ACSM: giữ giãn tĩnh 10–30 giây (xem docs/NGUON_SO_LIEU.md mục i)
         pose: "child_pose",
         instructions: [
           "Từ tư thế chống gối, mở nhẹ hai đầu gối rộng hơn hông, hai ngón chân cái chạm nhau.",

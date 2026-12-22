@@ -99,6 +99,8 @@ class ExerciseOption:
     track: str = "calisthenics"  # calisthenics | weights_machines | mobility
     primary_muscles: tuple[str, ...] = ()
     secondary_muscles: tuple[str, ...] = ()
+    # Nguồn: xem docs/NGUON_SO_LIEU.md mục a (số hiệp) và mục b (số lần);
+    # est_min_per_set là ước lượng của nhóm, xem mục g.
     default_sets: int = 3
     default_reps: str = "10–12 lần"
     est_min_per_set: float = 2.0
@@ -120,6 +122,8 @@ def exercise_video_url(ex: ExerciseOption) -> str:
     return YOUTUBE_SEARCH_URL + quote_plus(name + VIDEO_SEARCH_SUFFIX)
 
 
+# default_sets / default_reps từng bài: nguồn xem docs/NGUON_SO_LIEU.md mục a, b;
+# est_min_per_set từng bài: lựa chọn thiết kế của nhóm, xem mục g.
 CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
     # ── Calisthenics cơ bản ──────────────────────────────────────────────────
     ExerciseOption(
@@ -590,6 +594,7 @@ def build_daily_workout_plan(
     age = profile.age if profile else None
     activity = profile.activity_level if profile else None
     goal = profile.fitness_goal if profile else None
+    # Ngưỡng tuổi 60: xem docs/NGUON_SO_LIEU.md mục e; BMI ≥ 30: mục j.
     is_caution = bool(
         conditions
         or (age is not None and age >= 60)
@@ -599,6 +604,8 @@ def build_daily_workout_plan(
     max_level = BEGINNER if is_caution else INTERMEDIATE
 
     # Số bài và số set tự động theo hồ sơ sức khỏe
+    # Giảm khối lượng từ 60 tuổi: nguồn xem docs/NGUON_SO_LIEU.md mục e;
+    # các mức 3×2 / 4×3 / 5×3 là lựa chọn thiết kế của nhóm, xem mục g.
     if conditions or (age is not None and age >= 60) or (bmi is not None and bmi < 18.5):
         target_count = 3
         sets_per_ex = 2
@@ -673,6 +680,7 @@ def build_daily_workout_plan(
             seen_ids.add(e.id)
 
     rec_items = [_exercise_out(ex, sets_override=sets_per_ex) for ex in chosen]
+    # Lựa chọn thiết kế của nhóm (+4 phút, kẹp 12–90 phút), xem docs/NGUON_SO_LIEU.md mục g.
     est_minutes = max(12, min(90, round(sum(sets_per_ex * ex.est_min_per_set for ex in chosen) + 4)))
 
     primary_muscles: list[str] = []
