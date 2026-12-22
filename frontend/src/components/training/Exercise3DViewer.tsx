@@ -6,6 +6,8 @@
  *
  * - Nhân vật lấy từ air_squat.fbx; hoạt ảnh của bài (push_up.fbx, plank.fbx chỉ có hoạt ảnh) gắn vào cùng nhân vật
  *   qua AnimationMixer (cùng bộ xương Mixamo).
+ * - Mục "procedural" (lib/exercise3d.ts): hoạt ảnh dựng bằng code trên cùng nhân vật (lib/exercise3dProcedural.ts),
+ *   không tải thêm file. Mục có `note` hiện ghi chú trong khung.
  * - Lỗi tải (404, file hỏng, không có WebGL) → thông báo trong modal, không làm sập trang.
  * - Đóng modal → dừng vòng lặp vẽ và giải phóng geometry/material/texture/renderer.
  */
@@ -14,11 +16,12 @@ import { Pause, Play, X } from "lucide-react";
 import * as THREE from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { CHARACTER_MODEL_URL } from "@/lib/exercise3d";
+import { CHARACTER_MODEL_URL, type Exercise3DEntry } from "@/lib/exercise3d";
+import { buildProceduralClip } from "@/lib/exercise3dProcedural";
 
 interface Exercise3DViewerProps {
   exerciseName: string;
-  animationUrl: string;
+  entry: Exercise3DEntry;
   onClose: () => void;
 }
 
@@ -64,7 +67,7 @@ function disposeObject(root: THREE.Object3D): void {
   });
 }
 
-export default function Exercise3DViewer({ exerciseName, animationUrl, onClose }: Exercise3DViewerProps) {
+export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exercise3DViewerProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const playingRef = useRef(true);
@@ -157,10 +160,15 @@ export default function Exercise3DViewer({ exerciseName, animationUrl, onClose }
         }
         character = loadedCharacter;
         let clip: THREE.AnimationClip | null;
-        if (animationUrl === CHARACTER_MODEL_URL) {
+        if (entry.kind === "procedural") {
+          // Dựng trên nhân vật khi còn ở ma trận đơn vị (trước khi đổi tỉ lệ / thêm vào scene)
+          const base = firstClip(loadedCharacter.animations);
+          if (!base) throw new Error("FBX nhân vật không có hoạt ảnh gốc");
+          clip = buildProceduralClip(entry.procedural, loadedCharacter, base);
+        } else if (entry.animationUrl === CHARACTER_MODEL_URL) {
           clip = firstClip(loadedCharacter.animations);
         } else {
-          const loadedAnim = await loader.loadAsync(animationUrl);
+          const loadedAnim = await loader.loadAsync(entry.animationUrl);
           if (disposed) {
             disposeObject(loadedAnim);
             return;
@@ -170,7 +178,7 @@ export default function Exercise3DViewer({ exerciseName, animationUrl, onClose }
         }
         if (!clip) throw new Error("FBX không có hoạt ảnh");
 
-        lockRootMotionIfDrifting(clip);
+        if (entry.kind === "fbx") lockRootMotionIfDrifting(clip); // clip tự dựng đã đứng tại chỗ
         loadedCharacter.scale.setScalar(0.01); // Mixamo dùng cm → m
         scene.add(loadedCharacter);
         mixer = new THREE.AnimationMixer(loadedCharacter);
@@ -200,7 +208,7 @@ export default function Exercise3DViewer({ exerciseName, animationUrl, onClose }
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [animationUrl]);
+  }, [entry]);
 
   const togglePlaying = () => {
     playingRef.current = !playingRef.current;
@@ -249,6 +257,10 @@ export default function Exercise3DViewer({ exerciseName, animationUrl, onClose }
           )}
         </div>
 
+        {entry.note && (
+          <p className="border-t border-line bg-amber-50 px-4 py-2 text-xs text-amber-900">{entry.note}</p>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
           <button
             type="button"
@@ -260,7 +272,10 @@ export default function Exercise3DViewer({ exerciseName, animationUrl, onClose }
             {playing ? "Tạm dừng" : "Phát"}
           </button>
           <p className="text-[11px] text-muted">
-            Kéo chuột để xoay, cuộn để phóng to · Mô hình &amp; hoạt ảnh: Mixamo (Adobe)
+            Kéo chuột để xoay, cuộn để phóng to ·{" "}
+            {entry.kind === "procedural"
+              ? "Mô hình: Mixamo (Adobe), hoạt ảnh dựng bằng code"
+              : "Mô hình & hoạt ảnh: Mixamo (Adobe)"}
           </p>
         </div>
       </div>

@@ -30,7 +30,7 @@ import {
 } from "@/lib/training-extras";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { exercise3dAnimationUrl } from "@/lib/exercise3d";
+import { exercise3dEntry, type Exercise3DEntry } from "@/lib/exercise3d";
 
 // Viewer 3D (gói three) chỉ nạp ở client, khi người dùng mở modal → không làm nặng bundle ban đầu của trang
 const Exercise3DViewer = dynamic(() => import("@/components/training/Exercise3DViewer"), {
@@ -57,10 +57,10 @@ function VideoGuideLink({ url, name }: { url: string; name: string }) {
 
 interface Viewing3D {
   name: string;
-  animationUrl: string;
+  entry: Exercise3DEntry;
 }
 
-/** "Xem hướng dẫn" (YouTube) + "Xem mô hình 3D" (chỉ bài có trong EXERCISE_3D_ANIMATIONS), đặt cạnh nhau. */
+/** "Xem hướng dẫn" (YouTube) + "Xem mô hình 3D" (chỉ bài có mô hình trong EXERCISE_3D và không bị tắt), cạnh nhau. */
 function ExerciseGuideLinks({
   id,
   name,
@@ -72,14 +72,14 @@ function ExerciseGuideLinks({
   videoUrl: string;
   onOpen3D: (v: Viewing3D) => void;
 }) {
-  const animationUrl = exercise3dAnimationUrl(id);
+  const entry = exercise3dEntry(id);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <VideoGuideLink url={videoUrl} name={name} />
-      {animationUrl && (
+      {entry && (
         <button
           type="button"
-          onClick={() => onOpen3D({ name, animationUrl })}
+          onClick={() => onOpen3D({ name, entry })}
           aria-label={`Xem mô hình 3D động tác ${name}`}
           className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-brand-600 rounded"
         >
@@ -638,7 +638,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
         </>
       ) : null}
       {viewing3D && (
-        <Exercise3DViewer exerciseName={viewing3D.name} animationUrl={viewing3D.animationUrl} onClose={close3D} />
+        <Exercise3DViewer exerciseName={viewing3D.name} entry={viewing3D.entry} onClose={close3D} />
       )}
     </section>
   );

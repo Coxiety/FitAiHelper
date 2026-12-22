@@ -1,22 +1,55 @@
 /**
  * Bảng bài tập có mô hình 3D làm mẫu (nhân vật + hoạt ảnh Mixamo, file FBX trong public/models/exercises,
  * không commit — xem .gitignore). File này KHÔNG import three để trang tập luyện không phải tải thư viện 3D;
- * viewer (Exercise3DViewer) được nạp động khi người dùng mở modal.
+ * viewer (Exercise3DViewer) và bộ dựng hoạt ảnh tự tạo (exercise3dProcedural) được nạp động khi mở modal.
+ *
+ * Hai loại mục:
+ * - "fbx": hoạt ảnh lấy từ file FBX (Mixamo).
+ * - "procedural": hoạt ảnh dựng bằng code trên cùng nhân vật (không tải thêm file). `enabled: false` → ẩn nút
+ *   "Xem mô hình 3D" của bài đó mà không phải sửa chỗ khác.
  */
 const MODEL_DIR = "/models/exercises";
 
 /** Nhân vật dùng chung (air_squat.fbx có cả lưới nhân vật lẫn hoạt ảnh squat; các file khác chỉ có hoạt ảnh). */
 export const CHARACTER_MODEL_URL = `${MODEL_DIR}/air_squat.fbx`;
 
-/** id bài (CURATED_EXERCISES phía backend) → file hoạt ảnh. Chỉ bài có trong bảng mới hiện nút "Xem mô hình 3D". */
-export const EXERCISE_3D_ANIMATIONS: Readonly<Record<string, string>> = {
-  bw_squat: `${MODEL_DIR}/air_squat.fbx`,
-  pushup: `${MODEL_DIR}/push_up.fbx`,
-  plank: `${MODEL_DIR}/plank.fbx`,
+export type ProceduralId = "lunge" | "calf_raise" | "glute_bridge" | "march_in_place";
+
+export type Exercise3DEntry =
+  | { kind: "fbx"; animationUrl: string; note?: string }
+  | { kind: "procedural"; procedural: ProceduralId; enabled: boolean; note: string };
+
+const PROCEDURAL_NOTE = "Mô phỏng động tác, không phải video thật. Hãy xem thêm video hướng dẫn.";
+const squatNote = (detail: string) =>
+  `Mô phỏng động tác squat cơ bản. ${detail}, hãy xem thêm video hướng dẫn.`;
+
+/** id bài (CURATED_EXERCISES phía backend) → mô hình. Chỉ bài có trong bảng (và không bị tắt) mới hiện nút 3D. */
+export const EXERCISE_3D: Readonly<Record<string, Exercise3DEntry>> = {
+  // Hoạt ảnh Mixamo gốc (giữ nguyên hành vi)
+  bw_squat: { kind: "fbx", animationUrl: `${MODEL_DIR}/air_squat.fbx` },
+  pushup: { kind: "fbx", animationUrl: `${MODEL_DIR}/push_up.fbx` },
+  plank: { kind: "fbx", animationUrl: `${MODEL_DIR}/plank.fbx` },
+
+  // Cùng họ squat: dùng chung hoạt ảnh Air Squat, kèm ghi chú khác biệt
+  chair_squat: { kind: "fbx", animationUrl: `${MODEL_DIR}/air_squat.fbx`, note: squatNote("Bài này ngồi xuống ghế") },
+  goblet_squat: {
+    kind: "fbx",
+    animationUrl: `${MODEL_DIR}/air_squat.fbx`,
+    note: squatNote("Bài này ôm tạ đơn/tạ ấm trước ngực"),
+  },
+  band_squat: { kind: "fbx", animationUrl: `${MODEL_DIR}/air_squat.fbx`, note: squatNote("Bài này có dây kháng lực") },
+
+  // Hoạt ảnh tự dựng bằng code (exercise3dProcedural.ts) — đổi enabled thành false để tắt riêng từng bài
+  lunge: { kind: "procedural", procedural: "lunge", enabled: true, note: PROCEDURAL_NOTE },
+  calf_raise: { kind: "procedural", procedural: "calf_raise", enabled: true, note: PROCEDURAL_NOTE },
+  glute_bridge: { kind: "procedural", procedural: "glute_bridge", enabled: true, note: PROCEDURAL_NOTE },
+  march_in_place: { kind: "procedural", procedural: "march_in_place", enabled: true, note: PROCEDURAL_NOTE },
 };
 
-export function exercise3dAnimationUrl(exerciseId: string): string | null {
-  return Object.prototype.hasOwnProperty.call(EXERCISE_3D_ANIMATIONS, exerciseId)
-    ? EXERCISE_3D_ANIMATIONS[exerciseId]
-    : null;
+/** Mục 3D của bài, hoặc null nếu bài không có mô hình hoặc mục tự dựng đang bị tắt. */
+export function exercise3dEntry(exerciseId: string): Exercise3DEntry | null {
+  if (!Object.prototype.hasOwnProperty.call(EXERCISE_3D, exerciseId)) return null;
+  const entry = EXERCISE_3D[exerciseId];
+  if (entry.kind === "procedural" && !entry.enabled) return null;
+  return entry;
 }
