@@ -21,6 +21,25 @@ interface Props {
   title: string;
 }
 
+/** Vạch trục dọc luôn là số nguyên, không trùng: max ≤ 4 → mọi số 0..max; lớn hơn → bước 1, 2, 5, 10, 20, 50…
+ *  nhỏ nhất sao cho có ≤ 4 khoảng (tức 3–5 vạch). Trả về đỉnh trục (bội của bước, ≥ giá trị lớn nhất). */
+export function axisTicks(dataMax: number): { max: number; ticks: number[] } {
+  const top = Math.max(1, Math.ceil(dataMax));
+  let step = 1;
+  if (top > 4) {
+    for (let mag = 1; ; mag *= 10) {
+      const found = [1, 2, 5].map((m) => m * mag).find((s) => Math.ceil(top / s) <= 4);
+      if (found) {
+        step = found;
+        break;
+      }
+    }
+  }
+  const max = step * Math.ceil(top / step);
+  const ticks = Array.from({ length: max / step + 1 }, (_, i) => i * step);
+  return { max, ticks };
+}
+
 /** Biểu đồ cột theo ngày, 1 hoặc 2 chuỗi (cột đứng cạnh nhau). Cùng kiểu ConversationStatsChart. */
 export function OverviewDailyChart({ dates, series, title }: Props) {
   const totals = series.map((s) => s.values.reduce((a, b) => a + b, 0));
@@ -28,7 +47,7 @@ export function OverviewDailyChart({ dates, series, title }: Props) {
     return <p className="rounded-lg bg-gray-50 px-3 py-6 text-center text-sm text-gray-500">Chưa có dữ liệu trong khoảng này</p>;
   }
 
-  const max = Math.max(1, ...series.flatMap((s) => s.values));
+  const { max, ticks } = axisTicks(Math.max(1, ...series.flatMap((s) => s.values)));
   const plotW = W - PAD.left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
   const step = plotW / Math.max(1, dates.length);
@@ -42,10 +61,10 @@ export function OverviewDailyChart({ dates, series, title }: Props) {
   return (
     <div className="max-w-5xl overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[480px]" role="img" aria-label={aria}>
-        {[0, max / 2, max].map((t) => (
+        {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} stroke="#e5e7eb" />
-            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#6b7280">{Math.round(t)}</text>
+            <text x={PAD.left - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#6b7280">{t}</text>
           </g>
         ))}
         {dates.map((date, i) => {
