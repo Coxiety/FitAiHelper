@@ -10,10 +10,12 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { AdminConversationsTab } from "@/components/admin/AdminConversationsTab";
 import { AdminDocumentsTab } from "@/components/admin/AdminDocumentsTab";
 import { AdminFoodsTab } from "@/components/admin/AdminFoodsTab";
+import { AdminOverviewTab } from "@/components/admin/AdminOverviewTab";
 
-type Tab = "foods" | "documents" | "conversations";
+type Tab = "overview" | "foods" | "documents" | "conversations";
 
 const TABS: { key: Tab; label: string; ready: boolean }[] = [
+  { key: "overview", label: "Tổng quan", ready: true },
   { key: "foods", label: "Thực phẩm", ready: true },
   { key: "documents", label: "Tài liệu", ready: true },
   { key: "conversations", label: "Hội thoại", ready: true },
@@ -26,7 +28,7 @@ export function AdminView() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const hydrated = useAuthStore((s) => s.hydrated);
   const [allowed, setAllowed] = useState(false);
-  const [tab, setTab] = useState<Tab>("foods");
+  const [tab, setTab] = useState<Tab>("overview");
 
   const toLogin = useCallback(() => {
     useAuthStore.getState().logout();
@@ -70,7 +72,7 @@ export function AdminView() {
 
       <PageContainer className="space-y-4 py-6">
         <h1 className="text-2xl font-bold text-ink">Quản trị</h1>
-        <nav className="flex gap-1 border-b border-gray-200" role="tablist" aria-label="Mục quản trị">
+        <nav className="flex gap-1 overflow-x-auto border-b border-gray-200" role="tablist" aria-label="Mục quản trị">
           {TABS.map((t) => (
             <button
               key={t.key}
@@ -88,7 +90,9 @@ export function AdminView() {
           ))}
         </nav>
 
-        {tab === "foods" ? (
+        {tab === "overview" ? (
+          <AdminOverviewTab onUnauthorized={toLogin} onForbidden={toHome} />
+        ) : tab === "foods" ? (
           <AdminFoodsTab onUnauthorized={toLogin} onForbidden={toHome} />
         ) : tab === "documents" ? (
           <AdminDocumentsTab onUnauthorized={toLogin} onForbidden={toHome} />
