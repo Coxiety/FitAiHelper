@@ -2514,6 +2514,425 @@ const guidedNeckTilt = (side: "L" | "R"): Builder => (rig) => {
   return { clip: record(rig, `guided_neck_tilt_${side.toLowerCase()}`, NT.dur, frame), prop: null };
 };
 
+// ── Bài hướng dẫn từng bước — đợt 2 + 3 (khởi động khớp, Tư thế Em bé). Chỉ THÊM, dùng lại hàm sẵn có ──
+
+/** Dang hai tay buông `deg` độ (cánh tay không ép vào sườn). */
+function armsOut(rig: ProceduralRig, deg: number): void {
+  rig.rotateAxis(BONE.lArm, new THREE.Vector3(0, 0, 1), deg);
+  rig.rotateAxis(BONE.rArm, new THREE.Vector3(0, 0, 1), -deg);
+}
+
+/** Hai lòng bàn tay áp nhau trước ngực (ngón duỗi, chĩa ra trước – lên), khe `gap` đo trên da; vị trí cổ tay gắn theo
+ *  xương Spine2 (đi theo thân khi cúi). Dựng ở tư thế hiện tại của rig (đứng thẳng); trả về hàm đặt tay mỗi khung. */
+function palmsAtChest(rig: ProceduralRig, gap: number): () => void {
+  const arms = armBones(rig);
+  const X = new THREE.Vector3(1, 0, 0);
+  const chestBone = rig.bone(BONE.spine2);
+  const hand = { Left: new SkinProbe(rig.root, (n) => /^mixamorigLeftHand/.test(n)), Right: new SkinProbe(rig.root, (n) => /^mixamorigRightHand/.test(n)) };
+  const front = new SkinProbe(rig.root, (n) => /mixamorig(Spine1|Spine2)$/.test(n)).max(new THREE.Vector3(0, 0, 1));
+  const S = { Left: rig.pos(arms.Left.arm.name), Right: rig.pos(arms.Right.arm.name) };
+  const wrist = { Left: new THREE.Vector3(6, S.Left.y - 15, front + 9), Right: new THREE.Vector3(-6, S.Right.y - 15, front + 9) };
+  const place = (w: Record<Side, THREE.Vector3>) => {
+    for (const [sd, sx] of SIDES) {
+      const Sw = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], w[sd], Sw.clone().add(new THREE.Vector3(sx * 25, -15, -5)));
+      orientHand(rig, sd, new THREE.Vector3(0, 0.35, 1).normalize(), new THREE.Vector3(-sx, 0, 0));
+      flattenFingers(rig, sd);
+    }
+  };
+  for (let it = 0; it < 6; it++) {
+    place(wrist);
+    wrist.Left.x += gap / 2 - hand.Left.min(X);
+    wrist.Right.x += -gap / 2 - hand.Right.max(X);
+  }
+  chestBone.updateWorldMatrix(true, false);
+  const local = { Left: chestBone.worldToLocal(wrist.Left.clone()), Right: chestBone.worldToLocal(wrist.Right.clone()) };
+  const q0 = chestBone.getWorldQuaternion(new THREE.Quaternion());
+  return () => {
+    chestBone.updateWorldMatrix(true, false);
+    const dq = chestBone.getWorldQuaternion(new THREE.Quaternion()).multiply(q0.clone().invert());
+    for (const [sd, sx] of SIDES) {
+      const w = chestBone.localToWorld(local[sd].clone());
+      const Sw = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], w, Sw.clone().add(new THREE.Vector3(sx * 25, -15, -5)));
+      orientHand(rig, sd, new THREE.Vector3(0, 0.35, 1).normalize().applyQuaternion(dq), new THREE.Vector3(-sx, 0, 0).applyQuaternion(dq));
+      flattenFingers(rig, sd);
+    }
+  };
+}
+
+/** Khởi động 4 — Gập duỗi khớp gối nhẹ (bước 40 s, lặp nhịp 4 s = 10 lần): hít vào chùng gối hạ hông KB.drop cm (thân
+ *  hơi cúi, hông lùi nhẹ như sắp ngồi ghế), dừng ngắn, thở ra đứng thẳng. Bàn chân giữ cố định (plantFoot), hai lòng
+ *  bàn tay áp nhau trước ngực (lời hướng dẫn: "tay đặt nhẹ lên đùi hoặc trước ngực"). */
+const KB = { dur: 4, drop: 12, back: 5, lean: 12, gap: 0.6 };
+const guidedKneeBend: Builder = (rig) => {
+  const feet = standingFeet(rig);
+  rig.apply(zeroPose());
+  const hands = palmsAtChest(rig, KB.gap);
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const frame = (t: number) => {
+    const u = phased(t, 0.42, 0.55, 0.95);
+    pose.pitch = KB.lean * u;
+    pose.offset.set(0, -KB.drop * u, -KB.back * u);
+    pose.angles = {};
+    rig.apply(pose);
+    for (const s of ["L", "R"] as const) plantFoot(rig, pose, s, feet[s].ankle, feet[s].ballY, [-100, 10]);
+    hands();
+  };
+  return { clip: record(rig, "guided_knee_bend", KB.dur, frame), prop: null };
+};
+
+/** Giãn cơ 4 — Tư thế Em bé (bước 30 s): 0–4 s từ ngồi quỳ trên gót (thân thẳng, hai tay đặt trên đùi) gập người về
+ *  trước, hai tay vươn ra trước đặt úp xuống sàn, trán xuống gần sàn (CP.forehead cm); 4–27 s giữ, 4 nhịp thở (hít: lưng
+ *  nhô nhẹ); 27–30 s về ngồi quỳ (đầu = cuối). Cẳng chân nằm ngang trên sàn, đùi đứng yên suốt clip (khớp háng cố định,
+ *  chỉ thân + góc háng đổi) → gối, bàn chân không trượt; hai gối mở CP.knees° mỗi bên (thân nằm giữa hai đùi).
+ *  Xấp xỉ: không dựng hai ngón chân cái chạm nhau; gối gập CP.knee° (mông cách gót một chút, không ngồi hẳn lên gót). */
+const CP = { dur: 30, tIn: 4, tOut: 3, knee: 140, knees: 18, flex: [14, 10, 8] as const, neck: 18, forehead: 1.5, breath: 3, reachFwd: 0.92 };
+const guidedChildPose: Builder = (rig) => {
+  const arms = armBones(rig);
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const shin = new SkinProbe(rig.root, (n) => /mixamorig(Left|Right)(Leg|Foot|Toe)/.test(n) && !/UpLeg/.test(n));
+  const headSkin = new SkinProbe(rig.root, (n) => n === "mixamorigHead");
+  const thighSkin = { Left: new SkinProbe(rig.root, (n) => n === "mixamorigLeftUpLeg"), Right: new SkinProbe(rig.root, (n) => n === "mixamorigRightUpLeg") };
+  const Y = new THREE.Vector3(0, 1, 0);
+  const thigh = 90 - CP.knee; // góc đùi (thế giới) để cẳng chân nằm ngang ra sau
+  const upMid = () => rig.pos(LEG.L.up).add(rig.pos(LEG.R.up)).multiplyScalar(0.5);
+  let U0: THREE.Vector3 | null = null;
+  /** Thân nghiêng `pitch`, cột sống gập theo `k`, cổ theo `neckK`, thở `b`; đùi cố định trong không gian. */
+  const set = (pitch: number, k: number, neckK: number, b = 0) => {
+    const go = () => {
+      pose.pitch = pitch;
+      pose.angles = {
+        [BONE.spine]: CP.flex[0] * k,
+        [BONE.spine1]: CP.flex[1] * k + CP.breath * b, // hít vào: lưng nhô
+        [BONE.spine2]: CP.flex[2] * k,
+        [BONE.neck]: CP.neck * neckK - CP.breath * b, // cổ bù để trán không chúi xuống
+      };
+      for (const s of ["L", "R"] as const) Object.assign(pose.angles, { [LEG[s].up]: thigh - pitch, [LEG[s].knee]: CP.knee, [LEG[s].foot]: 60 });
+      rig.apply(pose);
+      rig.rotateAxis(LEG.L.up, Y, CP.knees);
+      rig.rotateAxis(LEG.R.up, Y, -CP.knees);
+    };
+    go();
+    if (U0) {
+      pose.offset.add(U0.clone().sub(upMid()));
+      go();
+    }
+  };
+  set(0, 0, 0);
+  pose.offset.y += 0.2 - shin.min();
+  set(0, 0, 0);
+  U0 = upMid();
+  // tay lúc ngồi: lòng bàn tay úp lên mặt đùi (cách da CP.handGap), giữa đùi
+  const onThigh = {} as Record<Side, THREE.Vector3>;
+  for (const [sd, sx] of SIDES) {
+    const s = sx > 0 ? "L" : "R";
+    const mid = rig.pos(LEG[s].up).lerp(rig.pos(LEG[s].knee), 0.6);
+    onThigh[sd] = mid.clone().setY(thighSkin[sd].maxNear(Y, mid, 9) + 3.5);
+  }
+  // góc gập thân để trán (da đầu thấp nhất) cách sàn CP.forehead — xét cả lúc thở (cổ bù)
+  let lo = 40;
+  let hi = 130;
+  for (let i = 0; i < 26; i++) {
+    const m = (lo + hi) / 2;
+    set(m, 1, 1);
+    const a0 = headSkin.min();
+    set(m, 1, 1, 1);
+    if (Math.min(a0, headSkin.min()) > CP.forehead) lo = m;
+    else hi = m;
+  }
+  const P1 = lo;
+  // tay vươn trước: cổ tay trên sàn, trước vai sao cho vai – cổ tay = reachFwd × chiều dài tay
+  set(P1, 1, 1);
+  const L = (arms.Left.l1 + arms.Left.l2) * CP.reachFwd;
+  const tgt = {} as Record<Side, THREE.Vector3>;
+  for (const [sd, sx] of SIDES) {
+    const S = rig.pos(arms[sd].arm.name);
+    const h = S.y - 6;
+    tgt[sd] = new THREE.Vector3(S.x + sx * 4, 6, S.z + Math.sqrt(Math.max(L * L - h * h, 1)));
+  }
+  const palms = new PalmDown(rig, arms, tgt, ["Left", "Right"], 0);
+  const frame = (t: number) => {
+    const ts = t * CP.dur;
+    const u = ts < CP.tIn ? smoothstep(ts / CP.tIn) : ts > CP.dur - CP.tOut ? smoothstep((CP.dur - ts) / CP.tOut) : 1;
+    const hold = CP.dur - CP.tIn - CP.tOut;
+    const b = ts >= CP.tIn && ts <= CP.dur - CP.tOut ? breathe(((ts - CP.tIn) / hold) * 4) : 0;
+    set(P1 * u, u, u, b);
+    if (u >= 1) {
+      palms.place();
+      return;
+    }
+    // tay đi từ mặt đùi lên trước rồi xuống sàn (vồng lên trên đường thẳng để không quét qua đùi / gối)
+    for (const [sd, sx] of SIDES) {
+      const w = onThigh[sd].clone().lerp(palms.target[sd], u).add(new THREE.Vector3(0, 14 * Math.sin(Math.PI * u), 0));
+      const S = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], w, S.clone().add(new THREE.Vector3(sx * 15, 10, -10)));
+      orientHand(rig, sd, new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)); // ngón chĩa ngang: không chúi xuống sàn khi đáp
+    }
+  };
+  return { clip: record(rig, "guided_child_pose", CP.dur, frame), prop: null };
+};
+
+/** Khởi động 5 — Kiễng gót & xoay cổ chân (bước 40 s, HAI clip đổi ở giây 20 — clip 40 s chỉ có 48 khung khoá, quá thưa
+ *  cho nhịp nhón 2 s):
+ *  - guided_ankle_raise (2 s, lặp 10 lần trong 0–20 s): nhón hai gót 1 giây rồi hạ êm (nhịp như calf_raise: mũi bàn chân
+ *    cố định).
+ *  - guided_ankle_circle (20 s, chạy một lần trong 20–40 s): nhấc nhẹ chân phải (háng, gối gập) xoay tròn cổ chân 2 vòng,
+ *    hạ; rồi chân trái. Xấp xỉ: xoay cổ chân = gập / duỗi (trục X) + nghiêng trong / ngoài (trục Z) lệch pha; không dồn
+ *    trọng tâm sang chân trụ. */
+const AR = { raise: 28, lift: 22, liftKnee: 45, circle: 15, circles: 2 };
+const guidedAnkleRaise: Builder = (rig) => {
+  rig.apply(zeroPose());
+  const ballL0 = rig.pos(BONE.lToe);
+  const ballR0 = rig.pos(BONE.rToe);
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const frame = (t: number) => {
+    const a = AR.raise * phased(t, 0.35, 0.5, 0.85);
+    pose.angles = { [BONE.lFoot]: a, [BONE.rFoot]: a, [BONE.lToe]: -a, [BONE.rToe]: -a };
+    pose.offset.set(0, 0, 0);
+    rig.apply(pose);
+    pose.offset = ballL0.clone().sub(rig.pos(BONE.lToe)).add(ballR0.clone().sub(rig.pos(BONE.rToe))).multiplyScalar(0.5);
+    rig.apply(pose);
+    armsOut(rig, 6);
+  };
+  return { clip: record(rig, "guided_ankle_raise", 2, frame), prop: null };
+};
+const guidedAnkleCircle: Builder = (rig) => {
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const frame = (t: number) => {
+    const ts = t * 20;
+    const s = ts < 10 ? "R" : "L";
+    const tl = ts % 10;
+    const lu = tl < 1 ? smoothstep(tl) : tl > 9 ? smoothstep(10 - tl) : 1; // nhấc / hạ chân 1 s
+    const c = tl > 1.5 && tl < 8.5 ? smoothstep(Math.min(1, (tl - 1.5) / 0.5, (8.5 - tl) / 0.5)) : 0; // biên độ vào / ra mượt
+    const ph = ((tl - 1.5) / 7) * AR.circles * 2 * Math.PI;
+    // mũi chân hếch nhẹ (−8°) khi nhấc / hạ để không chạm sàn trước gót
+    pose.angles = { [LEG[s].up]: -AR.lift * lu, [LEG[s].knee]: AR.liftKnee * lu, [LEG[s].foot]: -8 * lu * (1 - c) + AR.circle * c * Math.sin(ph) };
+    rig.apply(pose);
+    rig.rotateAxis(LEG[s].foot, new THREE.Vector3(0, 0, 1), (s === "R" ? -1 : 1) * AR.circle * c * Math.cos(ph));
+    armsOut(rig, 6);
+  };
+  return { clip: record(rig, "guided_ankle_circle", 20, frame), prop: null };
+};
+
+/** Khởi động 1 — Xoay cổ nửa vòng trước (hình chữ U, 6 s một lượt trái → phải → trái, lặp 5 lượt trong 30 s): cằm cúi về
+ *  ngực ở giữa, lăn đầu sang vai trái rồi vai phải; không ngửa cổ ra sau. Vai giữ yên, tay buông. */
+const NR = { dur: 6, side: 32, flex: 12, sideFlex: 6, neckShare: 0.6 }; // flex 24 / 18 / 14 → cằm lún vào ngực 0,9 / 0,7 / 0,53 cm
+const guidedNeckRoll: Builder = (rig) => {
+  const X = new THREE.Vector3(1, 0, 0);
+  const Z = new THREE.Vector3(0, 0, 1);
+  const frame = (t: number) => {
+    const sw = Math.sin(2 * Math.PI * t); // −1 vai phải … +1 vai trái
+    const lat = NR.side * sw; // + = về vai trái (đỉnh đầu sang +x)
+    const flex = NR.sideFlex + (NR.flex - NR.sideFlex) * (1 - sw * sw); // giữa: cúi sâu nhất
+    rig.apply(zeroPose());
+    armsOut(rig, 6);
+    for (const [b, share] of [[BONE.neck, NR.neckShare], ["mixamorigHead", 1 - NR.neckShare]] as const) {
+      rig.rotateAxis(b, X, flex * share);
+      rig.rotateAxis(b, Z, -lat * share);
+    }
+  };
+  return { clip: record(rig, "guided_neck_roll", NR.dur, frame), prop: null };
+};
+
+/** Khởi động 2 — Xoay vai mở lồng ngực, đầu ngón tay đặt lên mỏm vai (5 s một vòng, lặp 3 vòng / 15 s; hai clip chiều
+ *  thuận / ngược đổi ở giây 15 — 15 chia hết cho 5 nên lúc đổi, clip 1 ở đúng khung đầu = điểm xuất phát clip 2).
+ *  Khuỷu chạy trên mặt cầu quanh khớp vai (bán kính = cánh tay), qua 4 điểm: hạ bên sườn → nâng lên trước (khuỷu
+ *  trước ngực ngang vai, ngang cằm/ngực — không khép sát hơn: cánh tay chéo vào ngực bị ép vào thân) → lên cao (chếch ra ngoài, cẳng tay không sát tai) → kéo ra sau (mở ngực, bả vai
+ *  khép SR.retract°) → hạ. Bàn tay (ngón duỗi phẳng) chĩa về mỏm vai; khuỷu gập trong [SR.flexMin, SR.flexMax] (gập hết
+ *  làm cẳng tay / bàn tay xuyên cánh tay): mỗi khung chia đôi góc gập để đầu ngón cách mỏm vai SR.gap, ngoài khoảng thì
+ *  kẹp góc → bàn tay lơ lửng xa hơn. Cẳng tay gập về phía mỏm vai. Không quét tham số nặng. */
+const SR = {
+  // nới sau 4 lần chỉnh (ưu tiên không xuyên): gập 120–140° + khe 1 cm → bàn tay / cẳng tay đè vào cánh tay 3,6–3,8 cm
+  dur: 5, gap: 2.0, retract: 8, flexMin: 110, flexMax: 128, outBias: 8,
+  // hướng cánh tay (từ khớp vai tới khuỷu) ở 4 điểm, x tính về phía ngoài vai (nhân sx)
+  down: [0.58, -0.81, 0.0], front: [-0.1, 0.22, 0.97], up: [0.45, 0.88, 0.15], back: [0.72, 0.15, -0.68],
+};
+const guidedShoulderRoll = (dir: 1 | -1): Builder => (rig) => {
+  const arms = armBones(rig);
+  const Y = new THREE.Vector3(0, 1, 0);
+  rig.apply(zeroPose());
+  // mỏm vai: đỉnh da cao nhất của vùng vai (Shoulder / Arm) gần khớp vai, ghi trong hệ xương đòn (đi theo khi khép vai)
+  const acro = {} as Record<Side, { bone: THREE.Object3D; local: THREE.Vector3 }>;
+  const handLen = {} as Record<Side, number>;
+  for (const [sd] of SIDES) {
+    const S = rig.pos(arms[sd].arm.name);
+    const sk = new SkinProbe(rig.root, (n) => n === `mixamorig${sd}Shoulder` || n === `mixamorig${sd}Arm`);
+    const top = sk.maxNear(Y, S.clone().add(new THREE.Vector3(0, 4, 0)), 7);
+    const bone = rig.bone(`mixamorig${sd}Shoulder`);
+    bone.updateWorldMatrix(true, false);
+    acro[sd] = { bone, local: bone.worldToLocal(new THREE.Vector3(S.x, top, S.z)) };
+    // chiều dài bàn tay khi duỗi ngón: cổ tay → đầu ngón giữa (+ 1 cm da đầu ngón)
+    flattenFingers(rig, sd);
+    handLen[sd] = rig.pos(`mixamorig${sd}Hand`).distanceTo(rig.pos(`mixamorig${sd}HandMiddle4`)) + 1;
+  }
+  const v3 = (a: number[], sx: number) => new THREE.Vector3(a[0] * sx, a[1], a[2]);
+  const frame = (t: number) => {
+    const ph = 2 * Math.PI * t * dir; // dir = 1: hạ → trước → cao → sau → hạ
+    const c = Math.cos(ph);
+    const sn = Math.sin(ph);
+    const back = Math.max(0, -sn); // 0 → 1 ở pha ra sau
+    rig.apply(zeroPose());
+    for (const [sd, sx] of SIDES) rig.rotateAxis(`mixamorig${sd}Shoulder`, Y, sx * SR.retract * back); // khép bả vai
+    for (const [sd, sx] of SIDES) {
+      const P = [SR.down, SR.front, SR.up, SR.back].map((d) => v3(d, sx));
+      const A = P[0].clone().add(P[1]).add(P[2]).add(P[3]).multiplyScalar(0.25);
+      const B = P[0].clone().sub(P[2]).multiplyScalar(0.5);
+      const C = P[1].clone().sub(P[3]).multiplyScalar(0.5);
+      const d = A.add(B.multiplyScalar(c)).add(C.multiplyScalar(sn)).normalize(); // ph đã mang chiều dir
+      const a = arms[sd];
+      const S = rig.pos(a.arm.name);
+      const E = S.clone().addScaledVector(d, a.l1);
+      aim(a.arm, a.fore, E);
+      // cẳng tay gập trong mặt phẳng (khuỷu → vai, khuỷu → mỏm vai); góc gập chia đôi để đầu ngón cách mỏm vai SR.gap
+      acro[sd].bone.updateWorldMatrix(true, false);
+      const ac = acro[sd].bone.localToWorld(acro[sd].local.clone());
+      const u = S.clone().sub(E).normalize();
+      // hướng gập: phần vuông góc trục khuỷu → vai của (mỏm vai − khuỷu) + thiên hướng ra ngoài (x = sx·SR.outBias):
+      // thiếu thiên hướng thì ở pha lên cao cẳng tay gập vào trong, bàn tay qua đầu. (x không bao giờ song song trục vì
+      // cánh tay không dang ngang hẳn → hướng gập liên tục, không đổi chiều)
+      let v = ac.clone().sub(E).add(new THREE.Vector3(sx * SR.outBias, 0, 0));
+      v.addScaledVector(u, -v.dot(u));
+      if (v.lengthSq() < 1e-6) v = new THREE.Vector3(sx, 0, 0).addScaledVector(u, -u.x * sx);
+      v.normalize();
+      const wristAt = (flex: number) => {
+        const al = THREE.MathUtils.degToRad(180 - flex); // góc trong ở khuỷu
+        return E.clone().addScaledVector(u, a.l2 * Math.cos(al)).addScaledVector(v, a.l2 * Math.sin(al));
+      };
+      const need = (flex: number) => wristAt(flex).distanceTo(ac) - (handLen[sd] + SR.gap); // > 0: còn xa → gập thêm
+      let lo = SR.flexMin;
+      let hi = SR.flexMax;
+      if (need(lo) <= 0) hi = lo;
+      else if (need(hi) >= 0) lo = hi;
+      else
+        for (let i = 0; i < 20; i++) {
+          const m = (lo + hi) / 2;
+          if (need(m) > 0) lo = m;
+          else hi = m;
+        }
+      const W = wristAt((lo + hi) / 2);
+      aim(a.fore, a.hand, W);
+      const f = ac.clone().sub(W).normalize();
+      orientHand(rig, sd, f, new THREE.Vector3(0, -1, 0).sub(f.clone().multiplyScalar(-f.y)).normalize());
+      flattenFingers(rig, sd);
+    }
+  };
+  return { clip: record(rig, dir > 0 ? "guided_shoulder_roll_a" : "guided_shoulder_roll_b", SR.dur, frame), prop: null };
+};
+
+/** Khởi động 3 — Xoay hông vòng tròn, tay chống hông (3 s một vòng, lặp 5 vòng / 15 s; hai clip chiều kim đồng hồ /
+ *  ngược nhìn từ trên xuống, đổi ở giây 15).
+ *  - Đứng: cổ chân cách nhau 2·HC.stance cm (≈ bề rộng vai), mũi chân hướng thẳng trước; bàn chân cố định suốt clip
+ *    (IK hai đoạn bằng `reach` đưa cổ chân về chỗ, hướng bàn chân giữ nguyên). Hông hạ HC.drop (tự tính để chân với tới
+ *    bàn chân ở mọi điểm của vòng) → gối hơi chùng.
+ *  - Khung chậu dịch theo vòng tròn ngang bán kính HC.r cm; cột sống nghiêng bù HC.comp phần để vai, đầu tương đối yên.
+ *  - Tay chống hông: lòng bàn tay áp hai bên eo (khe HC.gap đo trên da), bốn ngón chĩa trước – xuống, ngón cái xoay ra
+ *    sau, khuỷu chĩa ra hai bên; bàn tay gắn theo xương Hips (đi theo hông, không trượt). */
+// gap: khe giữa điểm trong cùng của bàn tay và da eo. Ngón cái xoay ra sau nên gap 0 không xuyên; lòng bàn tay (phẳng) vẫn
+// cách eo (cong) ~2 cm. stance 20 → cổ chân cách nhau 40 cm (khớp vai 30, da vai ~44).
+const HC = { dur: 3, r: 13, stance: 20, comp: 0.6, gap: 0, reach: 0.985, elbowOut: 34 };
+const guidedHipCircle = (dir: 1 | -1): Builder => (rig) => {
+  const arms = armBones(rig);
+  const X = new THREE.Vector3(1, 0, 0);
+  const Y = new THREE.Vector3(0, 1, 0);
+  const Z = new THREE.Vector3(0, 0, 1);
+  rig.apply(zeroPose());
+  // chân: cổ chân đặt ở ±HC.stance, bàn chân xoay cho mũi chân hướng trước (giữ nguyên độ cao / chiều trước – sau)
+  const legs = (["L", "R"] as const).map((s) => {
+    const up = rig.bone(LEG[s].up);
+    const kn = rig.bone(LEG[s].knee);
+    const ft = rig.bone(LEG[s].foot);
+    const sx = s === "L" ? 1 : -1;
+    const ankle0 = rig.pos(ft.name);
+    const toe = rig.pos(s === "L" ? BONE.lToe : BONE.rToe);
+    const yaw = -Math.atan2(toe.x - ankle0.x, toe.z - ankle0.z); // xoay quanh Y để mũi chân hướng +Z
+    const q = new THREE.Quaternion().setFromAxisAngle(Y, yaw).multiply(ft.getWorldQuaternion(new THREE.Quaternion()));
+    const a = { arm: up, fore: kn, hand: ft, l1: rig.pos(up.name).distanceTo(rig.pos(kn.name)), l2: rig.pos(kn.name).distanceTo(ankle0) };
+    return { s, sx, a, ankle: ankle0.clone().setX(sx * HC.stance), q, hip0: rig.pos(up.name) };
+  });
+  // hạ hông vừa đủ để khớp háng → cổ chân ≤ reach × chiều dài chân ở mọi điểm của vòng (giải trực tiếp, không quét)
+  let drop = 0;
+  for (let k = 0; k < 16; k++) {
+    const ph = (k / 16) * 2 * Math.PI;
+    const off = new THREE.Vector3(HC.r * Math.sin(ph), 0, HC.r * Math.cos(ph)); // cùng vòng với frame (tâm = tư thế gốc)
+    for (const g of legs) {
+      const h = g.hip0.clone().add(off);
+      const L = (g.a.l1 + g.a.l2) * HC.reach;
+      const dxz = Math.hypot(h.x - g.ankle.x, h.z - g.ankle.z);
+      const need = h.y - g.ankle.y - Math.sqrt(Math.max(L * L - dxz * dxz, 0));
+      drop = Math.max(drop, need);
+    }
+  }
+  // tay chống hông: điểm da eo hai bên (cao hơn khớp háng 10 cm)
+  const hips = rig.bone(BONE.hips);
+  const torso = new SkinProbe(rig.root, (n) => /mixamorig(Hips|Spine|Spine1)$/.test(n));
+  const handProbe = { Left: new SkinProbe(rig.root, (n) => /^mixamorigLeftHand/.test(n)), Right: new SkinProbe(rig.root, (n) => /^mixamorigRightHand/.test(n)) };
+  const waistY = rig.pos(LEG.L.up).y + 10;
+  const waistZ = rig.pos(BONE.hips).z;
+  const fingers = new THREE.Vector3(0, -0.45, 1).normalize();
+  /** Ngón cái xoay ra sau – xuống (thẳng hàng hai đốt ngoài theo hướng `to`). */
+  const thumbBack = (sd: Side) => {
+    const P = (n: string) => rig.pos(`mixamorig${sd}${n}`);
+    const to = new THREE.Vector3(0, -0.5, -1).normalize();
+    const cur = P("HandThumb2").sub(P("HandThumb1")).normalize();
+    const axis = new THREE.Vector3().crossVectors(cur, to);
+    if (axis.lengthSq() > 1e-8) rig.rotateAxis(`mixamorig${sd}HandThumb1`, axis, THREE.MathUtils.radToDeg(cur.angleTo(to)));
+  };
+  const placeHands = (w: Record<Side, THREE.Vector3>) => {
+    for (const [sd, sx] of SIDES) {
+      const S = rig.pos(arms[sd].arm.name);
+      reach(rig, arms[sd], w[sd], S.clone().add(new THREE.Vector3(sx * HC.elbowOut, -12, -12)));
+      orientHand(rig, sd, fingers, new THREE.Vector3(-sx, 0, 0));
+      flattenFingers(rig, sd);
+      thumbBack(sd);
+    }
+  };
+  const wrist = {} as Record<Side, THREE.Vector3>;
+  for (const [sd, sx] of SIDES) {
+    const edge = torso.maxNear(new THREE.Vector3(sx, 0, 0), new THREE.Vector3(sx * 15, waistY, waistZ), 6);
+    wrist[sd] = new THREE.Vector3(sx * (edge + 2), waistY, waistZ).addScaledVector(fingers, -4.7);
+  }
+  for (let it = 0; it < 5; it++) {
+    placeHands(wrist);
+    for (const [sd, sx] of SIDES) {
+      const inner = sx > 0 ? handProbe.Left.min(X) : -handProbe.Right.max(X);
+      const edge = torso.maxNear(new THREE.Vector3(sx, 0, 0), new THREE.Vector3(sx * inner, waistY, waistZ), 8);
+      wrist[sd].x += sx * (edge + HC.gap - inner);
+    }
+  }
+  hips.updateWorldMatrix(true, false);
+  const local = { Left: hips.worldToLocal(wrist.Left.clone()), Right: hips.worldToLocal(wrist.Right.clone()) };
+  const pose: Pose = { pitch: 0, offset: new THREE.Vector3(), angles: {} };
+  const trunk = rig.pos(BONE.neck).distanceTo(rig.pos(BONE.hips));
+  const frame = (t: number) => {
+    // (x, z) = r·(sin, cos): góc tăng là quay dương quanh +Y = NGƯỢC chiều kim đồng hồ nhìn từ trên xuống → dir = 1 (chiều
+    // kim đồng hồ) dùng góc giảm
+    const ph = -2 * Math.PI * t * dir;
+    const ox = HC.r * Math.sin(ph);
+    const oz = HC.r * Math.cos(ph);
+    pose.offset.set(ox, -drop, oz);
+    pose.angles = {};
+    rig.apply(pose);
+    // cột sống nghiêng bù (chia đều 3 đốt) để vai / đầu ít dịch theo hông
+    const side = THREE.MathUtils.radToDeg(Math.atan2(ox, trunk)) * HC.comp;
+    const fwd = THREE.MathUtils.radToDeg(Math.atan2(oz, trunk)) * HC.comp;
+    for (const b of [BONE.spine, BONE.spine1, BONE.spine2]) {
+      rig.rotateAxis(b, Z, side / 3); // hông sang +x → thân nghiêng về −x (quanh +Z: đỉnh sang −x)
+      rig.rotateAxis(b, X, -fwd / 3); // hông ra trước → thân ngả ra sau
+    }
+    for (const g of legs) {
+      const knee = rig.pos(g.a.fore.name);
+      reach(rig, g.a, g.ankle, knee.clone().add(new THREE.Vector3(g.sx * 6, 0, 30)));
+      const f = g.a.hand;
+      f.quaternion.copy(f.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(g.q));
+      f.updateMatrixWorld(true);
+    }
+    hips.updateWorldMatrix(true, false);
+    placeHands({ Left: hips.localToWorld(local.Left.clone()), Right: hips.localToWorld(local.Right.clone()) });
+  };
+  return { clip: record(rig, dir > 0 ? "guided_hip_circle_cw" : "guided_hip_circle_ccw", HC.dur, frame), prop: null };
+};
+
 const MOVES: Record<MoveId, Builder> = {
   db_curl: dbCurl,
   band_row: bandRow,
@@ -2542,6 +2961,15 @@ const MOVES: Record<MoveId, Builder> = {
   guided_overhead_reach: guidedOverheadReach,
   guided_neck_tilt_r: guidedNeckTilt("R"),
   guided_neck_tilt_l: guidedNeckTilt("L"),
+  guided_knee_bend: guidedKneeBend,
+  guided_child_pose: guidedChildPose,
+  guided_ankle_raise: guidedAnkleRaise,
+  guided_ankle_circle: guidedAnkleCircle,
+  guided_neck_roll: guidedNeckRoll,
+  guided_shoulder_roll_a: guidedShoulderRoll(1),
+  guided_shoulder_roll_b: guidedShoulderRoll(-1),
+  guided_hip_circle_cw: guidedHipCircle(1),
+  guided_hip_circle_ccw: guidedHipCircle(-1),
 };
 
 export const MOVE_IDS = Object.keys(MOVES) as MoveId[];

@@ -43,7 +43,20 @@ export type MoveId =
   | "dip"
   | GuidedMoveId;
 /** Động tác của bài hướng dẫn từng bước (trang Tập luyện) — KHÔNG có trong EXERCISE_3D, chỉ dùng qua GUIDED_STEP_3D. */
-export type GuidedMoveId = "guided_cat_cow" | "guided_overhead_reach" | "guided_neck_tilt_r" | "guided_neck_tilt_l";
+export type GuidedMoveId =
+  | "guided_cat_cow"
+  | "guided_overhead_reach"
+  | "guided_neck_tilt_r"
+  | "guided_neck_tilt_l"
+  | "guided_knee_bend"
+  | "guided_child_pose"
+  | "guided_ankle_raise"
+  | "guided_ankle_circle"
+  | "guided_neck_roll"
+  | "guided_shoulder_roll_a"
+  | "guided_shoulder_roll_b"
+  | "guided_hip_circle_cw"
+  | "guided_hip_circle_ccw";
 export type ProceduralId = BasicProceduralId | MoveId;
 export type PropKind = "chair" | "goblet" | "band";
 
@@ -189,6 +202,17 @@ export const GUIDED_STEP_3D: Readonly<Record<string, Guided3DEntry>> = {
   neck_tilt: { enabled: true, clips: ["guided_neck_tilt_r", "guided_neck_tilt_l"], switchAtSec: 15, framing: "standing" },
   overhead_reach: { enabled: true, clips: ["guided_overhead_reach"], framing: "standing" },
   cat_cow: { enabled: true, clips: ["guided_cat_cow"], framing: "floor" },
+  // Bật theo quyết định của người dùng sau khi xem bằng mắt; có lún nhẹ bắp chân-đùi do giới hạn skinning: bắp chân lún
+  // vào đùi 3,4–3,7 cm (đo có dấu theo pháp tuyến da đùi; lõi con nhộng: 1,6–1,7). Cùng phép đo cho Mèo – Bò (gối 90°)
+  // 2,7–2,8 và seated_leg_curl 3,1 → da khoeo móp khi gập gối, sâu hơn ~0,5 cm. Các số khác đạt (trán cách sàn 1,5; da
+  // thấp nhất 0,04; gối không trượt khi giữ).
+  child_pose: { enabled: true, clips: ["guided_child_pose"], framing: "floor" },
+  // Khởi động khớp cơ bản toàn thân (đợt 2 + 3)
+  neck_roll: { enabled: true, clips: ["guided_neck_roll"], framing: "standing" },
+  shoulder_roll: { enabled: true, clips: ["guided_shoulder_roll_a", "guided_shoulder_roll_b"], switchAtSec: 15, framing: "standing" },
+  hip_circle: { enabled: true, clips: ["guided_hip_circle_cw", "guided_hip_circle_ccw"], switchAtSec: 15, framing: "standing" },
+  knee_bend: { enabled: true, clips: ["guided_knee_bend"], framing: "standing" },
+  ankle_raise: { enabled: true, clips: ["guided_ankle_raise", "guided_ankle_circle"], switchAtSec: 20, framing: "standing" },
 };
 
 /** Mục 3D đang bật của bước, hoặc null (không có hoặc đã tắt). */
