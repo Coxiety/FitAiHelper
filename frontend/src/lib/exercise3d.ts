@@ -40,7 +40,10 @@ export type MoveId =
   | "bench_dip"
   | "band_pullup_row"
   | "pull_up"
-  | "dip";
+  | "dip"
+  | GuidedMoveId;
+/** Động tác của bài hướng dẫn từng bước (trang Tập luyện) — KHÔNG có trong EXERCISE_3D, chỉ dùng qua GUIDED_STEP_3D. */
+export type GuidedMoveId = "guided_cat_cow" | "guided_overhead_reach" | "guided_neck_tilt_r" | "guided_neck_tilt_l";
 export type ProceduralId = BasicProceduralId | MoveId;
 export type PropKind = "chair" | "goblet" | "band";
 
@@ -167,4 +170,30 @@ export function exercise3dEntry(exerciseId: string): Exercise3DEntry | null {
   const entry = EXERCISE_3D[exerciseId];
   if (entry.kind === "procedural" && !entry.enabled) return null;
   return entry;
+}
+
+/** Mô hình 3D cho một bước của bài hướng dẫn từng bước (GuidedStep3D trong trình phát bài khởi động / giãn cơ).
+ *  - `clips`: 1 clip, hoặc 2 clip đổi ở giây `switchAtSec` của đồng hồ bước (đổi bên trái/phải, đổi chiều xoay).
+ *  - `framing`: góc máy (đứng / tư thế trên sàn).
+ *  - `enabled: false` → bước đó dùng lại hình người que (PoseIllustration), không phải sửa chỗ khác. */
+export interface Guided3DEntry {
+  enabled: boolean;
+  clips: readonly [GuidedMoveId] | readonly [GuidedMoveId, GuidedMoveId];
+  switchAtSec?: number;
+  framing: "standing" | "floor";
+}
+
+/** Khoá = `pose` của bước (frontend/src/data/guidedRoutines.ts). Bước không có trong bảng → người que. */
+export const GUIDED_STEP_3D: Readonly<Record<string, Guided3DEntry>> = {
+  // Giãn cơ cổ – vai – lưng (đợt 1)
+  neck_tilt: { enabled: true, clips: ["guided_neck_tilt_r", "guided_neck_tilt_l"], switchAtSec: 15, framing: "standing" },
+  overhead_reach: { enabled: true, clips: ["guided_overhead_reach"], framing: "standing" },
+  cat_cow: { enabled: true, clips: ["guided_cat_cow"], framing: "floor" },
+};
+
+/** Mục 3D đang bật của bước, hoặc null (không có hoặc đã tắt). */
+export function guided3dEntry(pose: string): Guided3DEntry | null {
+  if (!Object.prototype.hasOwnProperty.call(GUIDED_STEP_3D, pose)) return null;
+  const entry = GUIDED_STEP_3D[pose];
+  return entry.enabled ? entry : null;
 }
