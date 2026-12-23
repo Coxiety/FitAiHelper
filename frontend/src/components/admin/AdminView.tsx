@@ -11,11 +11,13 @@ import { AdminConversationsTab } from "@/components/admin/AdminConversationsTab"
 import { AdminDocumentsTab } from "@/components/admin/AdminDocumentsTab";
 import { AdminFoodsTab } from "@/components/admin/AdminFoodsTab";
 import { AdminOverviewTab } from "@/components/admin/AdminOverviewTab";
+import { AdminUsersTab } from "@/components/admin/AdminUsersTab";
 
-type Tab = "overview" | "foods" | "documents" | "conversations";
+type Tab = "overview" | "users" | "foods" | "documents" | "conversations";
 
 const TABS: { key: Tab; label: string; ready: boolean }[] = [
   { key: "overview", label: "Tổng quan", ready: true },
+  { key: "users", label: "Người dùng", ready: true },
   { key: "foods", label: "Thực phẩm", ready: true },
   { key: "documents", label: "Tài liệu", ready: true },
   { key: "conversations", label: "Hội thoại", ready: true },
@@ -92,6 +94,8 @@ export function AdminView() {
 
         {tab === "overview" ? (
           <AdminOverviewTab onUnauthorized={toLogin} onForbidden={toHome} />
+        ) : tab === "users" ? (
+          <AdminUsersTab onUnauthorized={toLogin} onForbidden={toHome} />
         ) : tab === "foods" ? (
           <AdminFoodsTab onUnauthorized={toLogin} onForbidden={toHome} />
         ) : tab === "documents" ? (
