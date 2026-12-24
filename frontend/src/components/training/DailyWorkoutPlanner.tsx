@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
+  Box,
   CheckCircle2,
   Dumbbell,
   Minus,
@@ -29,6 +31,13 @@ import {
 } from "@/lib/training-extras";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { exercise3dEntry, type Exercise3DEntry } from "@/lib/exercise3d";
+
+// Viewer 3D (gói three) chỉ nạp ở client, khi người dùng mở modal → không làm nặng bundle ban đầu của trang
+const Exercise3DViewer = dynamic(() => import("@/components/training/Exercise3DViewer"), {
+  ssr: false,
+  loading: () => null,
+});
 
 /** Link "Xem hướng dẫn" mở YouTube ở tab mới (video riêng hoặc link tìm kiếm do server tạo). */
 function VideoGuideLink({ url, name }: { url: string; name: string }) {
@@ -44,6 +53,42 @@ function VideoGuideLink({ url, name }: { url: string; name: string }) {
       <PlayCircle aria-hidden className="h-3.5 w-3.5" />
       Xem hướng dẫn
     </a>
+  );
+}
+
+interface Viewing3D {
+  name: string;
+  entry: Exercise3DEntry;
+}
+
+/** "Xem hướng dẫn" (YouTube) + "Xem mô hình 3D" (chỉ bài có mô hình trong EXERCISE_3D và không bị tắt), cạnh nhau. */
+function ExerciseGuideLinks({
+  id,
+  name,
+  videoUrl,
+  onOpen3D,
+}: {
+  id: string;
+  name: string;
+  videoUrl: string;
+  onOpen3D: (v: Viewing3D) => void;
+}) {
+  const entry = exercise3dEntry(id);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <VideoGuideLink url={videoUrl} name={name} />
+      {entry && (
+        <button
+          type="button"
+          onClick={() => onOpen3D({ name, entry })}
+          aria-label={`Xem mô hình 3D động tác ${name}`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-800 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-brand-600 rounded"
+        >
+          <Box aria-hidden className="h-3.5 w-3.5" />
+          Xem mô hình 3D
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -94,6 +139,8 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
   const [catalogTrack, setCatalogTrack] = useState<"all" | "calisthenics" | "weights">("all");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [viewing3D, setViewing3D] = useState<Viewing3D | null>(null);
+  const close3D = useCallback(() => setViewing3D(null), []);
   const [completedSummary, setCompletedSummary] = useState<{
     log: WorkoutLogItem;
     exerciseCount: number;
@@ -414,7 +461,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                             {Math.max(2, Math.round(sets * (exercise.est_min_per_set || 2.5)))} phút
                           </p>
                           <p className="text-xs text-ink/80">{exercise.notes}</p>
-                          <VideoGuideLink url={exercise.video_url} name={exercise.name} />
+                          <ExerciseGuideLinks id={exercise.id} name={exercise.name} videoUrl={exercise.video_url} onOpen3D={setViewing3D} />
                         </div>
 
                         {/* Set Stepper + Remove */}
@@ -601,7 +648,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                       </div>
                     </button>
                     <div className="px-3 pb-2.5">
-                      <VideoGuideLink url={ex.video_url} name={ex.name} />
+                      <ExerciseGuideLinks id={ex.id} name={ex.name} videoUrl={ex.video_url} onOpen3D={setViewing3D} />
                     </div>
                     </div>
                   );
@@ -611,6 +658,9 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
           ) : null}
         </>
       ) : null}
+      {viewing3D && (
+        <Exercise3DViewer exerciseName={viewing3D.name} entry={viewing3D.entry} onClose={close3D} />
+      )}
     </section>
   );
 }

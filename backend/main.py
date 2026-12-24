@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from core.config import settings
 from core.log_filters import install_access_log_filter
-from api.routers import admin_conversations, admin_documents, admin_foods, auth, body_metrics, chat, foods, meals, progress, training, users
+from api.routers import admin_conversations, admin_documents, admin_foods, admin_stats, admin_users, auth, body_metrics, chat, foods, meals, progress, training, users
 from api.routers.profile import router as profile_router
 
 # Access log không ghi query string (có thể chứa từ khoá tìm thực phẩm của người dùng)
@@ -39,6 +39,8 @@ app.include_router(training.router, prefix=settings.API_V1_STR)
 app.include_router(admin_foods.router, prefix=settings.API_V1_STR)
 app.include_router(admin_documents.router, prefix=settings.API_V1_STR)
 app.include_router(admin_conversations.router, prefix=settings.API_V1_STR)
+app.include_router(admin_stats.router, prefix=settings.API_V1_STR)
+app.include_router(admin_users.router, prefix=settings.API_V1_STR)
 
 ADMIN_PREFIX = f"{settings.API_V1_STR}/admin/"
 

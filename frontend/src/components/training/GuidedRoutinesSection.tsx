@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -15,8 +16,14 @@ import {
 import { Button } from "@/components/ui/Button";
 import { PoseIllustration } from "@/components/training/GuidedPoseIllustration";
 import { GUIDED_ROUTINES, type GuidedRoutine } from "@/data/guidedRoutines";
+import { guided3dEntry } from "@/lib/exercise3d";
+import { preloadGuided3D, scheduleGuided3DPreload } from "@/lib/guided3dPreload";
+import type { Guided3DStatus } from "@/components/training/GuidedStep3D";
 import { friendlyTrainingError, trainingExtrasApi } from "@/lib/training-extras";
 import { cn } from "@/lib/utils";
+
+/** Khung 3D của bước (three + FBX) chỉ nạp khi bài có bước dùng 3D; three không vào bundle ban đầu của trang. */
+const GuidedStep3D = dynamic(() => import("@/components/training/GuidedStep3D"), { ssr: false, loading: () => null });
 
 interface GuidedRoutinesSectionProps {
   onWorkoutLogged: () => void;
@@ -27,6 +34,8 @@ interface GuidedRoutinesSectionProps {
 export function GuidedRoutinesSection({ onWorkoutLogged, onUnauthorized }: GuidedRoutinesSectionProps) {
   const [selectedId, setSelectedId] = useState<string>(GUIDED_ROUTINES[0].id);
   const routine = GUIDED_ROUTINES.find((r) => r.id === selectedId) ?? GUIDED_ROUTINES[0];
+  // Tải trước khung 3D (chunk three + file nhân vật) khi trang đã rảnh — không chặn hiển thị; huỷ nếu rời trang trước
+  useEffect(() => scheduleGuided3DPreload(), []);
 
   return (
     <section
@@ -56,11 +65,16 @@ export function GuidedRoutinesSection({ onWorkoutLogged, onUnauthorized }: Guide
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {GUIDED_ROUTINES.map((item) => {
           const active = item.id === routine.id;
+          // bài có bước 3D: rê chuột / chạm / focus vào thẻ → tải trước ngay (không chờ lúc rảnh)
+          const warm3d = (item.steps ?? []).some((st) => guided3dEntry(st.pose) !== null) ? preloadGuided3D : undefined;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => setSelectedId(item.id)}
+              onPointerEnter={warm3d}
+              onTouchStart={warm3d}
+              onFocus={warm3d}
               aria-pressed={active}
               className={cn(
                 "flex flex-col items-start rounded-2xl border p-3.5 text-left transition cursor-pointer",
@@ -106,6 +120,29 @@ export function GuidedRoutinesSection({ onWorkoutLogged, onUnauthorized }: Guide
         />
       )}
     </section>
+  );
+}
+
+const DEFAULT_SOURCE_NOTE = "Số chu kỳ là lựa chọn của nhóm trong khoảng tài liệu khuyến nghị.";
+
+/** Dòng "Nguồn" (chữ nhỏ, màu nhạt, mỗi nguồn là link mở tab mới) + ghi chú riêng của bài; bài không có nguồn → không hiện. */
+function RoutineSources({ routine, className }: { routine: GuidedRoutine; className?: string }) {
+  if (!routine.sources || routine.sources.length === 0) return null;
+  return (
+    <div className={cn("text-[11px] leading-snug text-muted", className)}>
+      <p>
+        Nguồn:{" "}
+        {routine.sources.map((s, i) => (
+          <span key={s.url}>
+            {i > 0 && ", "}
+            <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-ink">
+              {s.label}
+            </a>
+          </span>
+        ))}
+      </p>
+      <p>{routine.sourceNote ?? DEFAULT_SOURCE_NOTE}</p>
+    </div>
   );
 }
 
@@ -314,6 +351,7 @@ function BreathingPlayer({
             <p className="mt-2 text-xs text-muted">
               <strong className="text-ink">Lợi ích:</strong> {routine.benefit}
             </p>
+            <RoutineSources routine={routine} className="mt-1.5" />
           </div>
         </div>
 
@@ -368,6 +406,12 @@ function StepMobilityPlayer({
   };
 
   const pct = step ? Math.round(((step.durationSec - secondsLeft) / Math.max(step.durationSec, 1)) * 100) : 0;
+  // 3D: khung gắn cho cả bài nếu có ít nhất một bước có mục bật (giữ một renderer khi đổi bước); bước không có mục,
+  // đang tải hoặc lỗi WebGL → người que
+  const routineHas3d = steps.some((s) => guided3dEntry(s.pose) !== null);
+  const [status3d, setStatus3d] = useState<Guided3DStatus>("loading");
+  const step3d = !!step && guided3dEntry(step.pose) !== null;
+  const show3d = step3d && status3d === "ready";
 
   if (!step) return null;
 
@@ -403,7 +447,7 @@ function StepMobilityPlayer({
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Cột trái: Minh họa SVG tư thế + Timer đếm ngược */}
+        {/* Cột trái: Minh họa tư thế (3D nếu bước có mục bật, không thì người que SVG) + Timer đếm ngược */}
         <div className="flex flex-col items-center justify-between rounded-2xl border border-line/60 bg-surface p-4 lg:col-span-5">
           <div className="w-full flex items-center justify-between text-xs text-muted">
             <span className="font-bold uppercase tracking-wide">
@@ -412,8 +456,47 @@ function StepMobilityPlayer({
             <span className="font-numeric font-bold text-ink">{step.durationSec} giây</span>
           </div>
 
-          <div className="my-3">
-            <PoseIllustration pose={step.pose} accent={routine.accentColor} active={running} />
+          <div className="my-3 flex w-full flex-col items-center">
+            {routineHas3d && status3d !== "error" && (
+              <div className={cn("w-full max-w-[280px] flex-col items-center", step3d ? "flex" : "hidden")}>
+                {/* Khung cố định: 3D nằm dưới, người que phủ trên trong lúc tải rồi mờ dần (không nháy, không nhảy bố cục) */}
+                <div className="relative h-48 w-full overflow-hidden rounded-xl border border-line/60 bg-surface">
+                  <div className={cn("h-full w-full transition-opacity duration-500", show3d ? "opacity-100" : "opacity-0")}>
+                    <GuidedStep3D
+                      pose={step.pose}
+                      running={running}
+                      elapsedSec={step.durationSec - secondsLeft}
+                      nextPose={steps[stepIdx + 1]?.pose}
+                      onStatus={setStatus3d}
+                    />
+                  </div>
+                  <div
+                    aria-hidden={show3d}
+                    className={cn(
+                      "pointer-events-none absolute inset-0 flex items-center justify-center bg-surface transition-opacity duration-500",
+                      show3d ? "opacity-0" : "opacity-100"
+                    )}
+                  >
+                    <PoseIllustration pose={step.pose} accent={routine.accentColor} active={running} />
+                  </div>
+                </div>
+                <span className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-muted" aria-live="polite">
+                  <span
+                    aria-hidden
+                    className="h-1.5 w-1.5 rounded-full animate-pulse"
+                    style={{ backgroundColor: routine.accentColor }}
+                  />
+                  {!show3d
+                    ? "Đang tải mô hình 3D…"
+                    : running
+                    ? "Đang mô phỏng nhịp tập (3D)"
+                    : "Mô phỏng 3D · kéo để xoay góc nhìn"}
+                </span>
+              </div>
+            )}
+            {(!routineHas3d || status3d === "error" || !step3d) && (
+              <PoseIllustration pose={step.pose} accent={routine.accentColor} active={running} />
+            )}
           </div>
 
           {/* Đồng hồ đếm ngược + thanh tiến độ */}
@@ -484,6 +567,7 @@ function StepMobilityPlayer({
                 <p className="mt-1 text-amber-900">{step.safetyTip}</p>
               </div>
             </div>
+            <RoutineSources routine={routine} />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

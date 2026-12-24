@@ -5,7 +5,7 @@
  */
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Animated, Linking, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError } from "@/api/client";
 import { extraPalette, trainingExtrasApi } from "@/api/training-extras";
@@ -13,6 +13,18 @@ import { friendlyTrainingError } from "@/api/training-extras";
 import { PoseIllustration } from "@/components/training/GuidedPoseIllustration";
 import { colors, styles } from "@/components/ui";
 import { GUIDED_ROUTINES, type GuidedRoutine } from "@/data/guidedRoutines";
+import { safeHttpUrl } from "@/lib/markdown";
+
+/** Mở link nguồn của bài thở (như ChatMarkdown.openLink): chỉ http(s), báo lỗi nếu không mở được. */
+async function openSource(url: string) {
+  const safe = safeHttpUrl(url);
+  if (!safe) return;
+  try {
+    await Linking.openURL(safe);
+  } catch {
+    Alert.alert("Không mở được liên kết.");
+  }
+}
 
 function SaveRoutineButton({
   routine,
@@ -776,6 +788,28 @@ export function GuidedRoutinesSection({
           <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>{selected.title}</Text>
           <Text style={{ fontSize: 13, color: colors.muted }}>{selected.subtitle}</Text>
           <Text style={{ fontSize: 12, color: colors.brand, fontWeight: "600" }}>Lợi ích: {selected.benefit}</Text>
+          {selected.sources && selected.sources.length > 0 ? (
+            <View style={{ gap: 2 }}>
+              <Text style={{ fontSize: 11, color: colors.muted }}>
+                Nguồn:{" "}
+                {selected.sources.map((s, i) => (
+                  <Text key={s.url}>
+                    {i > 0 ? ", " : ""}
+                    <Text
+                      style={{ textDecorationLine: "underline" }}
+                      onPress={() => void openSource(s.url)}
+                      accessibilityRole="link"
+                    >
+                      {s.label}
+                    </Text>
+                  </Text>
+                ))}
+              </Text>
+              <Text style={{ fontSize: 11, color: colors.muted }}>
+                {selected.sourceNote ?? "Số chu kỳ là lựa chọn của nhóm trong khoảng tài liệu khuyến nghị."}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {selected.kind === "breathing" ? (

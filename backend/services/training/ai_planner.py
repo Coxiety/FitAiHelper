@@ -52,6 +52,7 @@ _UNSAFE_CLAIM_RE = re.compile(
     flags=re.IGNORECASE,
 )
 
+# "3–5 bài" và "3 bài light, số set 2" trong lời nhắc: lựa chọn thiết kế của nhóm, xem docs/NGUON_SO_LIEU.md mục g.
 _SYSTEM_PROMPT = (
     "Bạn là trợ lý điều phối buổi tập an toàn của FitAI.\n"
     "Nhiệm vụ: dựa vào CHỈ SỐ CƠ THỂ, THỨC ĂN ĐÃ ĂN HÔM NAY (kcal/đạm/carb/béo & tên món) "
@@ -240,11 +241,13 @@ def _apply_validated_selection(
     if not isinstance(raw_exs, list):
         return None
 
+    # Nguồn 2–4 hiệp: xem docs/NGUON_SO_LIEU.md mục a; mức 2–3 khi thận trọng: mục e.
     min_sets, max_sets = (2, 3) if is_caution else (2, 4)
     chosen: list[tuple[ExerciseOption, int]] = []
     seen_ids: set[str] = set()
 
     for entry in raw_exs:
+        # Tối đa 5 bài (và tối thiểu 3 bên dưới): lựa chọn thiết kế của nhóm, xem docs/NGUON_SO_LIEU.md mục g.
         if len(chosen) >= 5:
             break
         if isinstance(entry, str):
@@ -269,6 +272,7 @@ def _apply_validated_selection(
         return None
 
     rec_items = [_exercise_out(ex, sets_override=sets) for ex, sets in chosen]
+    # Lựa chọn thiết kế của nhóm (+4 phút, kẹp 12–90 phút), xem docs/NGUON_SO_LIEU.md mục g.
     est_minutes = max(12, min(90, round(sum(sets * ex.est_min_per_set for ex, sets in chosen) + 4)))
 
     primary_muscles: list[str] = []

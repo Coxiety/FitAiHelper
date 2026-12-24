@@ -38,6 +38,10 @@ export interface GuidedRoutine {
   badge: string;
   accentColor: string;
   benefit: string;
+  /** Tài liệu tham khảo hiện dưới "Lợi ích" (chỉ bài thở; bài khởi động / giãn cơ chưa có nguồn nên để trống). */
+  sources?: { label: string; url: string }[];
+  /** Ghi chú nhỏ dưới dòng "Nguồn"; không có thì hiện câu mặc định về số chu kỳ của bài thở. */
+  sourceNote?: string;
   setupSteps: string[];
   cycles?: number;
   phases?: BreathingPhase[];
@@ -50,17 +54,24 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     kind: "breathing",
     title: "Tập thở Hộp (Box Breathing 4–4–4–4)",
     subtitle: "Điều hòa nhịp tim, giảm căng thẳng tức thì bằng nhịp 4 giây đều đặn",
-    durationLabel: "6 chu kỳ · ~2 phút",
+    durationLabel: "8 chu kỳ · ~2 phút",
     logMinutes: 2,
     badge: "Tập thở trực quan",
     accentColor: "#2ebd85",
     benefit: "Giúp làm dịu hệ thần kinh giao cảm, ổn định nhịp thở trước khi làm việc hoặc sau vận động.",
+    sources: [
+      { label: "NJ Dept of Education", url: "https://nj.gov/education/safety/wellness/mindfulness/docs/BoxBreathing.pdf" },
+      { label: "Dana-Farber Zakim Center", url: "https://myzakim.dana-farber.org/videos/box-breathing-3-mins" },
+      { label: "Science of People", url: "https://www.scienceofpeople.com/how-box-breathing/" },
+    ],
     setupSteps: [
       "Ngồi thẳng lưng trên ghế hoặc xếp bằng thoải mái, thả lỏng hai vai.",
       "Đặt một tay lên bụng dưới để cảm nhận cơ hoành phồng lên khi hít vào.",
       "Thở hết hơi cũ nhẹ nhàng qua miệng trước khi bấm Bắt đầu.",
     ],
-    cycles: 6,
+    // Số chu kỳ: các nguồn hướng dẫn thở hộp nêu từ 3 chu kỳ (NJ Department of Education) đến 3 phút (Dana-Farber
+    // Zakim Center) và 5 phút (Science of People); 8 chu kỳ × 16 giây = 128 giây (~2 phút) là lựa chọn thiết kế của nhóm.
+    cycles: 8,
     phases: [
       {
         key: "inhale",
@@ -97,17 +108,24 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     kind: "breathing",
     title: "Tập thở Thư giãn 4–7–8",
     subtitle: "Kéo dài thì thở ra giúp hạ nhịp tim và dễ vào giấc ngủ",
-    durationLabel: "5 chu kỳ · ~2 phút",
-    logMinutes: 2,
+    durationLabel: "4 chu kỳ · ~1 phút 15 giây",
+    logMinutes: 1,
     badge: "Tập thở thư giãn",
     accentColor: "#7c5ce6",
     benefit: "Thì thở ra dài gấp đôi thì hít vào kích hoạt phản xạ thư giãn tự nhiên của cơ thể.",
+    sources: [
+      { label: "Dr. Andrew Weil", url: "https://awcim.arizona.edu/content/CLH00048.html" },
+      { label: "WebMD", url: "https://webmd.com/balance/what-to-know-4-7-8-breathing" },
+      { label: "Cleveland Clinic", url: "https://health.clevelandclinic.org/4-7-8-breathing" },
+    ],
     setupSteps: [
       "Ngồi dựa lưng thoải mái hoặc nằm ngửa duỗi chân tay tự nhiên.",
       "Đầu lưỡi chạm nhẹ mặt sau răng cửa trên trong suốt bài tập.",
       "Nếu mới tập thấy hơi hụt ở thì giữ 7 giây, có thể chuyển sang bước kế tiếp bất cứ lúc nào.",
     ],
-    cycles: 5,
+    // Số chu kỳ cho người mới: Dr. Andrew Weil khuyên không quá 4 hơi thở một lần trong tháng đầu, sau đó có thể tăng
+    // lên 8; WebMD: bắt đầu với 4 chu kỳ, tối đa 8. 4 chu kỳ × 19 giây = 76 giây (~1 phút 15 giây).
+    cycles: 4,
     phases: [
       {
         key: "inhale",
@@ -133,6 +151,8 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     ],
   },
   {
+    // Nguồn: ACSM khuyến nghị khởi động 5–10 phút (qua University of Houston, Applied Exercise); Mayo Clinic.
+    // Bài này (~3 phút) là phần khởi động khớp nhanh; thời lượng từng bước là lựa chọn của nhóm.
     id: "joint-warmup",
     kind: "mobility",
     title: "Khởi động khớp cơ bản toàn thân",
@@ -142,6 +162,12 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     badge: "Hướng dẫn từng bước",
     accentColor: "#d9822b",
     benefit: "Bôi trơn dịch khớp, tăng lưu thông máu nhẹ nhàng trước khi tập hoặc giữa giờ ngồi làm việc.",
+    sources: [
+      { label: "ACSM (qua University of Houston, Applied Exercise)", url: "https://uhlibraries.pressbooks.pub/appliedexercise/?p=80" },
+      { label: "Mayo Clinic", url: "https://mayoclinic.org/healthy-lifestyle/fitness/in-depth/exercise/art-20045517" },
+    ],
+    sourceNote:
+      "ACSM khuyến nghị khởi động 5-10 phút. Bài này (~3 phút) là phần khởi động khớp nhanh, nên kết hợp thêm đi bộ hoặc đạp xe nhẹ.",
     setupSteps: [
       "Đứng thẳng hai chân mở rộng bằng vai, đầu gối hơi thả lỏng (không khóa khớp).",
       "Thực hiện chậm rãi trong biên độ thoải mái, dừng lại ngay nếu thấy đau nhói.",
@@ -209,15 +235,26 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
     ],
   },
   {
+    // Nguồn: ACSM stretching guidelines (giữ giãn tĩnh 10–30 giây, 30–60 giây với người lớn tuổi); Healthline;
+    // Vanderbilt Health. Thời lượng từng bước là lựa chọn của nhóm.
     id: "desk-stretch",
     kind: "mobility",
     title: "Giãn cơ Cổ – Vai – Lưng (Chống mỏi ngồi lâu)",
     subtitle: "4 động tác giải tỏa căng cứng vai gáy và thắt lưng từng bước rõ ràng",
-    durationLabel: "4 bước · ~3 phút",
+    durationLabel: "4 bước · ~2 phút 15 giây",
     logMinutes: 3,
     badge: "Giãn cơ từng bước",
     accentColor: "#1ca8d4",
     benefit: "Giảm áp lực cột sống và cơ thang trên sau nhiều giờ ngồi máy tính.",
+    sources: [
+      {
+        label: "ACSM stretching guidelines",
+        url: "https://www.acsm.org/blog-detail/acsm-certified-blog/2021/03/18/stretching-and-flexibility-guidelines-update",
+      },
+      { label: "Healthline", url: "https://www.healthline.com/health/deskercise" },
+      { label: "Vanderbilt Health", url: "https://my.vanderbilthealth.com/desk-stretches-for-work-or-home/" },
+    ],
+    sourceNote: "ACSM khuyến nghị giữ giãn tĩnh 10-30 giây (30-60 giây với người lớn tuổi).",
     setupSteps: [
       "Chuẩn bị một khoảng sàn êm (hoặc thảm) cho 2 động tác cuối; 2 bước đầu có thể tập ngồi hoặc đứng.",
       "Giữ cảm giác căng dễ chịu, tuyệt đối không giật mạnh.",
@@ -261,7 +298,7 @@ export const GUIDED_ROUTINES: GuidedRoutine[] = [
       },
       {
         title: "Tư thế Em bé (Child’s Pose)",
-        durationSec: 45,
+        durationSec: 30, // ACSM: giữ giãn tĩnh 10–30 giây (xem docs/NGUON_SO_LIEU.md mục i)
         pose: "child_pose",
         instructions: [
           "Từ tư thế chống gối, mở nhẹ hai đầu gối rộng hơn hông, hai ngón chân cái chạm nhau.",
