@@ -122,6 +122,7 @@ def exercise_video_url(ex: ExerciseOption) -> str:
     return YOUTUBE_SEARCH_URL + quote_plus(name + VIDEO_SEARCH_SUFFIX)
 
 
+_ACE_LIBRARY_URL = "https://www.acefitness.org/resources/everyone/exercise-library/"
 _COMPENDIUM_COND_URL = "https://pacompendium.com/conditioning-exercise"
 _COMPENDIUM_WALK_URL = "https://pacompendium.com/walking"
 _ACSM_2009_URL = "https://pubmed.ncbi.nlm.nih.gov/19204579/"
@@ -131,9 +132,14 @@ _NSCA_2019_URL = "https://www.unm.edu/~lkravitz/Article%20folder/NSCApositionsta
 _NHS_STRENGTH_URL = "https://www.nhs.uk/live-well/exercise/strength-exercises/"
 _NHS_SITTING_URL = "https://www.nhs.uk/live-well/exercise/sitting-exercises/"
 
+_ACE_LIBRARY_SRC = ("ACE Exercise Library", _ACE_LIBRARY_URL)
 _ACSM_2026_SRC = ("ACSM 2026", _ACSM_2026_URL)
 _NHS_STRENGTH_SRC = ("UK NHS (Strength)", _NHS_STRENGTH_URL)
 _NHS_SITTING_SRC = ("UK NHS (Sitting)", _NHS_SITTING_URL)
+
+
+def _ace(slug: str, label: str) -> tuple[str, str]:
+    return (f"ACE ({label})", f"{_ACE_LIBRARY_URL}{slug}")
 
 
 def _comp_cond(code: str, met: str) -> tuple[str, str]:
@@ -145,43 +151,44 @@ def _comp_walk(code: str, met: str) -> tuple[str, str]:
 
 
 _EXERCISE_SOURCES: dict[str, tuple[tuple[str, str], ...]] = {
-    "wall_pushup": (_comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
-    "pushup": (_comp_cond("02022", "3.8"),),
-    "band_pullup_row": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "pull_up": (_comp_cond("02022", "3.8"),),
-    "chair_squat": (_comp_cond("02340", "2.8"), _NHS_STRENGTH_SRC),
-    "bw_squat": (_comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
-    "lunge": (_comp_cond("02022", "3.8"),),
-    "bench_dip": (_comp_cond("02056", "3.0"),),
-    "dip": (_comp_cond("02022", "3.8"),),
-    "plank": (_comp_cond("02024", "2.8"),),
-    "bird_dog": (_comp_cond("02030", "3.5"),),
-    "dead_bug": (_comp_cond("02024", "2.8"),),
-    "glute_bridge": (_comp_cond("02030", "3.5"),),
-    "calf_raise": (_comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
-    "barbell_bench_press": (_comp_cond("02050", "6.0"), _ACSM_2026_SRC),
-    "db_floor_press": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "bench_db_press": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "deadlift": (_comp_cond("02052", "5.0"),),
-    "db_rdl": (_comp_cond("02052", "5.0"),),
-    "lat_pulldown": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "db_row_supported": (_comp_cond("02054", "3.5"),),
-    "db_curl": (_comp_cond("02054", "3.5"), _NHS_STRENGTH_SRC),
-    "overhead_triceps_ext": (_comp_cond("02054", "3.5"),),
-    "goblet_squat": (_comp_cond("02052", "5.0"),),
-    "band_squat": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "band_chest_press": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "band_row": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "leg_press": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "seated_leg_curl": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
-    "kb_swing": (_comp_cond("02058", "9.8"),),
-    "march_in_place": (_comp_walk("17150", "2.3"), _NHS_SITTING_SRC),
-    "jump_squat": (_comp_cond("02214", "11.0"),),
-    "burpee": (_comp_cond("02214", "11.0"),),
-    "cat_cow": (_comp_cond("02150", "2.3"),),
+    "wall_pushup": (_ace("13/bent-knee-push-up/", "Bent-Knee Push-Up"), _comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
+    "pushup": (_ace("41/push-ups/", "Push-Ups"), _comp_cond("02022", "3.8")),
+    "band_pullup_row": (_ACE_LIBRARY_SRC, _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "pull_up": (_ace("191/pull-ups/", "Pull-Ups"), _comp_cond("02022", "3.8")),
+    "chair_squat": (_ACE_LIBRARY_SRC, _comp_cond("02340", "2.8"), _NHS_STRENGTH_SRC),
+    "bw_squat": (_ace("135/bodyweight-squat/", "Bodyweight Squat"), _comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
+    "lunge": (_ace("8/forward-lunge/", "Forward Lunge"), _comp_cond("02022", "3.8")),
+    "bench_dip": (_ACE_LIBRARY_SRC, _comp_cond("02056", "3.0")),
+    "dip": (_ACE_LIBRARY_SRC, _comp_cond("02022", "3.8")),
+    "plank": (_ace("32/front-plank/", "Front Plank"), _comp_cond("02024", "2.8")),
+    "bird_dog": (_ace("14/bird-dog/", "Bird-Dog"), _comp_cond("02030", "3.5")),
+    "dead_bug": (_ace("supine-dead-bug/", "Supine Dead Bug"), _comp_cond("02024", "2.8")),
+    "glute_bridge": (_ace("49/glute-bridge/", "Glute Bridge"), _comp_cond("02030", "3.5")),
+    "calf_raise": (_ace("73/standing-calf-raises-wall/", "Standing Calf Raises"), _comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
+    "barbell_bench_press": (_ace("19/chest-press/", "Chest Press"), _comp_cond("02050", "6.0"), _ACSM_2026_SRC),
+    "db_floor_press": (_ACE_LIBRARY_SRC, _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "bench_db_press": (_ace("19/chest-press/", "Chest Press"), _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "deadlift": (_ace("6/deadlift/", "Deadlift"), _comp_cond("02052", "5.0")),
+    "db_rdl": (_ACE_LIBRARY_SRC, _comp_cond("02052", "5.0")),
+    "lat_pulldown": (_ace("158/seated-lat-pulldown/", "Seated Lat Pulldown"), _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "db_row_supported": (_ace("12/bent-over-row/", "Bent-Over Row"), _comp_cond("02054", "3.5")),
+    "db_curl": (_ace("70/bicep-curl/", "Bicep Curl"), _comp_cond("02054", "3.5"), _NHS_STRENGTH_SRC),
+    "overhead_triceps_ext": (_ace("74/triceps-extension/", "Triceps Extension"), _comp_cond("02054", "3.5")),
+    "goblet_squat": (_ace("362/goblet-squat/", "Goblet Squat"), _comp_cond("02052", "5.0")),
+    "band_squat": (_ACE_LIBRARY_SRC, _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "band_chest_press": (_ACE_LIBRARY_SRC, _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "band_row": (_ACE_LIBRARY_SRC, _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "leg_press": (_ace("154/seated-leg-press-exercise/", "Seated Leg Press"), _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "seated_leg_curl": (_ACE_LIBRARY_SRC, _comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "kb_swing": (_ACE_LIBRARY_SRC, _comp_cond("02058", "9.8")),
+    "march_in_place": (_ACE_LIBRARY_SRC, _comp_walk("17150", "2.3"), _NHS_SITTING_SRC),
+    "jump_squat": (_ace("116/squat-jumps/", "Squat Jumps"), _comp_cond("02214", "11.0")),
+    "burpee": (_ACE_LIBRARY_SRC, _comp_cond("02214", "11.0")),
+    "cat_cow": (_ace("cat-cow/", "Cat-Cow"), _comp_cond("02150", "2.3")),
 }
 
 DAILY_PLAN_SOURCES: tuple[dict[str, str], ...] = (
+    {"label": "ACE Exercise Library", "url": _ACE_LIBRARY_URL},
     {"label": "ACSM 2009", "url": _ACSM_2009_URL},
     {"label": "ACSM 2011", "url": _ACSM_2011_URL},
     {"label": "ACSM 2026", "url": _ACSM_2026_URL},
@@ -191,8 +198,8 @@ DAILY_PLAN_SOURCES: tuple[dict[str, str], ...] = (
 )
 
 DAILY_PLAN_SOURCE_NOTE = (
-    "Số hiệp/lần theo ACSM (≥ 60 tuổi giảm tải tham chiếu NSCA); phân loại bài & MET đối chiếu "
-    "2024 Adult Compendium; bộ lọc chấn thương & ước lượng phút là quy ước an toàn của ứng dụng."
+    "Kỹ thuật & phân loại dụng cụ/nhóm cơ đối chiếu ACE Exercise Library; số hiệp/lần theo ACSM "
+    "(≥ 60 tuổi theo NSCA); cường độ MET theo 2024 Compendium; lọc chấn thương & ước lượng phút là quy ước an toàn của ứng dụng."
 )
 
 

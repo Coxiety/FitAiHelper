@@ -28,7 +28,7 @@ WHO (Tổ chức Y tế Thế giới), RM (repetition maximum, mức tạ nâng 
 | h | Số chu kỳ bài thở | Thở hộp 8 chu kỳ (~2 phút); thở 4-7-8 4 chu kỳ (~1 phút 15 giây) | `frontend/src/data/guidedRoutines.ts:53`, `:65`, `:102`, `:114` (và 3 bản sao, xem mục h) | Thở hộp: từ 3 chu kỳ đến 3–5 phút; 4-7-8: 4 chu kỳ khi mới tập, tối đa 8 | NJ Dept of Education; Dana-Farber Zakim Center; Science of People; Dr. Andrew Weil; WebMD |
 | i | Khởi động và giãn cơ | Khởi động khớp 5 bước, 170 giây (~3 phút); giãn cơ cổ – vai – lưng 4 bước, 135 giây (~2 phút 15 giây) | `frontend/src/data/guidedRoutines.ts:153-236`, `:237-312` (và 3 bản sao, xem mục i) | Khởi động 5–10 phút; giữ giãn tĩnh 10–30 giây (30–60 giây với người lớn tuổi) | ACSM (qua University of Houston, Applied Exercise); Mayo Clinic; ACSM stretching guidelines; Healthline; Vanderbilt Health |
 | j | Ngưỡng BMI ≥ 30 | BMI ≥ 30 → chế độ thận trọng | `personalization.py:688`; `backend/services/training/recommend.py:36` | BMI ≥ 30: béo phì | WHO TRS 894 (đã ghi trong `backend/services/metrics_service.py:88-95`) |
-| k | Danh mục 34 bài tập & dụng cụ (`CURATED_EXERCISES`) | 34 bài tập, 8 mã dụng cụ, `impact`, `spine_load`, `cardio_caution`, `video_url` | `personalization.py:127-406`; `backend/models/profile.py:55-74` | Phân loại bodyweight, tạ tự do, dây kháng lực, máy tập & cường độ 2.3–11.0 METs tương ứng bài tập | 2024 Adult Compendium (`pacompendium.com`); ACSM 2026 (`PMC12965823`); UK NHS (`nhs.uk`); 34 link YouTube minh họa kỹ thuật |
+| k | Danh mục 34 bài tập & dụng cụ (`CURATED_EXERCISES`) | 34 bài tập, 8 mã dụng cụ, `impact`, `spine_load`, `cardio_caution`, `video_url`, `sources` | `personalization.py:125-485`; `backend/models/profile.py:55-74` | Hướng dẫn kỹ thuật/dụng cụ/nhóm cơ & phân loại cường độ 2.3–11.0 METs tương ứng bài tập | ACE Exercise Library (`acefitness.org`); 2024 Adult Compendium (`pacompendium.com`); ACSM 2026 (`PMC12965823`); UK NHS (`nhs.uk`); 34 link YouTube |
 | l | Lọc vùng chấn thương (`upper_limb`, `lower_limb`, `lower_back`) | Chặn bài dùng tay/vai, chân/gối hoặc tải cột sống khi ghi chú/chat có chấn thương | `personalization.py:432-542`, `:668`, `:686` | — | Lựa chọn thiết kế an toàn (`DESIGN_RULE`), chưa có nguồn lâm sàng; luôn kèm nhắc hỏi bác sĩ |
 
 ## Chi tiết từng mục
@@ -179,52 +179,54 @@ WHO (Tổ chức Y tế Thế giới), RM (repetition maximum, mức tạ nâng 
 
 ### k) Đối chiếu 34 bài tập & dụng cụ (`CURATED_EXERCISES`)
 
-- **Ghi chú trung thực:** 34 bài trong `CURATED_EXERCISES` (`backend/services/training/personalization.py:127-406`) và 8 mã dụng cụ (`EQUIPMENT_CODES` ở `backend/models/profile.py:55-74`) được nhóm biên soạn ban đầu để tạo danh mục đóng an toàn (kèm 34 link YouTube minh họa trong `video_url`), **không** sao chép nguyên văn từ một CSDL bên ngoài duy nhất. Bảng dưới đây là kết quả đối chiếu trực tiếp với các tài liệu mở đã kiểm chứng HTTP 200:
-  - **2024 Adult Compendium of Physical Activities** (Herrmann et al., *J Sport Health Sci* 2024): phân loại mã hoạt động và mức MET cho bài bodyweight, calisthenics, tập tạ, kettlebell, HIIT, đi bộ tại chỗ, yoga/giãn cơ.
+- **Ghi chú trung thực:** 34 bài trong `CURATED_EXERCISES` (`backend/services/training/personalization.py`) và 8 mã dụng cụ (`EQUIPMENT_CODES` ở `backend/models/profile.py:55-74`) được nhóm biên soạn ban đầu để tạo danh mục đóng an toàn (kèm 34 link YouTube minh họa trong `video_url`), **không** sao chép nguyên văn từ một CSDL bên ngoài duy nhất. Bảng dưới đây đối chiếu trực tiếp với các nguồn chuẩn:
+  - **ACE Exercise Library (American Council on Exercise):** hướng dẫn kỹ thuật, phân nhóm cơ & lọc theo dụng cụ (20 bài khớp URL trang riêng; 14 biến thể dẫn về trang danh mục gốc). Các đường dẫn `acefitness.org` được xác minh qua chỉ mục tìm kiếm Google *(do WAF của `acefitness.org` trả HTTP 403 với client dòng lệnh không có trình duyệt, mở bằng trình duyệt thông thường hoạt động bình thường)*.
+    - `https://www.acefitness.org/resources/everyone/exercise-library/`
+  - **2024 Adult Compendium of Physical Activities** (Herrmann et al., *J Sport Health Sci* 2024): phân loại mã hoạt động và mức MET cho bài bodyweight, calisthenics, tập tạ, kettlebell, HIIT, đi bộ tại chỗ, yoga/giãn cơ (kiểm chứng HTTP 200).
     - `https://pacompendium.com/conditioning-exercise`
     - `https://pacompendium.com/walking`
-  - **ACSM Position Stand 2026** (Currier et al.): xác nhận tập tại nhà (`home-based`), dây kháng lực (`elastic band`), máy tập (`machine`) hay tạ tự do đều hiệu quả nếu chọn đúng tải; chọn bài đa khớp & đơn khớp (bổ sung cho mục `a`, `b`).
+  - **ACSM Position Stand 2026** (Currier et al.): xác nhận tập tại nhà (`home-based`), dây kháng lực (`elastic band`), máy tập (`machine`) hay tạ tự do đều hiệu quả nếu chọn đúng tải; chọn bài đa khớp & đơn khớp (bổ sung cho mục `a`, `b`; kiểm chứng HTTP 200).
     - `https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/`
-  - **UK NHS — Strength & Flexibility Exercises:** hướng dẫn chuẩn các bài nền tảng thân thiện người mới (`Sit-to-stand`, `Mini-squats`, `Wall press-up`, `Calf raises`, `Biceps curls`, `Hip marching`).
+  - **UK NHS — Strength & Flexibility Exercises:** hướng dẫn chuẩn các bài nền tảng thân thiện người mới (`Sit-to-stand`, `Mini-squats`, `Wall press-up`, `Calf raises`, `Biceps curls`, `Hip marching`; kiểm chứng HTTP 200).
     - `https://www.nhs.uk/live-well/exercise/strength-exercises/`
     - `https://www.nhs.uk/live-well/exercise/sitting-exercises/`
 
-| # | `id` trong code | Tên bài | Dụng cụ (`equipment`) | Mã / Phân loại đối chiếu đã kiểm chứng | Nguồn đối chiếu |
+| # | `id` trong code | Tên bài | Dụng cụ (`equipment`) | ACE Exercise Library (đối chiếu kỹ thuật) | Compendium 2024 / ACSM / NHS |
 |---|---|---|---|---|---|
-| 1 | `wall_pushup` | Chống đẩy tựa tường / chống gối | `bodyweight` | Compendium `02056` (3.0 METs); NHS *Wall press-up* | `pacompendium.com/conditioning-exercise`; `nhs.uk/.../strength-exercises/` |
-| 2 | `pushup` | Push-up (Chống đẩy tiêu chuẩn) | `bodyweight` | Compendium `02022` (3.8 METs, *Calisthenics: pushups, moderate*) / `02056` (3.0 METs) | `pacompendium.com/conditioning-exercise` |
-| 3 | `band_pullup_row` | Kéo lưng dây kháng lực / Inverted Row | `resistance_bands` | Compendium `02054` (3.5 METs, *Resistance training, 8–15 reps*); ACSM 2026 (*Elastic band RT*) | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 4 | `pull_up` | Pull-up / Chin-up (Kéo xà đơn) | `pullup_bar` | Compendium `02022` (3.8 METs, *Calisthenics: pushups, pull-ups, moderate*) | `pacompendium.com/conditioning-exercise` |
-| 5 | `chair_squat` | Chair Squat (Đứng lên ngồi xuống ghế) | `bodyweight` | Compendium `02340` (2.8 METs, *Sit to stand, 6–12/min*); NHS *Sit-to-stand* | `pacompendium.com/conditioning-exercise`; `nhs.uk/.../strength-exercises/` |
-| 6 | `bw_squat` | Bodyweight Squat | `bodyweight` | Compendium `02056` (3.0 METs, *Body weight resistance: squat...*); NHS *Mini-squats* | `pacompendium.com/conditioning-exercise`; `nhs.uk/.../strength-exercises/` |
-| 7 | `lunge` | Lunge (Chùng chân) | `bodyweight` | Compendium `02022` (3.8 METs) / `02056` (3.0 METs, *squat, lunge, push-up*) | `pacompendium.com/conditioning-exercise` |
-| 8 | `bench_dip` | Chair / Bench Dip (Đẩy tay sau với ghế) | `bodyweight` | Compendium `02056` (3.0 METs, *Body weight resistance exercises, general*) | `pacompendium.com/conditioning-exercise` |
-| 9 | `dip` | Parallel Bar Dip (Đẩy xà kép) | `pullup_bar` | Compendium `02022` (3.8 METs, *Calisthenics, moderate effort*) | `pacompendium.com/conditioning-exercise` |
-| 10 | `plank` | Plank (Giữ tấm ván) | `mat` | Compendium `02024` (2.8 METs, *Calisthenics: abdominal crunches, plank, light*) | `pacompendium.com/conditioning-exercise` |
-| 11 | `bird_dog` | Bird-Dog (Duỗi tay chân chéo) | `mat` | Compendium `02030` (3.5 METs, *Calisthenics, floor/back exercises*) / `02024` (2.8 METs) | `pacompendium.com/conditioning-exercise` |
-| 12 | `dead_bug` | Dead Bug (Nằm ngửa hạ tay chân chéo) | `mat` | Compendium `02024` (2.8 METs) / `02030` (3.5 METs, *floor/back exercises*) | `pacompendium.com/conditioning-exercise` |
-| 13 | `glute_bridge` | Glute Bridge (Nâng hông trên thảm) | `mat` | Compendium `02030` (3.5 METs, *floor/back exercises*) / `02056` (3.0 METs) | `pacompendium.com/conditioning-exercise` |
-| 14 | `calf_raise` | Standing Calf Raise (Nhón bắp chân) | `bodyweight` | Compendium `02056` (3.0 METs); NHS *Calf raises* | `pacompendium.com/conditioning-exercise`; `nhs.uk/.../strength-exercises/` |
-| 15 | `barbell_bench_press` | Barbell Bench Press (Đẩy ngực tạ đòn) | `gym_full` | Compendium `02050` (6.0 METs, *free weight, vigorous*) / `02054` (3.5 METs); ACSM 2009/2026 | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 16 | `db_floor_press` | Dumbbell Floor Press | `dumbbells` | Compendium `02054` (3.5 METs, *Resistance training, 8–15 reps*); ACSM 2026 | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 17 | `bench_db_press` | Dumbbell Bench Press | `bench` | Compendium `02054` (3.5 METs) / `02050` (6.0 METs); ACSM 2026 | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 18 | `deadlift` | Barbell Deadlift (Nâng tạ đòn) | `gym_full` | Compendium `02052` (5.0 METs, *Resistance training, squats, deadlift*) / `02050` (6.0 METs) | `pacompendium.com/conditioning-exercise` |
-| 19 | `db_rdl` | Dumbbell Romanian Deadlift | `dumbbells` | Compendium `02052` (5.0 METs) / `02054` (3.5 METs) | `pacompendium.com/conditioning-exercise` |
-| 20 | `lat_pulldown` | Lat Pulldown (Kéo cáp lưng rộng) | `gym_full` | Compendium `02054` (3.5 METs, *Resistance training, 8–15 reps*); ACSM 2026 | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 21 | `db_row_supported` | One-Arm Dumbbell Row | `dumbbells` | Compendium `02054` (3.5 METs, *Resistance training, 8–15 reps*) | `pacompendium.com/conditioning-exercise` |
-| 22 | `db_curl` | Dumbbell Curl (Cuốn tạ bắp tay trước) | `dumbbells` | Compendium `02054` (3.5 METs); NHS *Biceps curls* | `pacompendium.com/conditioning-exercise`; `nhs.uk/.../strength-exercises/` |
-| 23 | `overhead_triceps_ext` | Overhead Triceps Extension | `dumbbells` | Compendium `02054` (3.5 METs, *Resistance training, 8–15 reps*) | `pacompendium.com/conditioning-exercise` |
-| 24 | `goblet_squat` | Goblet Squat (Squat ôm tạ) | `dumbbells` | Compendium `02052` (5.0 METs, *squats, deadlift*) / `02054` (3.5 METs) | `pacompendium.com/conditioning-exercise` |
-| 25 | `band_squat` | Resistance Band Squat | `resistance_bands` | Compendium `02054` (3.5 METs); ACSM 2026 (*Elastic band RT*) | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 26 | `band_chest_press` | Resistance Band Chest Press | `resistance_bands` | Compendium `02054` (3.5 METs); ACSM 2026 (*Elastic band RT*) | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 27 | `band_row` | Resistance Band Row | `resistance_bands` | Compendium `02054` (3.5 METs); ACSM 2026 (*Elastic band RT*) | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 28 | `leg_press` | Leg Press Machine | `gym_full` | Compendium `02054` (3.5 METs) / `02050` (6.0 METs); ACSM 2026 (*Machine RT*) | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 29 | `seated_leg_curl` | Seated Leg Curl Machine | `gym_full` | Compendium `02054` (3.5 METs); ACSM 2026 (*Machine RT*) | `pacompendium.com/conditioning-exercise`; `PMC12965823` |
-| 30 | `kb_swing` | Kettlebell Swing (Vung tạ ấm) | `kettlebell` | Compendium `02058` (9.8 METs, *Kettlebell swings* — mức rất nặng → bật `cardio_caution`) | `pacompendium.com/conditioning-exercise` |
-| 31 | `march_in_place` | Cardio đi bộ tại chỗ / Step Touch không nhảy | `bodyweight` | Compendium `17150`–`17152` (2.3–2.8 METs, *Walking*); NHS *Hip marching* | `pacompendium.com/walking`; `nhs.uk/.../sitting-exercises/` |
-| 32 | `jump_squat` | Jump Squat (Bật nhảy Squat) | `bodyweight` | Compendium `02214` (11.0 METs, *HIIE: burpees, squat jumps, vigorous*) → bật `impact=high`, `cardio_caution` | `pacompendium.com/conditioning-exercise` |
-| 33 | `burpee` | Burpee (Bật nhảy toàn thân) | `bodyweight` | Compendium `02214` (11.0 METs) & `02020` (7.5 METs) → bật `impact=high`, `cardio_caution` | `pacompendium.com/conditioning-exercise` |
-| 34 | `cat_cow` | Cat-Cow & Thở chậm giãn cột sống | `mat` | Compendium `02150` / `02175` (2.3 METs, *Yoga Hatha / General*) & `02101` (2.3 METs, *Stretching*) | `pacompendium.com/conditioning-exercise` |
+| 1 | `wall_pushup` | Chống đẩy tựa tường / chống gối | `bodyweight` | [`13/bent-knee-push-up/`](https://www.acefitness.org/resources/everyone/exercise-library/13/bent-knee-push-up/) | Compendium `02056` (3.0 METs); NHS *Wall press-up* |
+| 2 | `pushup` | Push-up (Chống đẩy tiêu chuẩn) | `bodyweight` | [`41/push-ups/`](https://www.acefitness.org/resources/everyone/exercise-library/41/push-ups/) | Compendium `02022` (3.8 METs) |
+| 3 | `band_pullup_row` | Kéo lưng dây kháng lực / Inverted Row | `resistance_bands` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 4 | `pull_up` | Pull-up / Chin-up (Kéo xà đơn) | `pullup_bar` | [`191/pull-ups/`](https://www.acefitness.org/resources/everyone/exercise-library/191/pull-ups/) | Compendium `02022` (3.8 METs) |
+| 5 | `chair_squat` | Chair Squat (Đứng lên ngồi xuống ghế) | `bodyweight` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02340` (2.8 METs); NHS *Sit-to-stand* |
+| 6 | `bw_squat` | Bodyweight Squat | `bodyweight` | [`135/bodyweight-squat/`](https://www.acefitness.org/resources/everyone/exercise-library/135/bodyweight-squat/) | Compendium `02056` (3.0 METs); NHS *Mini-squats* |
+| 7 | `lunge` | Lunge (Chùng chân) | `bodyweight` | [`8/forward-lunge/`](https://www.acefitness.org/resources/everyone/exercise-library/8/forward-lunge/) | Compendium `02022` (3.8 METs) |
+| 8 | `bench_dip` | Chair / Bench Dip (Đẩy tay sau với ghế) | `bodyweight` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02056` (3.0 METs) |
+| 9 | `dip` | Parallel Bar Dip (Đẩy xà kép) | `pullup_bar` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02022` (3.8 METs) |
+| 10 | `plank` | Plank (Giữ tấm ván) | `mat` | [`32/front-plank/`](https://www.acefitness.org/resources/everyone/exercise-library/32/front-plank/) | Compendium `02024` (2.8 METs) |
+| 11 | `bird_dog` | Bird-Dog (Duỗi tay chân chéo) | `mat` | [`14/bird-dog/`](https://www.acefitness.org/resources/everyone/exercise-library/14/bird-dog/) | Compendium `02030` (3.5 METs) |
+| 12 | `dead_bug` | Dead Bug (Nằm ngửa hạ tay chân chéo) | `mat` | [`supine-dead-bug/`](https://www.acefitness.org/resources/everyone/exercise-library/supine-dead-bug/) | Compendium `02024` (2.8 METs) |
+| 13 | `glute_bridge` | Glute Bridge (Nâng hông trên thảm) | `mat` | [`49/glute-bridge/`](https://www.acefitness.org/resources/everyone/exercise-library/49/glute-bridge/) | Compendium `02030` (3.5 METs) |
+| 14 | `calf_raise` | Standing Calf Raise (Nhón bắp chân) | `bodyweight` | [`73/standing-calf-raises-wall/`](https://www.acefitness.org/resources/everyone/exercise-library/73/standing-calf-raises-wall/) | Compendium `02056` (3.0 METs); NHS *Calf raises* |
+| 15 | `barbell_bench_press` | Barbell Bench Press (Đẩy ngực tạ đòn) | `gym_full` | [`19/chest-press/`](https://www.acefitness.org/resources/everyone/exercise-library/19/chest-press/) | Compendium `02050` (6.0 METs); ACSM 2026 |
+| 16 | `db_floor_press` | Dumbbell Floor Press | `dumbbells` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 17 | `bench_db_press` | Dumbbell Bench Press | `bench` | [`19/chest-press/`](https://www.acefitness.org/resources/everyone/exercise-library/19/chest-press/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 18 | `deadlift` | Barbell Deadlift (Nâng tạ đòn) | `gym_full` | [`6/deadlift/`](https://www.acefitness.org/resources/everyone/exercise-library/6/deadlift/) | Compendium `02052` (5.0 METs) |
+| 19 | `db_rdl` | Dumbbell Romanian Deadlift | `dumbbells` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02052` (5.0 METs) |
+| 20 | `lat_pulldown` | Lat Pulldown (Kéo cáp lưng rộng) | `gym_full` | [`158/seated-lat-pulldown/`](https://www.acefitness.org/resources/everyone/exercise-library/158/seated-lat-pulldown/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 21 | `db_row_supported` | One-Arm Dumbbell Row | `dumbbells` | [`12/bent-over-row/`](https://www.acefitness.org/resources/everyone/exercise-library/12/bent-over-row/) | Compendium `02054` (3.5 METs) |
+| 22 | `db_curl` | Dumbbell Curl (Cuốn tạ bắp tay trước) | `dumbbells` | [`70/bicep-curl/`](https://www.acefitness.org/resources/everyone/exercise-library/70/bicep-curl/) | Compendium `02054` (3.5 METs); NHS *Biceps curls* |
+| 23 | `overhead_triceps_ext` | Overhead Triceps Extension | `dumbbells` | [`74/triceps-extension/`](https://www.acefitness.org/resources/everyone/exercise-library/74/triceps-extension/) | Compendium `02054` (3.5 METs) |
+| 24 | `goblet_squat` | Goblet Squat (Squat ôm tạ) | `dumbbells` | [`362/goblet-squat/`](https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/) | Compendium `02052` (5.0 METs) |
+| 25 | `band_squat` | Resistance Band Squat | `resistance_bands` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 26 | `band_chest_press` | Resistance Band Chest Press | `resistance_bands` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 27 | `band_row` | Resistance Band Row | `resistance_bands` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 28 | `leg_press` | Leg Press Machine | `gym_full` | [`154/seated-leg-press-exercise/`](https://www.acefitness.org/resources/everyone/exercise-library/154/seated-leg-press-exercise/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 29 | `seated_leg_curl` | Seated Leg Curl Machine | `gym_full` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02054` (3.5 METs); ACSM 2026 |
+| 30 | `kb_swing` | Kettlebell Swing (Vung tạ ấm) | `kettlebell` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02058` (9.8 METs → bật `cardio_caution`) |
+| 31 | `march_in_place` | Cardio đi bộ tại chỗ / Step Touch không nhảy | `bodyweight` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `17150` (2.3 METs); NHS *Hip marching* |
+| 32 | `jump_squat` | Jump Squat (Bật nhảy Squat) | `bodyweight` | [`116/squat-jumps/`](https://www.acefitness.org/resources/everyone/exercise-library/116/squat-jumps/) | Compendium `02214` (11.0 METs → `impact=high`) |
+| 33 | `burpee` | Burpee (Bật nhảy toàn thân) | `bodyweight` | [ACE Library](https://www.acefitness.org/resources/everyone/exercise-library/) | Compendium `02214` (11.0 METs → `impact=high`) |
+| 34 | `cat_cow` | Cat-Cow & Thở chậm giãn cột sống | `mat` | [`cat-cow/`](https://www.acefitness.org/resources/everyone/exercise-library/cat-cow/) | Compendium `02150` (2.3 METs) |
 
 - **Ghi chú kỹ thuật về đơn giản hóa trong code:**
   - Nhãn `primary_muscles` và `secondary_muscles` được nhóm rút gọn cho bản đồ cơ 2D trên giao diện (ví dụ Squat đưa cả `quads` và `glutes` vào `primary_muscles`; `dip` gộp biến thể ngực và tay sau).

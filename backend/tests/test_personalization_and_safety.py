@@ -592,10 +592,12 @@ def test_all_curated_exercises_and_daily_plan_include_verified_sources():
     for ex in CURATED_EXERCISES:
         out = _exercise_out(ex)
         assert out["sources"], f"Missing sources for {ex.id}"
+        assert any("acefitness.org/resources/everyone/exercise-library/" in s["url"] for s in out["sources"]), ex.id
         for src in out["sources"]:
             assert src["label"] and src["url"].startswith("https://")
 
     plan = build_daily_workout_plan(None, focus="auto")
-    assert len(plan["sources"]) >= 4
+    assert len(plan["sources"]) >= 5
+    assert any(s["label"] == "ACE Exercise Library" for s in plan["sources"])
     assert all(s["label"] and s["url"].startswith("https://") for s in plan["sources"])
-    assert "ACSM" in plan["source_note"] and "2024 Adult Compendium" in plan["source_note"]
+    assert "ACE Exercise Library" in plan["source_note"] and "ACSM" in plan["source_note"]
