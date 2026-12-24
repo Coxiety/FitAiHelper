@@ -198,9 +198,23 @@ async def test_ai_planner_sanitizes_forbidden_claims_and_falls_back_safely(db_se
         assert len(plan_err["recommended_exercises"]) >= 3
         assert "Phở bò" not in caplog.text
 
-        # Kiểm tra chặn câu hứa giảm cân / số kcal đốt
+        # Kiểm tra chặn câu hứa giảm cân / số kcal đốt và tên biến kỹ thuật nội bộ
         sanitized = ai_planner._sanitize_rationale("Chắc chắn giảm 3 kg và đốt cháy 500 kcal!", "Kế hoạch an toàn.")
         assert sanitized == "Kế hoạch an toàn."
+        assert (
+            ai_planner._sanitize_rationale(
+                "Do low_preworkout_fuel nên giữ nhịp nhẹ nhàng.",
+                "Kế hoạch an toàn.",
+            )
+            == "Kế hoạch an toàn."
+        )
+        assert (
+            ai_planner._sanitize_rationale(
+                "Vùng upper_limb đang chấn thương, tránh chống tay.",
+                "Kế hoạch an toàn.",
+            )
+            == "Kế hoạch an toàn."
+        )
     finally:
         ai_planner.clear_ai_planner_cache()
 

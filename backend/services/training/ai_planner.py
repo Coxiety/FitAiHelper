@@ -53,6 +53,7 @@ _UNSAFE_CLAIM_RE = re.compile(
     r"(?:đốt(?:\s+cháy)?\s*\d+|tiêu\s+hao\s*\d+\s*kcal|chắc\s+chắn\s+giảm|cam\s+kết\s+giảm)",
     flags=re.IGNORECASE,
 )
+_INTERNAL_CODE_RE = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
 
 # Công thức nhiên liệu trước tập theo cân nặng (xem docs/NGUON_SO_LIEU.md mục m):
 # - ACSM 2016 (PMID 26891166): tối thiểu 1,0 g carb / kg (khoảng 1–4 g/kg, 1–4 giờ trước tập)
@@ -76,7 +77,8 @@ _SYSTEM_PROMPT = (
     "   - Nếu `today_nutrition.protein_dose_met` là true (đạt tối thiểu 0,25 g đạm/kg theo ISSN 2017) và mục tiêu tăng cơ: ưu tiên bài sức mạnh cho nhóm cơ CHƯA tập dày trong 2 ngày qua.\n"
     "   - Nếu `refresh_requested` là true: đánh giá lại theo bữa ăn/buổi tập mới nhất và ưu tiên đổi 1–2 bài so với `previous_exercise_ids` nếu `safe_pool` đủ đa dạng.\n"
     "3. Trường `rationale` (1–2 câu tiếng Việt tự nhiên, tối đa 220 ký tự) phải nêu rõ căn cứ từ chỉ số/bữa ăn hôm nay; "
-    "KHÔNG hứa giảm cân, KHÔNG nêu số kcal đốt, KHÔNG chẩn đoán bệnh.\n"
+    "KHÔNG hứa giảm cân, KHÔNG nêu số kcal đốt, KHÔNG chẩn đoán bệnh, "
+    "và TUYỆT ĐỐI KHÔNG nhắc tên biến hay mã kỹ thuật (như low_preworkout_fuel, protein_dose_met, upper_limb, safe_pool).\n"
     "4. Trả về DUY NHẤT một JSON hợp lệ:\n"
     '{"intensity": "light|moderate", "exercises": [{"id": "exercise_id", "sets": 3}], "rationale": "..."}'
 )
@@ -273,7 +275,7 @@ async def _gather_context(
 
 def _sanitize_rationale(raw_rationale: str, fallback_rationale: str) -> str:
     clean = " ".join(str(raw_rationale or "").split()).strip()
-    if not clean or len(clean) < 12 or _UNSAFE_CLAIM_RE.search(clean):
+    if not clean or len(clean) < 12 or _UNSAFE_CLAIM_RE.search(clean) or _INTERNAL_CODE_RE.search(clean):
         return fallback_rationale
     if len(clean) > 260:
         clean = clean[:257].rstrip(" ,.;") + "..."
@@ -384,6 +386,10 @@ def _restore_persisted_plan(
         )
         for ex in restored.get("recommended_exercises") or ()
     ]
+    restored["rationale"] = _sanitize_rationale(
+        str(restored.get("rationale") or ""),
+        str(base_plan.get("rationale") or ""),
+    )
     restored["nutrition_context"] = nutrition_ctx
     return restored
 
