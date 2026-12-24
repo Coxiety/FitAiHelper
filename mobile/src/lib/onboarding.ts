@@ -8,7 +8,7 @@
  * - Ghi chú chỉ khi chọn "Khác", tối đa MEDICAL_NOTES_MAX_LENGTH; không chọn "Khác" → gửi null.
  * - Đồng ý chỉ bắt buộc (và medical_consent chỉ được gửi) khi có chọn bệnh.
  */
-import type { ProfileUpdateRequest } from "@/api/types/auth";
+import type { ProfileData, ProfileUpdateRequest } from "@/api/types/auth";
 import { MEDICAL_CONDITIONS, MEDICAL_NOTES_MAX_LENGTH } from "@/api/types/medical";
 
 export const ACTIVITY_OPTIONS = [
@@ -153,8 +153,38 @@ export function validateSubmit(step: number, form: ProfileForm, m: MedicalState)
   return errors;
 }
 
-/** Payload PUT /profile: chỉ gửi trường đã điền; phần bệnh lý chỉ khi đã thao tác. */
-export function buildPayload(form: ProfileForm, m: MedicalState): ProfileUpdateRequest {
+/** Điền sẵn form từ hồ sơ đã lưu; chỉ điền ô người dùng chưa nhập (giữ nguyên mọi thay đổi đang gõ). */
+export function mergePrefilledForm(prev: ProfileForm, p: ProfileData): ProfileForm {
+  const str = (v: number | string | null | undefined) => (v === null || v === undefined ? "" : String(v));
+  return {
+    age: prev.age || str(p.age),
+    gender: prev.gender || str(p.gender),
+    height_cm: prev.height_cm || str(p.height_cm),
+    weight_kg: prev.weight_kg || str(p.weight_kg),
+    activity_level: prev.activity_level || str(p.activity_level),
+    fitness_goal: prev.fitness_goal || str(p.fitness_goal),
+    dietary_restrictions: prev.dietary_restrictions || str(p.dietary_restrictions),
+  };
+}
+
+/** Điền sẵn phần bệnh lý từ hồ sơ đã lưu nếu người dùng chưa thao tác (`touched=false`). */
+export function mergePrefilledMedical(prev: MedicalState, p: ProfileData): MedicalState {
+  if (prev.touched) return prev;
+  const conditions = [...(p.medical_conditions ?? [])];
+  return {
+    ...prev,
+    conditions,
+    notes: p.medical_notes ?? "",
+    consent: conditions.length > 0 && p.medical_consent_at !== null,
+  };
+}
+
+/** Payload PUT /profile: chỉ gửi trường đã điền; nếu đang sửa hồ sơ đã nạp, xoá trắng dietary_restrictions → null. */
+export function buildPayload(
+  form: ProfileForm,
+  m: MedicalState,
+  hasLoadedProfile = false,
+): ProfileUpdateRequest {
   const payload: ProfileUpdateRequest = {};
   if (form.age.trim()) payload.age = parseAge(form.age);
   if (form.gender) payload.gender = form.gender;
@@ -162,11 +192,14 @@ export function buildPayload(form: ProfileForm, m: MedicalState): ProfileUpdateR
   if (form.weight_kg.trim()) payload.weight_kg = parseDecimal(form.weight_kg);
   if (form.activity_level) payload.activity_level = form.activity_level;
   if (form.fitness_goal) payload.fitness_goal = form.fitness_goal;
-  if (form.dietary_restrictions) payload.dietary_restrictions = form.dietary_restrictions;
+  if (form.dietary_restrictions.trim()) payload.dietary_restrictions = form.dietary_restrictions.trim();
+  else if (hasLoadedProfile) payload.dietary_restrictions = null;
   if (m.touched) {
     payload.medical_conditions = m.conditions;
     payload.medical_notes = otherChecked(m) ? m.notes.trim() || null : null;
-    if (hasConditions(m)) payload.medical_consent = m.consent;
+    if (hasLoadedProfile || hasConditions(m)) {
+      if (hasConditions(m)) payload.medical_consent = m.consent;
+    }
   }
   return payload;
 }

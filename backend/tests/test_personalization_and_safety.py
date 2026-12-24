@@ -515,3 +515,71 @@ def test_search_link_encodes_vietnamese_and_drops_parenthesis_part():
     # Dấu tiếng Việt được mã hoá (UTF-8 %xx), "&" và "/" không làm vỡ tham số
     raw = exercise_video_url(_fallback_exercise("Cat-Cow & Thở chậm giãn cột sống"))
     assert raw.isascii() and "%E1%BB%9F" in raw and "%26" in raw and "&" not in raw.split("?", 1)[1]
+
+
+def test_injury_region_detection_and_broken_arm_plan_filtering():
+    from models.profile import UserProfile
+    from services.training.personalization import build_daily_workout_plan, detect_injury_regions
+
+    assert detect_injury_regions("Hôm nay tôi bị gãy tay trái") == ("upper_limb",)
+    assert detect_injury_regions("tay bị đau không chống được") == ("upper_limb",)
+    assert detect_injury_regions("bị gãy chân bó bột") == ("lower_limb",)
+    assert detect_injury_regions("thoát vị đĩa đệm cột sống") == ("lower_back",)
+
+    profile = UserProfile(
+        user_id=uuid.uuid4(),
+        age=26,
+        gender="male",
+        height_cm=172.0,
+        weight_kg=68.0,
+        activity_level="moderate",
+        fitness_goal="maintenance",
+        medical_conditions=["other"],
+        medical_notes="Bị gãy tay",
+        available_equipment=["bodyweight", "dumbbells", "mat"],
+    )
+    plan = build_daily_workout_plan(profile, focus="auto")
+    rec_ids = {ex["id"] for ex in plan["recommended_exercises"]}
+    assert rec_ids
+    assert rec_ids.isdisjoint({"wall_pushup", "pushup", "plank", "bird_dog", "dead_bug", "cat_cow", "db_curl"})
+    assert rec_ids.issubset({"chair_squat", "bw_squat", "glute_bridge", "calf_raise", "march_in_place"})
+    assert plan["recommended_intensity"] == "light"
+    assert any("tay/vai" in msg for msg in plan["safety_restrictions"])
+
+    upper_plan = build_daily_workout_plan(profile, focus="upper")
+    assert upper_plan["recommended_exercises"] == []
+    assert "chấn thương" in upper_plan["rationale"].lower()
+
+
+@pytest.mark.asyncio
+async def test_personalize_training_filters_broken_arm_from_feedback(db_session):
+    from models.profile import UserProfile
+    from services.training.personalization import personalize_training_for_user
+
+    user = User(email=f"arm_{uuid.uuid4().hex[:8]}@test.dev", hashed_password="x", is_active=True)
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(
+        UserProfile(
+            user_id=user.id,
+            age=25,
+            gender="male",
+            height_cm=175.0,
+            weight_kg=70.0,
+            activity_level="moderate",
+            fitness_goal="maintenance",
+            medical_conditions=[],
+            available_equipment=["bodyweight", "dumbbells", "mat"],
+        )
+    )
+    await db_session.flush()
+
+    res = await personalize_training_for_user(
+        db_session,
+        user.id,
+        feedback_text="Hôm nay tôi bị gãy tay, đổi bài tập không dùng tay giúp tôi",
+    )
+    compat_ids = {ex["id"] for ex in res["compatible_exercises"]}
+    assert compat_ids
+    assert compat_ids.isdisjoint({"wall_pushup", "pushup", "plank", "db_curl", "db_floor_press", "cat_cow"})
+    assert any("tay/vai" in msg for msg in res["safety_restrictions"])

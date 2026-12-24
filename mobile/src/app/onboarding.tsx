@@ -1,7 +1,7 @@
 /**
  * Thiết lập hồ sơ 3 bước (bản native của frontend/src/components/onboarding/OnboardingForm.tsx):
  *   1. Thông tin cơ bản · 2. Mức vận động & mục tiêu · 3. Sức khỏe (không bắt buộc).
- * Mở sau khi đăng ký và từ các link "Hoàn tất hồ sơ". Giống web: KHÔNG nạp hồ sơ cũ, chỉ gửi trường đã điền;
+ * Mở sau khi đăng ký và từ nút "Chỉnh hồ sơ" / "Hoàn tất hồ sơ". Tự nạp và điền sẵn hồ sơ cũ nếu đã có;
  * phần bệnh lý chỉ gửi khi người dùng đã thao tác (quy tắc ở lib/onboarding.ts). Dữ liệu bệnh lý chỉ nằm trong
  * state của màn này, không lưu máy, không ghi log.
  */
@@ -11,6 +11,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } fro
 
 import { ApiError, friendlyError } from "@/api/client";
 import { profileApi } from "@/api/profile";
+import type { ProfileData } from "@/api/types/auth";
 import { MEDICAL_NOTES_MAX_LENGTH } from "@/api/types/medical";
 import { useAuth } from "@/auth/AuthContext";
 import { Checkbox, FieldError, OptionButton } from "@/components/profile/controls";
@@ -29,6 +30,8 @@ import {
   buildPayload,
   hasConditions,
   isMinor,
+  mergePrefilledForm,
+  mergePrefilledMedical,
   otherChecked,
   setConsent,
   setNotes,
@@ -59,10 +62,28 @@ export default function OnboardingScreen() {
   const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
   const [medical, setMedical] = useState<MedicalState>(EMPTY_MEDICAL);
   const [equipment, setEquipment] = useState<string[]>([]);
+  const [loadedProfile, setLoadedProfile] = useState<ProfileData | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    profileApi
+      .get()
+      .then((p) => {
+        if (cancelled) return;
+        setForm((prev) => mergePrefilledForm(prev, p));
+        setEquipment((prev) => (prev.length > 0 ? prev : [...(p.available_equipment ?? [])]));
+        setMedical((prev) => mergePrefilledMedical(prev, p));
+        setLoadedProfile(p);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const set = (field: keyof ProfileForm) => (value: string) => {
     setForm((f) => ({ ...f, [field]: value }));
@@ -90,8 +111,9 @@ export default function OnboardingScreen() {
     setSaving(true);
     setError("");
     try {
-      const payload = buildPayload(form, medical) as Record<string, unknown>;
+      const payload = buildPayload(form, medical, loadedProfile !== null) as Record<string, unknown>;
       if (equipment.length > 0) payload.available_equipment = equipment;
+      else if (loadedProfile) payload.available_equipment = [];
       await profileApi.update(payload as Parameters<typeof profileApi.update>[0]);
       leave();
     } catch (err) {
@@ -107,7 +129,7 @@ export default function OnboardingScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Stack.Screen options={{ title: "Thiết lập hồ sơ" }} />
+      <Stack.Screen options={{ title: loadedProfile ? "Chỉnh sửa hồ sơ" : "Thiết lập hồ sơ" }} />
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 20, gap: 16 }} keyboardShouldPersistTaps="handled">
         <View style={{ gap: 8 }}>
           <Text style={[styles.subheading, { textAlign: "left" }]}>

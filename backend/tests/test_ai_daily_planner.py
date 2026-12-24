@@ -203,3 +203,58 @@ async def test_ai_planner_sanitizes_forbidden_claims_and_falls_back_safely(db_se
         assert sanitized == "Kế hoạch an toàn."
     finally:
         ai_planner.clear_ai_planner_cache()
+
+
+@pytest.mark.asyncio
+async def test_ai_planner_excludes_arm_exercises_when_medical_notes_has_broken_arm(db_session, monkeypatch):
+    ai_planner.clear_ai_planner_cache()
+
+    user = User(email=f"brokenarm_{uuid.uuid4().hex[:8]}@test.dev", hashed_password="x", is_active=True)
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(
+        UserProfile(
+            user_id=user.id,
+            age=28,
+            gender="male",
+            height_cm=175.0,
+            weight_kg=70.0,
+            activity_level="moderate",
+            fitness_goal="maintenance",
+            medical_conditions=["other"],
+            medical_notes="Bị gãy tay",
+            available_equipment=["bodyweight", "dumbbells", "mat"],
+        )
+    )
+    await db_session.flush()
+
+    captured: list[str] = []
+
+    class _FakeLLM:
+        async def ainvoke(self, messages):
+            captured.append(str(messages[-1].content))
+            return SimpleNamespace(
+                content=(
+                    '{"intensity": "light", "exercises": ['
+                    '{"id": "wall_pushup", "sets": 2},'
+                    '{"id": "db_curl", "sets": 2},'
+                    '{"id": "chair_squat", "sets": 2},'
+                    '{"id": "glute_bridge", "sets": 2},'
+                    '{"id": "march_in_place", "sets": 2}'
+                    '], "rationale": "Ưu tiên bài thân dưới nhẹ nhàng, tránh dùng tay."}'
+                )
+            )
+
+    monkeypatch.setattr(ai_planner, "has_llm_credentials", lambda: True)
+    monkeypatch.setattr(ai_planner, "build_chat_llm", lambda **_: _FakeLLM())
+
+    try:
+        plan = await personalization.build_daily_plan_for_user(db_session, user.id, focus="auto")
+        assert plan["ai_generated"] is True
+        ids = [ex["id"] for ex in plan["recommended_exercises"]]
+        assert ids == ["chair_squat", "glute_bridge", "march_in_place"]
+        assert "upper_limb" in captured[0]
+        assert "wall_pushup" not in captured[0]
+        assert "Bị gãy tay" not in captured[0]
+    finally:
+        ai_planner.clear_ai_planner_cache()

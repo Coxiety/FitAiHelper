@@ -79,7 +79,63 @@ export interface CuratedExercise {
   default_sets: number;
   default_reps: string;
   est_min_per_set: number;
+  /** Link "Xem hướng dẫn": video YouTube riêng hoặc link tìm kiếm YouTube theo tên bài (server tạo) */
+  video_url?: string;
 }
+
+/** Tập mã bài tập có mô hình 3D trên web (khớp EXERCISE_3D ở frontend/src/lib/exercise3d.ts). */
+export const EXERCISE_3D_IDS: ReadonlySet<string> = new Set([
+  "bw_squat",
+  "pushup",
+  "plank",
+  "chair_squat",
+  "goblet_squat",
+  "band_squat",
+  "lunge",
+  "calf_raise",
+  "glute_bridge",
+  "march_in_place",
+  "db_curl",
+  "band_row",
+  "band_chest_press",
+  "db_rdl",
+  "jump_squat",
+  "overhead_triceps_ext",
+  "dead_bug",
+  "db_floor_press",
+  "bench_db_press",
+  "barbell_bench_press",
+  "deadlift",
+  "wall_pushup",
+  "cat_cow",
+  "bird_dog",
+  "db_row_supported",
+  "kb_swing",
+  "seated_leg_curl",
+  "lat_pulldown",
+  "leg_press",
+  "bench_dip",
+  "band_pullup_row",
+  "pull_up",
+  "dip",
+  "burpee",
+]);
+
+/** Tập pose có mô hình 3D ở phần khởi động / giãn cơ (khớp GUIDED_STEP_3D ở frontend/src/lib/exercise3d.ts). */
+export const GUIDED_3D_POSES: ReadonlySet<string> = new Set([
+  "neck_tilt",
+  "overhead_reach",
+  "cat_cow",
+  "child_pose",
+  "neck_roll",
+  "shoulder_roll",
+  "hip_circle",
+  "knee_bend",
+  "ankle_raise",
+]);
+
+export const hasExercise3d = (id: string): boolean => EXERCISE_3D_IDS.has(id);
+export const hasGuided3d = (pose: string): boolean => GUIDED_3D_POSES.has(pose);
 
 export interface DailyWorkoutPlan {
   focus: string;

@@ -37,6 +37,7 @@ from services.training.personalization import (
     BEGINNER,
     ExerciseOption,
     _exercise_out,
+    detect_injury_regions,
     expand_accessible_equipment,
     filter_safe_exercises,
 )
@@ -189,6 +190,7 @@ async def _gather_context(
     }
 
     conditions = declared_conditions(profile.medical_conditions if profile else ())
+    injury_regions = detect_injury_regions(getattr(profile, "medical_notes", None) if profile else None)
     stored_eq = sorted(set(getattr(profile, "available_equipment", None) or ())) if profile else []
 
     context_payload = {
@@ -201,6 +203,7 @@ async def _gather_context(
             "fitness_goal": profile.fitness_goal if profile else None,
             "activity_level": profile.activity_level if profile else None,
             "medical_conditions": conditions,
+            "injury_regions": list(injury_regions),
             "equipment": stored_eq,
         },
         "today_nutrition": nutrition_ctx,
@@ -367,6 +370,7 @@ async def enhance_daily_plan_with_ai(
         return result_fallback
 
     conditions = declared_conditions(profile.medical_conditions if profile else ())
+    injury_regions = detect_injury_regions(getattr(profile, "medical_notes", None) if profile else None)
     stored_eq = list(getattr(profile, "available_equipment", None) or ()) if profile else []
     accessible = expand_accessible_equipment(list(dict.fromkeys([*stored_eq, *extra_equipment])))
     max_level = str(base_plan.get("recommended_level") or BEGINNER)
@@ -375,6 +379,7 @@ async def enhance_daily_plan_with_ai(
         accessible_equipment=accessible,
         max_level=max_level,
         conditions=conditions,
+        injury_regions=injury_regions,
     )
     pool = _filter_pool_by_focus(safe_pool, focus)
     if len(pool) < 3:
@@ -421,7 +426,7 @@ async def enhance_daily_plan_with_ai(
         logger.warning("AI daily workout planner fallback (%s)", type(exc).__name__)
         return result_fallback
 
-    is_caution = bool(conditions or max_level == BEGINNER)
+    is_caution = bool(conditions or injury_regions or max_level == BEGINNER)
     enhanced = _apply_validated_selection(
         base_plan,
         payload,

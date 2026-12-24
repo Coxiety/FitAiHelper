@@ -27,6 +27,8 @@ interface Exercise3DViewerProps {
   exerciseName: string;
   entry: Exercise3DEntry;
   onClose: () => void;
+  /** True khi nhúng trong trang /embed cho WebView trên mobile (chiếm toàn màn hình, bỏ khung nền modal). */
+  embedded?: boolean;
 }
 
 const LOAD_ERROR =
@@ -71,7 +73,7 @@ function disposeObject(root: THREE.Object3D): void {
   });
 }
 
-export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exercise3DViewerProps) {
+export default function Exercise3DViewer({ exerciseName, entry, onClose, embedded = false }: Exercise3DViewerProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const playingRef = useRef(true);
@@ -249,19 +251,18 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
     setPlaying(playingRef.current);
   };
 
-  return (
+  const container = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      role={embedded ? undefined : "dialog"}
+      aria-modal={embedded ? undefined : "true"}
+      aria-labelledby="exercise-3d-title"
+      className={
+        embedded
+          ? "flex h-screen w-screen flex-col overflow-hidden bg-white"
+          : "flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+      }
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="exercise-3d-title"
-        className="flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
-      >
+      {!embedded && (
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <h2 id="exercise-3d-title" className="min-w-0 truncate text-sm font-semibold text-ink">
             Mô hình 3D: {exerciseName}
@@ -276,41 +277,60 @@ export default function Exercise3DViewer({ exerciseName, entry, onClose }: Exerc
             <X className="h-4 w-4" />
           </button>
         </div>
+      )}
 
-        <div className="relative h-[60vh] max-h-[460px] min-h-[280px] w-full bg-[#f5f3f0]">
-          <div ref={mountRef} className="absolute inset-0" />
-          {status === "loading" && (
-            <p className="absolute inset-0 flex items-center justify-center text-sm text-muted" role="status">
-              Đang tải mô hình 3D…
-            </p>
-          )}
-          {status === "error" && (
-            <p className="absolute inset-0 flex items-center justify-center bg-[#f5f3f0] px-6 text-center text-sm text-red-700" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
-
-        {note && <p className="border-t border-line bg-amber-50 px-4 py-2 text-xs text-amber-900">{note}</p>}
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
-          <button
-            type="button"
-            onClick={togglePlaying}
-            disabled={status !== "ready"}
-            className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-gray-50 disabled:opacity-40 outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-          >
-            {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            {playing ? "Tạm dừng" : "Phát"}
-          </button>
-          <p className="text-[11px] text-muted">
-            Kéo chuột để xoay, cuộn để phóng to ·{" "}
-            {entry.kind === "procedural"
-              ? "Mô hình: Mixamo (Adobe), hoạt ảnh dựng bằng code"
-              : "Mô hình & hoạt ảnh: Mixamo (Adobe)"}
+      <div
+        className={
+          embedded
+            ? "relative min-h-0 flex-1 w-full bg-[#f5f3f0]"
+            : "relative h-[60vh] max-h-[460px] min-h-[280px] w-full bg-[#f5f3f0]"
+        }
+      >
+        <div ref={mountRef} className="absolute inset-0" />
+        {status === "loading" && (
+          <p className="absolute inset-0 flex items-center justify-center text-sm text-muted" role="status">
+            Đang tải mô hình 3D…
           </p>
-        </div>
+        )}
+        {status === "error" && (
+          <p className="absolute inset-0 flex items-center justify-center bg-[#f5f3f0] px-6 text-center text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        )}
       </div>
+
+      {note && <p className="border-t border-line bg-amber-50 px-4 py-2 text-xs text-amber-900">{note}</p>}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
+        <button
+          type="button"
+          onClick={togglePlaying}
+          disabled={status !== "ready"}
+          className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-gray-50 disabled:opacity-40 outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+        >
+          {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          {playing ? "Tạm dừng" : "Phát"}
+        </button>
+        <p className="text-[11px] text-muted">
+          {embedded ? "Chạm giữ kéo để xoay · chụm 2 ngón phóng to · " : "Kéo chuột để xoay, cuộn để phóng to · "}
+          {entry.kind === "procedural"
+            ? "Mô hình: Mixamo (Adobe), hoạt ảnh dựng bằng code"
+            : "Mô hình & hoạt ảnh: Mixamo (Adobe)"}
+        </p>
+      </div>
+    </div>
+  );
+
+  if (embedded) return container;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {container}
     </div>
   );
 }

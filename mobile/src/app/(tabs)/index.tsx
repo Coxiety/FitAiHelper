@@ -103,7 +103,11 @@ export default function OverviewScreen() {
         </LoaderCard>
       )}
 
-      <LoaderCard title="Chỉ số cơ thể" loader={metrics}>
+      <LoaderCard
+        title="Chỉ số cơ thể"
+        loader={metrics}
+        right={<SmallButton title="Chỉnh hồ sơ" accessibilityLabel="Chỉnh hồ sơ" onPress={() => router.push("/onboarding")} />}
+      >
         {(m) => <MetricsBody metrics={m} />}
       </LoaderCard>
 

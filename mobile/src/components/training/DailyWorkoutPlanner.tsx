@@ -3,10 +3,10 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { ApiError } from "@/api/client";
-import { extraPalette, trainingExtrasApi } from "@/api/training-extras";
+import { extraPalette, hasExercise3d, trainingExtrasApi } from "@/api/training-extras";
 import {
   friendlyTrainingError,
   MUSCLE_GROUP_LABELS,
@@ -16,8 +16,10 @@ import {
   type WorkoutLogCategory,
   type WorkoutLogItem,
 } from "@/api/training-extras";
+import { Exercise3DModal } from "@/components/training/Exercise3DModal";
 import { MuscleBodyMap } from "@/components/training/MuscleBodyMap";
 import { Badge, Button, colors, styles as uiStyles } from "@/components/ui";
+import { safeHttpUrl } from "@/lib/markdown";
 
 interface DailyWorkoutPlannerProps {
   onWorkoutLogged: () => void;
@@ -55,9 +57,60 @@ function uniqueMuscles(list: MuscleGroupCode[]): MuscleGroupCode[] {
   return out;
 }
 
+function ExerciseGuideLinks({
+  exercise,
+  onOpen3D,
+}: {
+  exercise: CuratedExercise;
+  onOpen3D: (ex: CuratedExercise) => void;
+}) {
+  const show3d = hasExercise3d(exercise.id);
+  const videoHref = exercise.video_url ? safeHttpUrl(exercise.video_url) : null;
+  if (!show3d && !videoHref) return null;
+
+  const openVideo = async () => {
+    if (!videoHref) return;
+    try {
+      await Linking.openURL(videoHref);
+    } catch {
+      Alert.alert("Không mở được liên kết.");
+    }
+  };
+
+  return (
+    <View style={styles.guideRow}>
+      {show3d ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Xem mô hình 3D ${exercise.name}`}
+          onPress={() => onOpen3D(exercise)}
+          hitSlop={4}
+          style={({ pressed }) => [styles.guideBtn, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons name="cube-outline" size={14} color={colors.brand} />
+          <Text style={styles.guideBtnText}>Xem 3D</Text>
+        </Pressable>
+      ) : null}
+      {videoHref ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Xem hướng dẫn ${exercise.name} trên YouTube`}
+          onPress={() => void openVideo()}
+          hitSlop={4}
+          style={({ pressed }) => [styles.guideBtn, pressed && { opacity: 0.7 }]}
+        >
+          <Ionicons name="play-circle-outline" size={14} color={colors.brand} />
+          <Text style={styles.guideBtnText}>Xem hướng dẫn</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWorkoutPlannerProps) {
   const [focus, setFocus] = useState<string>("auto");
   const [plan, setPlan] = useState<DailyWorkoutPlan | null>(null);
+  const [viewing3D, setViewing3D] = useState<CuratedExercise | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -357,6 +410,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                 </View>
 
                 <Text style={styles.exNote}>{exercise.notes}</Text>
+                <ExerciseGuideLinks exercise={exercise} onOpen3D={setViewing3D} />
 
                 <View style={styles.exBottomRow}>
                   <View style={styles.muscleRow}>
@@ -412,23 +466,27 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                 {catalogExercises.map((ex) => {
                   const isSelected = selectedIds.has(ex.id);
                   return (
-                    <Pressable
+                    <View
                       key={ex.id}
-                      onPress={() => toggleExercise(ex)}
-                      style={[styles.catalogItem, isSelected && styles.catalogItemActive]}
+                      style={[styles.catalogItemCard, isSelected && styles.catalogItemActive]}
                     >
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.exName}>{ex.name}</Text>
-                        <Text style={styles.exMeta}>
-                          {ex.equipment} · {ex.default_reps}
-                        </Text>
+                      <Pressable onPress={() => toggleExercise(ex)} style={styles.catalogItemPress}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.exName}>{ex.name}</Text>
+                          <Text style={styles.exMeta}>
+                            {ex.equipment} · {ex.default_reps}
+                          </Text>
+                        </View>
+                        <Badge
+                          text={isSelected ? "Đã chọn" : `+ ${ex.default_sets} set`}
+                          bg={isSelected ? extraPalette.brandSoft : extraPalette.surfaceMuted}
+                          fg={isSelected ? colors.brand : colors.muted}
+                        />
+                      </Pressable>
+                      <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
+                        <ExerciseGuideLinks exercise={ex} onOpen3D={setViewing3D} />
                       </View>
-                      <Badge
-                        text={isSelected ? "Đã chọn" : `+ ${ex.default_sets} set`}
-                        bg={isSelected ? extraPalette.brandSoft : extraPalette.surfaceMuted}
-                        fg={isSelected ? colors.brand : colors.muted}
-                      />
-                    </Pressable>
+                    </View>
                   );
                 })}
               </View>
@@ -466,6 +524,8 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
           ) : null}
         </>
       ) : null}
+
+      <Exercise3DModal exercise={viewing3D} onClose={() => setViewing3D(null)} />
     </View>
   );
 }
@@ -689,16 +749,35 @@ const styles = StyleSheet.create({
     padding: 11,
     gap: 8,
   },
-  catalogItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
+  catalogItemCard: {
     borderRadius: 12,
     borderWidth: 1,
     borderColor: extraPalette.line,
     backgroundColor: extraPalette.pureWhite,
+  },
+  catalogItemPress: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
     padding: 10,
+  },
+  guideRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 12,
+  },
+  guideBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 2,
+  },
+  guideBtnText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.brand,
   },
   catalogItemActive: {
     borderColor: colors.brand,

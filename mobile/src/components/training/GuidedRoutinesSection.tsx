@@ -8,9 +8,10 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Linking, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ApiError } from "@/api/client";
-import { extraPalette, trainingExtrasApi } from "@/api/training-extras";
+import { extraPalette, hasGuided3d, trainingExtrasApi } from "@/api/training-extras";
 import { friendlyTrainingError } from "@/api/training-extras";
 import { PoseIllustration } from "@/components/training/GuidedPoseIllustration";
+import { GuidedStep3DWeb } from "@/components/training/GuidedStep3DWeb";
 import { colors, styles } from "@/components/ui";
 import { GUIDED_ROUTINES, type GuidedRoutine } from "@/data/guidedRoutines";
 import { safeHttpUrl } from "@/lib/markdown";
@@ -528,7 +529,17 @@ function StepMobilityPlayer({
           <Text style={{ fontSize: 12, fontWeight: "700", color: colors.text }}>{step.durationSec} giây</Text>
         </View>
 
-        <PoseIllustration pose={step.pose} active={running} />
+        {hasGuided3d(step.pose) ? (
+          <GuidedStep3DWeb
+            pose={step.pose}
+            running={running}
+            elapsedSec={step.durationSec - secondsLeft}
+            nextPose={steps[stepIdx + 1]?.pose}
+            accent={routine.accentColor}
+          />
+        ) : (
+          <PoseIllustration pose={step.pose} active={running} />
+        )}
 
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
           <Text style={{ fontSize: 12, color: colors.muted }}>Thời gian còn lại</Text>

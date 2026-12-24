@@ -429,22 +429,100 @@ def _infer_pattern_and_ease(text: str | None) -> tuple[str | None, bool, bool]:
     return pattern, wants_easier, wants_harder
 
 
+_INJURY_REGION_RULES: tuple[tuple[str, tuple[str, ...], re.Pattern[str], str], ...] = (
+    (
+        "upper_limb",
+        (
+            "gay tay", "dau tay", "chan thuong tay", "bo bot tay", "bong gan co tay",
+            "co tay", "ban tay", "cang tay", "canh tay", "khuyu tay", "khuu tay",
+            "bap tay", "ngon tay", "dau vai", "trat vai", "khop vai", "xuong don",
+            "broken arm", "fractured arm", "arm injury", "wrist", "elbow", "shoulder",
+        ),
+        re.compile(r"\b(?:canh tay|cang tay|co tay|ban tay|khuyu tay|khuu tay|tay|vai)\b.{0,12}\b(?:gay|dau|trat|bong|chan thuong|bo bot|sung)\b"),
+        "Ghi chú có chấn thương vùng tay/vai: đã tự động loại bỏ bài tập dùng lực tay, chống tay hoặc cầm tạ; hãy hỏi bác sĩ trước khi tập.",
+    ),
+    (
+        "lower_limb",
+        (
+            "gay chan", "dau chan", "chan thuong chan", "bo bot chan", "bong gan co chan",
+            "co chan", "ban chan", "bap chan", "dau dui", "chan thuong goi", "gay xuong chan",
+            "achilles", "broken leg", "fractured leg", "leg injury", "ankle", "foot injury",
+        ),
+        re.compile(r"\b(?:chan|co chan|ban chan|dui)\b.{0,12}\b(?:gay|dau|trat|bong|chan thuong|bo bot|sung)\b"),
+        "Ghi chú có chấn thương vùng chân/cổ chân: đã tự động loại bỏ bài tập đứng chịu tải chân, squat và bật nhảy; hãy hỏi bác sĩ trước khi tập.",
+    ),
+    (
+        "lower_back",
+        (
+            "dau lung", "that lung", "thoat vi dia dem", "thoat vi", "dau cot song",
+            "cot song", "back pain", "lower back", "herniated disc", "sciatica",
+        ),
+        re.compile(r"\b(?:lung|cot song)\b.{0,12}\b(?:dau|thoat vi|chan thuong)\b"),
+        "Ghi chú có đau lưng/cột sống: đã loại bỏ bài tập dồn tải lên cột sống; hãy hỏi bác sĩ trước khi tập.",
+    ),
+)
+
+_UPPER_LIMB_EQUIPMENT = frozenset({"dumbbells", "kettlebell", "bench", "pullup_bar", "resistance_bands"})
+_UPPER_LIMB_BODYWEIGHT_IDS = frozenset({"plank", "bird_dog", "dead_bug", "cat_cow", "burpee", "deadlift"})
+_LOWER_LIMB_FLOOR_IDS = frozenset({"plank", "pushup", "bird_dog", "dead_bug", "cat_cow", "burpee"})
+_LOWER_LIMB_MUSCLES = frozenset({"quads", "hamstrings", "glutes", "calves"})
+
+
+def detect_injury_regions(*texts: str | None) -> tuple[str, ...]:
+    """Nhận diện vùng chấn thương từ ghi chú bệnh lý (medical_notes) hoặc phản hồi người dùng."""
+    found: list[str] = []
+    for text in texts:
+        if not text or not text.strip():
+            continue
+        n = _norm(text)
+        for region, phrases, pattern, _ in _INJURY_REGION_RULES:
+            if region in found:
+                continue
+            if any(f" {p} " in n for p in phrases) or pattern.search(n):
+                found.append(region)
+    return tuple(found)
+
+
+def _exercise_loads_injury_region(ex: ExerciseOption, region: str) -> bool:
+    if region == "upper_limb":
+        return (
+            ex.pattern in ("push", "pull", "arm")
+            or ex.equipment in _UPPER_LIMB_EQUIPMENT
+            or ex.id in _UPPER_LIMB_BODYWEIGHT_IDS
+        )
+    if region == "lower_limb":
+        muscles = set(ex.primary_muscles) | set(ex.secondary_muscles)
+        return (
+            ex.pattern in ("squat", "hinge", "cardio")
+            or ex.id in _LOWER_LIMB_FLOOR_IDS
+            or bool(_LOWER_LIMB_MUSCLES & muscles)
+        )
+    if region == "lower_back":
+        return ex.spine_load in ("high", "moderate")
+    return False
+
+
 def filter_safe_exercises(
     *,
     accessible_equipment: set[str],
     max_level: str,
     conditions: list[str],
     pattern: str | None = None,
+    injury_regions: tuple[str, ...] = (),
 ) -> tuple[list[ExerciseOption], list[str]]:
-    """Lọc bài tập tương thích thiết bị, giới hạn độ khó và an toàn bệnh lý."""
+    """Lọc bài tập tương thích thiết bị, giới hạn độ khó, an toàn bệnh lý và vùng chấn thương."""
     cond_set = set(declared_conditions(conditions))
     msk = "musculoskeletal" in cond_set
     cardio = bool(cond_set & {"cardiovascular", "hypertension", "stroke"})
+    injury_set = set(injury_regions)
     restrictions: list[str] = []
     if msk:
         restrictions.append("Tránh bài bật nhảy tác động mạnh (jump/burpee) và bài dồn tải cao lên cột sống.")
     if cardio:
         restrictions.append("Giữ cường độ nhẹ-vừa, tránh gắng sức tối đa/HIIT và không nín thở (Valsalva); dừng ngay nếu đau ngực hoặc khó thở.")
+    for region, _, _, msg in _INJURY_REGION_RULES:
+        if region in injury_set:
+            restrictions.append(msg)
 
     matched: list[ExerciseOption] = []
     for ex in CURATED_EXERCISES:
@@ -457,6 +535,8 @@ def filter_safe_exercises(
         if msk and (ex.impact == "high" or ex.spine_load == "high"):
             continue
         if cardio and (ex.cardio_caution or ex.impact == "high"):
+            continue
+        if any(_exercise_loads_injury_region(ex, reg) for reg in injury_set):
             continue
         matched.append(ex)
     return matched, restrictions
@@ -495,12 +575,16 @@ async def personalize_training_for_user(
 
     accessible = expand_accessible_equipment(effective_eq)
     conditions = declared_conditions(profile.medical_conditions if profile else ())
+    injury_regions = detect_injury_regions(
+        getattr(profile, "medical_notes", None) if profile else None,
+        feedback_text,
+    )
 
     base_rec = await recommendation_for_user(db, user_id, experience)
     pattern, wants_easier, _ = _infer_pattern_and_ease(feedback_text)
 
     primary = base_rec.get("primary")
-    if conditions or wants_easier or (primary and primary.get("level") == BEGINNER):
+    if conditions or injury_regions or wants_easier or (primary and primary.get("level") == BEGINNER):
         allowed_level = BEGINNER
     else:
         allowed_level = INTERMEDIATE
@@ -510,6 +594,7 @@ async def personalize_training_for_user(
         max_level=allowed_level,
         conditions=conditions,
         pattern=pattern,
+        injury_regions=injury_regions,
     )
 
     daily_plan = build_daily_workout_plan(profile, extra_equipment=detected_eq)
@@ -580,6 +665,7 @@ def build_daily_workout_plan(
 ) -> dict:
     """Tự động lập kế hoạch buổi tập hôm nay dựa trên hồ sơ sức khỏe (số bài, số set, thời lượng, nhóm cơ)."""
     conditions = declared_conditions(profile.medical_conditions if profile else ())
+    injury_regions = detect_injury_regions(getattr(profile, "medical_notes", None) if profile else None)
     stored_eq = list(getattr(profile, "available_equipment", None) or ()) if profile else []
     effective_eq = list(dict.fromkeys([*stored_eq, *extra_equipment]))
     accessible = expand_accessible_equipment(effective_eq)
@@ -597,6 +683,7 @@ def build_daily_workout_plan(
     # Ngưỡng tuổi 60: xem docs/NGUON_SO_LIEU.md mục e; BMI ≥ 30: mục j.
     is_caution = bool(
         conditions
+        or injury_regions
         or (age is not None and age >= 60)
         or (bmi is not None and bmi >= 30.0)
         or activity in ("sedentary", "light", None)
@@ -606,7 +693,7 @@ def build_daily_workout_plan(
     # Số bài và số set tự động theo hồ sơ sức khỏe
     # Giảm khối lượng từ 60 tuổi: nguồn xem docs/NGUON_SO_LIEU.md mục e;
     # các mức 3×2 / 4×3 / 5×3 là lựa chọn thiết kế của nhóm, xem mục g.
-    if conditions or (age is not None and age >= 60) or (bmi is not None and bmi < 18.5):
+    if conditions or injury_regions or (age is not None and age >= 60) or (bmi is not None and bmi < 18.5):
         target_count = 3
         sets_per_ex = 2
         rec_intensity = "light"
@@ -627,6 +714,7 @@ def build_daily_workout_plan(
         accessible_equipment=accessible,
         max_level=max_level,
         conditions=conditions,
+        injury_regions=injury_regions,
     )
     # Toàn bộ kho an toàn theo thiết bị thực tế + đầy đủ danh mục (để user chọn thêm)
     all_safe_pool, _ = filter_safe_exercises(
@@ -681,7 +769,11 @@ def build_daily_workout_plan(
 
     rec_items = [_exercise_out(ex, sets_override=sets_per_ex) for ex in chosen]
     # Lựa chọn thiết kế của nhóm (+4 phút, kẹp 12–90 phút), xem docs/NGUON_SO_LIEU.md mục g.
-    est_minutes = max(12, min(90, round(sum(sets_per_ex * ex.est_min_per_set for ex in chosen) + 4)))
+    est_minutes = (
+        max(12, min(90, round(sum(sets_per_ex * ex.est_min_per_set for ex in chosen) + 4)))
+        if chosen
+        else 0
+    )
 
     primary_muscles: list[str] = []
     secondary_muscles: list[str] = []
@@ -693,13 +785,24 @@ def build_daily_workout_plan(
             if m not in primary_muscles and m not in secondary_muscles:
                 secondary_muscles.append(m)
 
-    reason_parts = [f"Gợi ý {len(rec_items)} bài × {sets_per_ex} set (~{est_minutes} phút)"]
-    if conditions:
-        reason_parts.append("đã lọc an toàn theo bệnh lý tự khai báo (cường độ nhẹ-vừa, tránh xung lực mạnh)")
-    elif is_caution:
-        reason_parts.append("ưu tiên mức người mới phù hợp thể trạng hiện tại")
+    if not chosen and injury_regions:
+        rationale_text = (
+            "Không có bài tập phù hợp ở nhóm cơ này do ghi chú chấn thương hồ sơ; "
+            "hãy chuyển nhóm cơ khác hoặc hỏi bác sĩ."
+        )
     else:
-        reason_parts.append("cân bằng nhóm cơ đẩy – kéo – chân – lõi theo mục tiêu hồ sơ")
+        reason_parts = [f"Gợi ý {len(rec_items)} bài × {sets_per_ex} set (~{est_minutes} phút)"]
+        if injury_regions and conditions:
+            reason_parts.append("đã lọc an toàn theo bệnh lý và tránh vùng chấn thương ghi trong hồ sơ")
+        elif injury_regions:
+            reason_parts.append("đã lọc tránh vùng chấn thương ghi trong hồ sơ (cường độ nhẹ)")
+        elif conditions:
+            reason_parts.append("đã lọc an toàn theo bệnh lý tự khai báo (cường độ nhẹ-vừa, tránh xung lực mạnh)")
+        elif is_caution:
+            reason_parts.append("ưu tiên mức người mới phù hợp thể trạng hiện tại")
+        else:
+            reason_parts.append("cân bằng nhóm cơ đẩy – kéo – chân – lõi theo mục tiêu hồ sơ")
+        rationale_text = "; ".join(reason_parts) + "."
 
     return {
         "focus": focus,
@@ -708,7 +811,7 @@ def build_daily_workout_plan(
         "recommended_sets_per_exercise": sets_per_ex,
         "recommended_duration_min": est_minutes,
         "recommended_intensity": rec_intensity,
-        "rationale": "; ".join(reason_parts) + ".",
+        "rationale": rationale_text,
         "profile_equipment": [EQUIPMENT_LABELS[c] for c in effective_eq if c in EQUIPMENT_LABELS],
         "safety_restrictions": safety_notes,
         "health_warnings": health_warnings(conditions, TRAINING_WARNING_DOMAINS),
