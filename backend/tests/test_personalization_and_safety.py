@@ -583,3 +583,19 @@ async def test_personalize_training_filters_broken_arm_from_feedback(db_session)
     assert compat_ids
     assert compat_ids.isdisjoint({"wall_pushup", "pushup", "plank", "db_curl", "db_floor_press", "cat_cow"})
     assert any("tay/vai" in msg for msg in res["safety_restrictions"])
+
+
+def test_all_curated_exercises_and_daily_plan_include_verified_sources():
+    from services.training.personalization import CURATED_EXERCISES, _exercise_out, build_daily_workout_plan
+
+    assert len(CURATED_EXERCISES) == 34
+    for ex in CURATED_EXERCISES:
+        out = _exercise_out(ex)
+        assert out["sources"], f"Missing sources for {ex.id}"
+        for src in out["sources"]:
+            assert src["label"] and src["url"].startswith("https://")
+
+    plan = build_daily_workout_plan(None, focus="auto")
+    assert len(plan["sources"]) >= 4
+    assert all(s["label"] and s["url"].startswith("https://") for s in plan["sources"])
+    assert "ACSM" in plan["source_note"] and "2024 Adult Compendium" in plan["source_note"]

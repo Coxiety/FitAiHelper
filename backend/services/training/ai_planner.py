@@ -38,6 +38,7 @@ from services.training.personalization import (
     ExerciseOption,
     _exercise_out,
     detect_injury_regions,
+    exercise_sources_for_id,
     expand_accessible_equipment,
     filter_safe_exercises,
 )
@@ -326,6 +327,14 @@ def _restore_persisted_plan(
     for key in _PERSISTED_PLAN_KEYS:
         if key in saved_payload:
             restored[key] = saved_payload[key]
+    restored["recommended_exercises"] = [
+        (
+            {**ex, "sources": exercise_sources_for_id(str(ex.get("id") or ""))}
+            if isinstance(ex, dict) and not ex.get("sources")
+            else ex
+        )
+        for ex in restored.get("recommended_exercises") or ()
+    ]
     restored["nutrition_context"] = nutrition_ctx
     return restored
 

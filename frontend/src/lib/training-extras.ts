@@ -48,6 +48,11 @@ export const WORKOUT_INTENSITY_LABELS: Record<WorkoutLogIntensity, string> = {
   vigorous: "Mạnh",
 };
 
+export interface ExerciseSource {
+  label: string;
+  url: string;
+}
+
 export interface CuratedExercise {
   id: string;
   name: string;
@@ -66,6 +71,7 @@ export interface CuratedExercise {
   est_min_per_set: number;
   /** Link "Xem hướng dẫn": video YouTube riêng hoặc link tìm kiếm YouTube theo tên bài (server tạo) */
   video_url: string;
+  sources?: ExerciseSource[];
 }
 
 export interface DailyWorkoutPlan {
@@ -84,6 +90,8 @@ export interface DailyWorkoutPlan {
   muscle_labels: Record<string, string>;
   recommended_exercises: CuratedExercise[];
   all_exercises: CuratedExercise[];
+  sources?: ExerciseSource[];
+  source_note?: string;
 }
 
 export interface WorkoutLogItem {

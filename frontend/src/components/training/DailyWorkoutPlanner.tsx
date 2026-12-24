@@ -25,6 +25,7 @@ import {
   trainingExtrasApi,
   type CuratedExercise,
   type DailyWorkoutPlan,
+  type ExerciseSource,
   type MuscleGroupCode,
   type WorkoutLogCategory,
   type WorkoutLogItem,
@@ -53,6 +54,38 @@ function VideoGuideLink({ url, name }: { url: string; name: string }) {
       <PlayCircle aria-hidden className="h-3.5 w-3.5" />
       Xem hướng dẫn
     </a>
+  );
+}
+
+/** Dòng nguồn tham chiếu gọn (nhỏ, màu nhạt, link mở tab mới). */
+function ExerciseSourceLinks({
+  sources,
+  note,
+  prefix = "Nguồn",
+  className,
+}: {
+  sources?: ExerciseSource[];
+  note?: string;
+  prefix?: string;
+  className?: string;
+}) {
+  const safe = (sources ?? []).filter((s) => /^https?:\/\//i.test(s.url));
+  if (safe.length === 0) return null;
+  return (
+    <div className={cn("text-[11px] leading-snug text-muted", className)}>
+      <p>
+        {prefix}:{" "}
+        {safe.map((s, i) => (
+          <span key={`${s.url}-${s.label}`}>
+            {i > 0 && ", "}
+            <a href={s.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-ink">
+              {s.label}
+            </a>
+          </span>
+        ))}
+      </p>
+      {note ? <p className="mt-0.5">{note}</p> : null}
+    </div>
   );
 }
 
@@ -520,6 +553,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                           </span>
                         ))}
                       </div>
+                      <ExerciseSourceLinks sources={exercise.sources} />
                     </li>
                   ))}
                 </ul>
@@ -647,8 +681,9 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                         ))}
                       </div>
                     </button>
-                    <div className="px-3 pb-2.5">
+                    <div className="px-3 pb-2.5 space-y-1">
                       <ExerciseGuideLinks id={ex.id} name={ex.name} videoUrl={ex.video_url} onOpen3D={setViewing3D} />
+                      <ExerciseSourceLinks sources={ex.sources} />
                     </div>
                     </div>
                   );
@@ -656,6 +691,13 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
               </div>
             </div>
           ) : null}
+
+          <ExerciseSourceLinks
+            sources={plan.sources}
+            note={plan.source_note}
+            prefix="Nguồn tham khảo"
+            className="border-t border-line/60 pt-3"
+          />
         </>
       ) : null}
       {viewing3D && (

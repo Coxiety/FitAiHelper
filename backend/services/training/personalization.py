@@ -122,6 +122,85 @@ def exercise_video_url(ex: ExerciseOption) -> str:
     return YOUTUBE_SEARCH_URL + quote_plus(name + VIDEO_SEARCH_SUFFIX)
 
 
+_COMPENDIUM_COND_URL = "https://pacompendium.com/conditioning-exercise"
+_COMPENDIUM_WALK_URL = "https://pacompendium.com/walking"
+_ACSM_2009_URL = "https://pubmed.ncbi.nlm.nih.gov/19204579/"
+_ACSM_2011_URL = "https://pubmed.ncbi.nlm.nih.gov/21694556/"
+_ACSM_2026_URL = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/"
+_NSCA_2019_URL = "https://www.unm.edu/~lkravitz/Article%20folder/NSCApositionstand.html"
+_NHS_STRENGTH_URL = "https://www.nhs.uk/live-well/exercise/strength-exercises/"
+_NHS_SITTING_URL = "https://www.nhs.uk/live-well/exercise/sitting-exercises/"
+
+_ACSM_2026_SRC = ("ACSM 2026", _ACSM_2026_URL)
+_NHS_STRENGTH_SRC = ("UK NHS (Strength)", _NHS_STRENGTH_URL)
+_NHS_SITTING_SRC = ("UK NHS (Sitting)", _NHS_SITTING_URL)
+
+
+def _comp_cond(code: str, met: str) -> tuple[str, str]:
+    return (f"2024 Compendium ({code} · {met} METs)", _COMPENDIUM_COND_URL)
+
+
+def _comp_walk(code: str, met: str) -> tuple[str, str]:
+    return (f"2024 Compendium ({code} · {met} METs)", _COMPENDIUM_WALK_URL)
+
+
+_EXERCISE_SOURCES: dict[str, tuple[tuple[str, str], ...]] = {
+    "wall_pushup": (_comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
+    "pushup": (_comp_cond("02022", "3.8"),),
+    "band_pullup_row": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "pull_up": (_comp_cond("02022", "3.8"),),
+    "chair_squat": (_comp_cond("02340", "2.8"), _NHS_STRENGTH_SRC),
+    "bw_squat": (_comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
+    "lunge": (_comp_cond("02022", "3.8"),),
+    "bench_dip": (_comp_cond("02056", "3.0"),),
+    "dip": (_comp_cond("02022", "3.8"),),
+    "plank": (_comp_cond("02024", "2.8"),),
+    "bird_dog": (_comp_cond("02030", "3.5"),),
+    "dead_bug": (_comp_cond("02024", "2.8"),),
+    "glute_bridge": (_comp_cond("02030", "3.5"),),
+    "calf_raise": (_comp_cond("02056", "3.0"), _NHS_STRENGTH_SRC),
+    "barbell_bench_press": (_comp_cond("02050", "6.0"), _ACSM_2026_SRC),
+    "db_floor_press": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "bench_db_press": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "deadlift": (_comp_cond("02052", "5.0"),),
+    "db_rdl": (_comp_cond("02052", "5.0"),),
+    "lat_pulldown": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "db_row_supported": (_comp_cond("02054", "3.5"),),
+    "db_curl": (_comp_cond("02054", "3.5"), _NHS_STRENGTH_SRC),
+    "overhead_triceps_ext": (_comp_cond("02054", "3.5"),),
+    "goblet_squat": (_comp_cond("02052", "5.0"),),
+    "band_squat": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "band_chest_press": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "band_row": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "leg_press": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "seated_leg_curl": (_comp_cond("02054", "3.5"), _ACSM_2026_SRC),
+    "kb_swing": (_comp_cond("02058", "9.8"),),
+    "march_in_place": (_comp_walk("17150", "2.3"), _NHS_SITTING_SRC),
+    "jump_squat": (_comp_cond("02214", "11.0"),),
+    "burpee": (_comp_cond("02214", "11.0"),),
+    "cat_cow": (_comp_cond("02150", "2.3"),),
+}
+
+DAILY_PLAN_SOURCES: tuple[dict[str, str], ...] = (
+    {"label": "ACSM 2009", "url": _ACSM_2009_URL},
+    {"label": "ACSM 2011", "url": _ACSM_2011_URL},
+    {"label": "ACSM 2026", "url": _ACSM_2026_URL},
+    {"label": "NSCA 2019", "url": _NSCA_2019_URL},
+    {"label": "2024 Adult Compendium", "url": _COMPENDIUM_COND_URL},
+    {"label": "UK NHS", "url": _NHS_STRENGTH_URL},
+)
+
+DAILY_PLAN_SOURCE_NOTE = (
+    "Số hiệp/lần theo ACSM (≥ 60 tuổi giảm tải tham chiếu NSCA); phân loại bài & MET đối chiếu "
+    "2024 Adult Compendium; bộ lọc chấn thương & ước lượng phút là quy ước an toàn của ứng dụng."
+)
+
+
+def exercise_sources_for_id(ex_id: str) -> list[dict[str, str]]:
+    """Trả về danh sách nguồn tham chiếu (label, url) tương ứng bài tập."""
+    return [{"label": label, "url": url} for label, url in _EXERCISE_SOURCES.get(ex_id, ())]
+
+
 # default_sets / default_reps từng bài: nguồn xem docs/NGUON_SO_LIEU.md mục a, b;
 # est_min_per_set từng bài: lựa chọn thiết kế của nhóm, xem mục g.
 CURATED_EXERCISES: tuple[ExerciseOption, ...] = (
@@ -654,6 +733,7 @@ def _exercise_out(ex: ExerciseOption, sets_override: int | None = None) -> dict:
         "default_reps": ex.default_reps,
         "est_min_per_set": ex.est_min_per_set,
         "video_url": exercise_video_url(ex),
+        "sources": exercise_sources_for_id(ex.id),
     }
 
 
@@ -820,6 +900,8 @@ def build_daily_workout_plan(
         "muscle_labels": MUSCLE_GROUP_LABELS,
         "recommended_exercises": rec_items,
         "all_exercises": [_exercise_out(ex) for ex in all_safe_pool],
+        "sources": [dict(item) for item in DAILY_PLAN_SOURCES],
+        "source_note": DAILY_PLAN_SOURCE_NOTE,
     }
 
 

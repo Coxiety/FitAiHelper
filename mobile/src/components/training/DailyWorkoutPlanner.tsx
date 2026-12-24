@@ -12,6 +12,7 @@ import {
   MUSCLE_GROUP_LABELS,
   type CuratedExercise,
   type DailyWorkoutPlan,
+  type ExerciseSource,
   type MuscleGroupCode,
   type WorkoutLogCategory,
   type WorkoutLogItem,
@@ -55,6 +56,52 @@ function uniqueMuscles(list: MuscleGroupCode[]): MuscleGroupCode[] {
     }
   }
   return out;
+}
+
+function ExerciseSourceLinks({
+  sources,
+  note,
+  prefix = "Nguồn",
+  withTopBorder = false,
+}: {
+  sources?: ExerciseSource[];
+  note?: string;
+  prefix?: string;
+  withTopBorder?: boolean;
+}) {
+  const safe = (sources ?? [])
+    .map((s) => ({ ...s, safeUrl: safeHttpUrl(s.url) }))
+    .filter((s): s is ExerciseSource & { safeUrl: string } => Boolean(s.safeUrl));
+  if (safe.length === 0) return null;
+
+  const openUrl = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert("Không mở được liên kết.");
+    }
+  };
+
+  return (
+    <View style={[styles.sourceBox, withTopBorder && styles.sourceFooterBox]}>
+      <Text style={styles.sourceText}>
+        {prefix}:{" "}
+        {safe.map((s, i) => (
+          <Text key={`${s.safeUrl}-${s.label}`}>
+            {i > 0 ? ", " : ""}
+            <Text
+              style={styles.sourceLink}
+              onPress={() => void openUrl(s.safeUrl)}
+              accessibilityRole="link"
+            >
+              {s.label}
+            </Text>
+          </Text>
+        ))}
+      </Text>
+      {note ? <Text style={styles.sourceText}>{note}</Text> : null}
+    </View>
+  );
 }
 
 function ExerciseGuideLinks({
@@ -440,6 +487,7 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                     </Pressable>
                   </View>
                 </View>
+                <ExerciseSourceLinks sources={exercise.sources} />
               </View>
             ))}
           </View>
@@ -483,8 +531,9 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
                           fg={isSelected ? colors.brand : colors.muted}
                         />
                       </Pressable>
-                      <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
+                      <View style={{ paddingHorizontal: 10, paddingBottom: 8, gap: 4 }}>
                         <ExerciseGuideLinks exercise={ex} onOpen3D={setViewing3D} />
+                        <ExerciseSourceLinks sources={ex.sources} />
                       </View>
                     </View>
                   );
@@ -522,6 +571,13 @@ export function DailyWorkoutPlanner({ onWorkoutLogged, onUnauthorized }: DailyWo
               />
             </View>
           ) : null}
+
+          <ExerciseSourceLinks
+            sources={plan.sources}
+            note={plan.source_note}
+            prefix="Nguồn tham khảo"
+            withTopBorder
+          />
         </>
       ) : null}
 
@@ -778,6 +834,22 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: colors.brand,
+  },
+  sourceBox: {
+    gap: 2,
+  },
+  sourceFooterBox: {
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: extraPalette.line,
+  },
+  sourceText: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.muted,
+  },
+  sourceLink: {
+    textDecorationLine: "underline",
   },
   catalogItemActive: {
     borderColor: colors.brand,
