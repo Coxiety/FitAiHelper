@@ -54,6 +54,14 @@ _UNSAFE_CLAIM_RE = re.compile(
     flags=re.IGNORECASE,
 )
 
+# Công thức nhiên liệu trước tập theo cân nặng (xem docs/NGUON_SO_LIEU.md mục m):
+# - ACSM 2016 (PMID 26891166): tối thiểu 1,0 g carb / kg (khoảng 1–4 g/kg, 1–4 giờ trước tập)
+# - ISSN 2017 (PMID 28919842): tối thiểu 0,25 g protein / kg / cữ (khoảng 0,25–0,40 g/kg)
+# - Atwater (4 kcal/g carb + 4 kcal/g protein) → tối thiểu 5,0 kcal / kg cân nặng
+PREWORKOUT_CARB_G_PER_KG = 1.0
+PREWORKOUT_PROTEIN_G_PER_KG = 0.25
+PREWORKOUT_KCAL_PER_KG = 5.0
+
 # "3–5 bài" và "3 bài light, số set 2" trong lời nhắc: lựa chọn thiết kế của nhóm, xem docs/NGUON_SO_LIEU.md mục g.
 _SYSTEM_PROMPT = (
     "Bạn là trợ lý điều phối buổi tập an toàn của FitAI.\n"
@@ -62,15 +70,43 @@ _SYSTEM_PROMPT = (
     "Nguyên tắc bắt buộc:\n"
     "1. CHỈ chọn `id` có mặt trong `safe_pool`; tuyệt đối KHÔNG bịa bài mới hoặc đổi sang bài ngoài danh sách.\n"
     "2. Điều chỉnh thực tế theo bữa ăn & thể trạng:\n"
-    "   - Nếu hôm nay chưa ăn hoặc mới nạp dưới ~35% mục tiêu calo (hoặc có bệnh chuyển hoá/tim mạch): ưu tiên 3 bài cường độ `light`, số set 2, nhắc giữ nhịp vừa phải và ăn nhẹ nếu đói.\n"
-    "   - Nếu đã nạp dư calo hoặc nhiều carb/mặn so với mục tiêu: ưu tiên cân bằng toàn thân hoặc cardio ít xung lực (nếu có trong safe_pool), giữ nhịp đều.\n"
-    "   - Nếu hôm nay đủ đạm và mục tiêu tăng cơ: ưu tiên bài sức mạnh cho nhóm cơ CHƯA tập dày trong 2 ngày qua.\n"
+    "   - Nếu `today_nutrition.low_preworkout_fuel` là true (chưa nạp đủ tối thiểu 1,0 g carb/kg và 5,0 kcal/kg theo ACSM 2016 + ISSN 2017) "
+    "hoặc có bệnh chuyển hoá/tim mạch: ưu tiên 3 bài cường độ `light`, số set 2, nhắc giữ nhịp vừa phải và ăn nhẹ carb/đạm dễ tiêu trước tập.\n"
+    "   - Nếu đã nạp dư calo so với `target_kcal` hoặc nhiều carb/mặn so với mục tiêu: ưu tiên cân bằng toàn thân hoặc cardio ít xung lực (nếu có trong safe_pool), giữ nhịp đều.\n"
+    "   - Nếu `today_nutrition.protein_dose_met` là true (đạt tối thiểu 0,25 g đạm/kg theo ISSN 2017) và mục tiêu tăng cơ: ưu tiên bài sức mạnh cho nhóm cơ CHƯA tập dày trong 2 ngày qua.\n"
     "   - Nếu `refresh_requested` là true: đánh giá lại theo bữa ăn/buổi tập mới nhất và ưu tiên đổi 1–2 bài so với `previous_exercise_ids` nếu `safe_pool` đủ đa dạng.\n"
     "3. Trường `rationale` (1–2 câu tiếng Việt tự nhiên, tối đa 220 ký tự) phải nêu rõ căn cứ từ chỉ số/bữa ăn hôm nay; "
     "KHÔNG hứa giảm cân, KHÔNG nêu số kcal đốt, KHÔNG chẩn đoán bệnh.\n"
     "4. Trả về DUY NHẤT một JSON hợp lệ:\n"
     '{"intensity": "light|moderate", "exercises": [{"id": "exercise_id", "sets": 3}], "rationale": "..."}'
 )
+
+
+def evaluate_preworkout_nutrition(
+    weight_kg: float | None,
+    eaten_kcal: float,
+    eaten_carb_g: float,
+    eaten_protein_g: float,
+) -> dict[str, Any]:
+    """Tính ngưỡng nhiên liệu tối thiểu trước buổi tập theo `weight_kg` (ACSM 2016 + ISSN 2017)."""
+    if weight_kg is None or weight_kg <= 0:
+        return {
+            "min_preworkout_kcal": None,
+            "min_preworkout_carb_g": None,
+            "min_preworkout_protein_g": None,
+            "low_preworkout_fuel": False,
+            "protein_dose_met": False,
+        }
+    min_carb_g = round(float(weight_kg) * PREWORKOUT_CARB_G_PER_KG, 1)
+    min_protein_g = round(float(weight_kg) * PREWORKOUT_PROTEIN_G_PER_KG, 1)
+    min_kcal = round(float(weight_kg) * PREWORKOUT_KCAL_PER_KG, 1)
+    return {
+        "min_preworkout_kcal": min_kcal,
+        "min_preworkout_carb_g": min_carb_g,
+        "min_preworkout_protein_g": min_protein_g,
+        "low_preworkout_fuel": (eaten_kcal < min_kcal) or (eaten_carb_g < min_carb_g),
+        "protein_dose_met": eaten_protein_g >= min_protein_g,
+    }
 
 _PERSISTED_PLAN_KEYS = (
     "focus",
@@ -178,16 +214,26 @@ async def _gather_context(
     eaten_kcal = float(eaten.get("energy_kcal") or 0.0)
     target_kcal = float(target.get("energy_kcal") or 0.0) if target else 0.0
     kcal_pct = round((eaten_kcal / target_kcal) * 100.0, 1) if target_kcal > 0 else None
+    eaten_protein_g = round(float(eaten.get("protein_g") or 0.0), 1)
+    eaten_carb_g = round(float(eaten.get("carb_g") or 0.0), 1)
+    weight_kg = getattr(profile, "weight_kg", None) if profile else None
+    fuel_metrics = evaluate_preworkout_nutrition(
+        weight_kg,
+        round(eaten_kcal, 1),
+        eaten_carb_g,
+        eaten_protein_g,
+    )
 
     nutrition_ctx = {
         "meals_count": len(meals),
         "eaten_kcal": round(eaten_kcal, 1),
         "target_kcal": round(target_kcal, 1) if target_kcal > 0 else None,
         "kcal_pct": kcal_pct,
-        "eaten_protein_g": round(float(eaten.get("protein_g") or 0.0), 1),
-        "eaten_carb_g": round(float(eaten.get("carb_g") or 0.0), 1),
+        "eaten_protein_g": eaten_protein_g,
+        "eaten_carb_g": eaten_carb_g,
         "eaten_fat_g": round(float(eaten.get("fat_g") or 0.0), 1),
         "foods_preview": food_names[:6],
+        **fuel_metrics,
     }
 
     conditions = declared_conditions(profile.medical_conditions if profile else ())
@@ -199,6 +245,7 @@ async def _gather_context(
         "user_metrics": {
             "age": profile.age if profile else None,
             "gender": profile.gender if profile else None,
+            "weight_kg": weight_kg,
             "bmi": metrics.get("bmi"),
             "bmi_asia_category": metrics.get("bmi_asia_category"),
             "fitness_goal": profile.fitness_goal if profile else None,
@@ -291,7 +338,9 @@ def _apply_validated_selection(
 
     raw_intensity = str(payload.get("intensity") or "").strip().lower()
     intensity = raw_intensity if raw_intensity in ("light", "moderate") else base_plan["recommended_intensity"]
-    if is_caution and base_plan.get("recommended_level") == BEGINNER and base_plan.get("recommended_intensity") == "light":
+    if nutrition_ctx.get("low_preworkout_fuel"):
+        intensity = "light"
+    elif is_caution and base_plan.get("recommended_level") == BEGINNER and base_plan.get("recommended_intensity") == "light":
         intensity = "light"
 
     avg_sets = round(sum(s for _, s in chosen) / len(chosen))
@@ -359,6 +408,8 @@ async def enhance_daily_plan_with_ai(
     result_fallback = dict(base_plan)
     result_fallback["ai_generated"] = False
     result_fallback["nutrition_context"] = nutrition_ctx
+    if nutrition_ctx.get("low_preworkout_fuel") and result_fallback.get("recommended_intensity") == "moderate":
+        result_fallback["recommended_intensity"] = "light"
 
     today = meal_service.today_vn()
     saved_row: DailyWorkoutPlan | None = None
@@ -435,7 +486,12 @@ async def enhance_daily_plan_with_ai(
         logger.warning("AI daily workout planner fallback (%s)", type(exc).__name__)
         return result_fallback
 
-    is_caution = bool(conditions or injury_regions or max_level == BEGINNER)
+    is_caution = bool(
+        conditions
+        or injury_regions
+        or nutrition_ctx.get("low_preworkout_fuel")
+        or max_level == BEGINNER
+    )
     enhanced = _apply_validated_selection(
         base_plan,
         payload,

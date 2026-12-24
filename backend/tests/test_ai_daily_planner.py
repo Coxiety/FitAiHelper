@@ -258,3 +258,67 @@ async def test_ai_planner_excludes_arm_exercises_when_medical_notes_has_broken_a
         assert "Bị gãy tay" not in captured[0]
     finally:
         ai_planner.clear_ai_planner_cache()
+
+
+@pytest.mark.asyncio
+async def test_ai_planner_computes_preworkout_fuel_from_weight_and_enforces_light_when_low(db_session, monkeypatch):
+    ai_planner.clear_ai_planner_cache()
+
+    low_metrics = ai_planner.evaluate_preworkout_nutrition(60.0, 280.0, 50.0, 12.0)
+    assert low_metrics == {
+        "min_preworkout_kcal": 300.0,
+        "min_preworkout_carb_g": 60.0,
+        "min_preworkout_protein_g": 15.0,
+        "low_preworkout_fuel": True,
+        "protein_dose_met": False,
+    }
+    fed_metrics = ai_planner.evaluate_preworkout_nutrition(60.0, 350.0, 65.0, 18.0)
+    assert fed_metrics["low_preworkout_fuel"] is False
+    assert fed_metrics["protein_dose_met"] is True
+    assert ai_planner.evaluate_preworkout_nutrition(None, 0.0, 0.0, 0.0)["low_preworkout_fuel"] is False
+
+    user = User(email=f"prefuel_{uuid.uuid4().hex[:8]}@test.dev", hashed_password="x", is_active=True)
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(
+        UserProfile(
+            user_id=user.id,
+            age=26,
+            gender="male",
+            height_cm=172.0,
+            weight_kg=60.0,
+            activity_level="moderate",
+            fitness_goal="muscle_gain",
+            medical_conditions=[],
+            available_equipment=["bodyweight", "mat"],
+        )
+    )
+    await db_session.flush()
+
+    class _AggressiveLLM:
+        async def ainvoke(self, _messages):
+            # Giả lập LLM đề xuất moderate + 4 set dù user chưa nạp đủ 300 kcal / 60g carb
+            return SimpleNamespace(
+                content=(
+                    '{"intensity": "moderate", "exercises": ['
+                    '{"id": "pushup", "sets": 4},'
+                    '{"id": "bw_squat", "sets": 4},'
+                    '{"id": "plank", "sets": 4}'
+                    '], "rationale": "Chưa ăn trước tập nên giữ nhịp vừa phải."}'
+                )
+            )
+
+    monkeypatch.setattr(ai_planner, "has_llm_credentials", lambda: True)
+    monkeypatch.setattr(ai_planner, "build_chat_llm", lambda **_: _AggressiveLLM())
+
+    try:
+        plan = await personalization.build_daily_plan_for_user(db_session, user.id, focus="auto")
+        assert plan["ai_generated"] is True
+        assert plan["nutrition_context"]["min_preworkout_kcal"] == 300.0
+        assert plan["nutrition_context"]["min_preworkout_carb_g"] == 60.0
+        assert plan["nutrition_context"]["min_preworkout_protein_g"] == 15.0
+        assert plan["nutrition_context"]["low_preworkout_fuel"] is True
+        assert plan["recommended_intensity"] == "light"
+        assert all(ex["default_sets"] <= 3 for ex in plan["recommended_exercises"])
+    finally:
+        ai_planner.clear_ai_planner_cache()

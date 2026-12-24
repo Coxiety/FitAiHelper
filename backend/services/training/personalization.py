@@ -127,7 +127,9 @@ _COMPENDIUM_COND_URL = "https://pacompendium.com/conditioning-exercise"
 _COMPENDIUM_WALK_URL = "https://pacompendium.com/walking"
 _ACSM_2009_URL = "https://pubmed.ncbi.nlm.nih.gov/19204579/"
 _ACSM_2011_URL = "https://pubmed.ncbi.nlm.nih.gov/21694556/"
+_ACSM_2016_URL = "https://pubmed.ncbi.nlm.nih.gov/26891166/"
 _ACSM_2026_URL = "https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/"
+_ISSN_2017_URL = "https://pubmed.ncbi.nlm.nih.gov/28919842/"
 _NSCA_2019_URL = "https://www.unm.edu/~lkravitz/Article%20folder/NSCApositionstand.html"
 _NHS_STRENGTH_URL = "https://www.nhs.uk/live-well/exercise/strength-exercises/"
 _NHS_SITTING_URL = "https://www.nhs.uk/live-well/exercise/sitting-exercises/"
@@ -191,7 +193,9 @@ DAILY_PLAN_SOURCES: tuple[dict[str, str], ...] = (
     {"label": "ACE Exercise Library", "url": _ACE_LIBRARY_URL},
     {"label": "ACSM 2009", "url": _ACSM_2009_URL},
     {"label": "ACSM 2011", "url": _ACSM_2011_URL},
+    {"label": "ACSM 2016", "url": _ACSM_2016_URL},
     {"label": "ACSM 2026", "url": _ACSM_2026_URL},
+    {"label": "ISSN 2017", "url": _ISSN_2017_URL},
     {"label": "NSCA 2019", "url": _NSCA_2019_URL},
     {"label": "2024 Adult Compendium", "url": _COMPENDIUM_COND_URL},
     {"label": "UK NHS", "url": _NHS_STRENGTH_URL},
@@ -199,7 +203,8 @@ DAILY_PLAN_SOURCES: tuple[dict[str, str], ...] = (
 
 DAILY_PLAN_SOURCE_NOTE = (
     "Kỹ thuật & phân loại dụng cụ/nhóm cơ đối chiếu ACE Exercise Library; số hiệp/lần theo ACSM "
-    "(≥ 60 tuổi theo NSCA); cường độ MET theo 2024 Compendium; lọc chấn thương & ước lượng phút là quy ước an toàn của ứng dụng."
+    "(≥ 60 tuổi theo NSCA); nhiên liệu trước tập theo cân nặng (1 g carb/kg, 0,25 g đạm/kg) tham chiếu "
+    "ACSM 2016 & ISSN 2017; MET theo 2024 Compendium; lọc chấn thương & ước lượng phút là quy ước an toàn của ứng dụng."
 )
 
 

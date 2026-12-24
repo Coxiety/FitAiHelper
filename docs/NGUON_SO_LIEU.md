@@ -30,6 +30,7 @@ WHO (Tổ chức Y tế Thế giới), RM (repetition maximum, mức tạ nâng 
 | j | Ngưỡng BMI ≥ 30 | BMI ≥ 30 → chế độ thận trọng | `personalization.py:688`; `backend/services/training/recommend.py:36` | BMI ≥ 30: béo phì | WHO TRS 894 (đã ghi trong `backend/services/metrics_service.py:88-95`) |
 | k | Danh mục 34 bài tập & dụng cụ (`CURATED_EXERCISES`) | 34 bài tập, 8 mã dụng cụ, `impact`, `spine_load`, `cardio_caution`, `video_url`, `sources` | `personalization.py:125-485`; `backend/models/profile.py:55-74` | Hướng dẫn kỹ thuật/dụng cụ/nhóm cơ & phân loại cường độ 2.3–11.0 METs tương ứng bài tập | ACE Exercise Library (`acefitness.org`); 2024 Adult Compendium (`pacompendium.com`); ACSM 2026 (`PMC12965823`); UK NHS (`nhs.uk`); 34 link YouTube |
 | l | Lọc vùng chấn thương (`upper_limb`, `lower_limb`, `lower_back`) | Chặn bài dùng tay/vai, chân/gối hoặc tải cột sống khi ghi chú/chat có chấn thương | `personalization.py:432-542`, `:668`, `:686` | — | Lựa chọn thiết kế an toàn (`DESIGN_RULE`), chưa có nguồn lâm sàng; luôn kèm nhắc hỏi bác sĩ |
+| m | Ngưỡng nhiên liệu tối thiểu trước buổi tập (`low_preworkout_fuel`, `protein_dose_met`) | Carb ≥ `1,0 g/kg`; Protein ≥ `0,25 g/kg`; Kcal ≥ `5,0 × weight_kg` (Atwater 4 kcal/g) | `ai_planner.py:57-105`, `:220-238`, `:340`, `:410` | Carb 1–4 g/kg (1–4h trước tập); Protein 0,25–0,40 g/kg/cữ | ACSM 2016 (Thomas et al., PMID 26891166); ISSN 2017 (Kerksick et al., PMID 28919842) |
 
 ## Chi tiết từng mục
 
@@ -116,7 +117,6 @@ WHO (Tổ chức Y tế Thế giới), RM (repetition maximum, mức tạ nâng 
 | Số bài mỗi buổi (luật) | 3 / 4 / 5 | `personalization.py:609-623` | `target_count`: 3 khi có bệnh, từ 60 tuổi hoặc BMI < 18,5; 4 khi thận trọng hoặc mặc định; 5 khi mục tiêu tăng cơ. |
 | Số hiệp mỗi bài (luật) | 2 / 3 / 3 / 3 | `personalization.py:609-623` | `sets_per_ex` đi cùng `target_count` ở trên, tạo các mức 3×2, 4×3, 5×3, 4×3. Giá trị này ghi đè `default_sets` của từng bài trong kế hoạch hôm nay. |
 | Số bài mỗi buổi (AI) | 3 – 5 | `ai_planner.py:58` (lời nhắc), `:235`, `:255` | Lời nhắc yêu cầu LLM chọn 3–5 bài; hậu kiểm lấy tối đa 5 bài hợp lệ (`:235`); dưới 3 bài thì bỏ kết quả AI, dùng kế hoạch luật (`:255`). |
-| Ăn ít thì giảm tải (AI) | 3 bài, 2 hiệp, nạp dưới ~35% calo | `ai_planner.py:62` | Chỉ là chỉ dẫn trong lời nhắc cho LLM; code không tự áp các con số này (số hiệp vẫn kẹp theo `:229`). |
 | Mẫu ghi nhật ký | 30 / 45 / 35 / 30 / 25 / 60 phút | `frontend/src/components/training/WorkoutLogModal.tsx:19-24` | Bấm một mẫu (Chạy bộ, Tập tạ / Gym, Đạp xe, Đi bộ nhanh, Yoga / Giãn cơ, Cầu lông / Bóng đá) thì điền sẵn tên, loại và số phút vào form; người dùng vẫn sửa được trước khi lưu (`:47-52`). |
 | Mặc định khi đánh dấu xong ngày chương trình | 20 phút | `backend/services/training/workouts.py:342` | Trong `get_training_calendar`, ngày chương trình đã hoàn thành mà không có `minutes_done` được tính là 20 phút vào tổng phút của ngày và của kỳ. |
 
@@ -239,3 +239,17 @@ WHO (Tổ chức Y tế Thế giới), RM (repetition maximum, mức tạ nâng 
   - `lower_limb` (ví dụ *"gãy chân"*, *"bong gân cổ chân"*): loại bỏ bài `squat`/`hinge`/`cardio`, bài sàn tải gối/chân và bài tác động vào `quads`/`hamstrings`/`glutes`/`calves`.
   - `lower_back` (ví dụ *"đau lưng"*, *"thoát vị đĩa đệm"*): loại bỏ bài có `spine_load` mức `high` hoặc `moderate`.
 - **Trạng thái nguồn:** Đây là **quy tắc thiết kế an toàn kỹ thuật (`DESIGN_RULE`), chưa có nguồn lâm sàng**, nhằm ngăn AI/luật gợi ý nhầm động tác gây hại cho vùng đang tổn thương. Hệ thống luôn đặt mức thận trọng (`is_caution=True`) và hiển thị khuyến cáo yêu cầu người dùng **hỏi ý kiến bác sĩ trước khi tập**, không thay thế chỉ định y khoa hay vật lý trị liệu.
+
+### m) Công thức nhiên liệu tối thiểu trước buổi tập theo cân nặng (`weight_kg`)
+
+- **Trong app:** thay cho mốc `~35% calo` cũ, hàm `evaluate_preworkout_nutrition` (`ai_planner.py`) tính ngưỡng theo `weight_kg` của từng người dùng và nhật ký ăn uống hôm nay:
+  - `min_preworkout_carb_g = 1.0 × weight_kg`
+  - `min_preworkout_protein_g = 0.25 × weight_kg`
+  - `min_preworkout_kcal = 5.0 × weight_kg` *(hệ số Atwater `4 kcal/g` cho carb + `4 kcal/g` cho protein)*
+  - Khi `eaten_kcal < min_preworkout_kcal` hoặc `eaten_carb_g < min_preworkout_carb_g`: bật cờ `low_preworkout_fuel = True`, kẹp cường độ về `light`, kẹp số hiệp tối đa 2–3 hiệp và nhắc ăn nhẹ carb/đạm dễ tiêu trước tập.
+  - Khi `eaten_protein_g >= min_preworkout_protein_g`: bật cờ `protein_dose_met = True` để ưu tiên bài sức mạnh nếu mục tiêu là tăng cơ.
+- **Khuyến nghị & Nguồn:**
+  - **ACSM / AND / DC 2016** (*Nutrition and Athletic Performance*, Thomas et al., *Med Sci Sports Exerc*): khuyến nghị nạp **1 – 4 g carbohydrate / kg cân nặng** trong 1–4 giờ trước buổi tập để duy trì đường huyết & glycogen.
+    - `https://pubmed.ncbi.nlm.nih.gov/26891166/`
+  - **ISSN Position Stand 2017** (*Nutrient Timing*, Kerksick et al., *J Int Soc Sports Nutr*): mỗi cữ đạm quanh buổi tập **0,25 – 0,40 g protein / kg** (tương đương 20–40 g/cữ) giúp tối ưu tổng hợp protein cơ (*MPS*); nạp carb/đạm quanh buổi tập kháng lực hỗ trợ duy trì đường huyết bình thường (*euglycemia*).
+    - `https://pubmed.ncbi.nlm.nih.gov/28919842/`
